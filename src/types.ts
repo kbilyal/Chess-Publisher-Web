@@ -60,6 +60,9 @@ export interface Player {
   initialSortOrder?: number;
   isStartingRankLocked?: boolean;
   requestedByes?: Record<string, 'half' | 'zero'>;
+  registrationDeleted?: boolean;
+  tournamentStatus?: 'active' | 'expelled';
+  excludeFromStandings?: boolean;
 }
 
 export interface BoardPairing {
@@ -407,6 +410,7 @@ export interface Tournament {
     groups: SpecialPrizeGroupResult[];
   };
   playerKeySchema?: number;
+  fideCompliance?: Record<string, any>;
   dgt?: {
     boardMapping?: {
       tournamentBoard: number;

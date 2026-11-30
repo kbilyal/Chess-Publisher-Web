@@ -500,8 +500,8 @@ export const CompanionRegistration: React.FC<Props> = ({ tournament, onUpdateTou
       setNotice({ kind: 'error', text: 'Player name is required.' });
       return;
     }
-    if (fideId && !/^\d+$/.test(fideId)) {
-      setNotice({ kind: 'error', text: 'FIDE ID must contain digits only.' });
+    if (fideId && (!/^\d{5,11}$/.test(fideId) || /^0+$/.test(fideId))) {
+      setNotice({ kind: 'error', text: 'FIDE ID must be 5 to 11 digits.' });
       return;
     }
     if (!/^[A-Z]{3}$/.test(fed)) {
@@ -532,7 +532,10 @@ export const CompanionRegistration: React.FC<Props> = ({ tournament, onUpdateTou
               rating,
               birth: editDraft.birth.trim() || '-',
               title: editDraft.title,
-              gender: editDraft.gender
+              gender: editDraft.gender,
+              registrationDeleted: Boolean(player.registrationDeleted),
+              tournamentStatus: player.tournamentStatus === 'expelled' ? 'expelled' : 'active',
+              excludeFromStandings: player.tournamentStatus === 'expelled' && Boolean(player.excludeFromStandings)
             }
           : player
       )

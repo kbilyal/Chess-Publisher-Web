@@ -72,13 +72,13 @@ function continuityContext(body: Record<string, unknown> = {}) {
 }
 
 function continuityCacheKey(key: string) {
-  return `${organizerToken() || (googleBridgeActive ? 'google-session' : '')}::${key}`;
+  return `${googleBridgeActive ? 'google-session' : organizerToken()}::${key}`;
 }
 
 async function resolveAuthToken(forceRefresh = false): Promise<string> {
-  const raw = organizerToken();
-  if (raw) return raw;
-  if (!googleBridgeActive) return '';
+  if (!googleBridgeActive) {
+    return organizerToken();
+  }
   if (!forceRefresh && cachedBridge && Date.now() < cachedBridge.expMs - 60_000) {
     return cachedBridge.token;
   }
@@ -107,7 +107,7 @@ async function request(operation: string, body: Record<string, unknown> = {}) {
   let response: Response;
   try {
     response = await send(token);
-    if (response.status === 401 && googleBridgeActive && !organizerToken()) {
+    if (response.status === 401 && googleBridgeActive) {
       token = await resolveAuthToken(true);
       response = await send(token);
     }

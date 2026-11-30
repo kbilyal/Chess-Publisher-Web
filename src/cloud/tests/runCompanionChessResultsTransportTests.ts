@@ -33,6 +33,13 @@ const tournament = {
   const parsedBody = init.body ? JSON.parse(String(init.body)) : {};
   calls.push({ url: String(url), init, body: parsedBody });
   const operation = String(url).split('/').pop();
+  if (String(url).endsWith('/api/auth/bridge-token')) {
+    return new Response(JSON.stringify({
+      ok: true,
+      token: 'google-bridge-jwt',
+      exp: Math.floor(Date.now() / 1000) + 900
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
   if (operation === 'admin-link' && expireContinuityOnce) {
     expireContinuityOnce = false;
     return Response.json({ ok: false, code: 'OWNERSHIP_PROOF_EXPIRED' }, { status: 403 });
@@ -56,7 +63,8 @@ const tournament = {
   });
 };
 
-const { chessResultsApi, REMOTE_CHESS_RESULTS_API_PREFIX, ChessResultsApiError } = await import('../../chessResults/api');
+const { chessResultsApi, REMOTE_CHESS_RESULTS_API_PREFIX, ChessResultsApiError, setGoogleSessionBridgeActive } = await import('../../chessResults/api');
+const { setExpectedGoogleOrganizer } = await import('../../cloud/cloudWorkspaceApi');
 
 await chessResultsApi.test();
 assert.equal(calls.length, 1);
@@ -227,4 +235,29 @@ assert.match(companionCloudActionsSource, /Push is strictly Web -> Cloud\./, 'Co
 assert.match(companionCloudActionsSource, /Cloud has newer Desktop changes or a synchronization conflict\. Pull Cloud → Web before pushing or publishing\./, 'Push must fail closed when Cloud is newer.');
 assert.match(companionCloudActionsSource, /resolveConflict: \(tournament: Tournament\) => smartPullChanges/, 'Three-way merge must be exposed only as an explicit conflict-resolution action.');
 
-console.log('PASS Companion Chess-Results transport: Organizer Token auth + automatic Desktop/Cloud TNR continuity + Test/Real TNR identity replacement + no user-facing ownership step + local route + fail-closed token guard.');
+// Google bridge session must outrank any stale cpweb/cpstudio legacy organizer token in storage.
+(globalThis as any).window.location.hostname = 'web.chess-publisher.org';
+(globalThis as any).sessionStorage = storage();
+(globalThis as any).localStorage = storage({
+  'cpweb.organizerToken.remembered': 'stale-legacy-organizer-token',
+  fide_tournament_manager_v2: JSON.stringify(tournament)
+});
+setExpectedGoogleOrganizer('org_google_active');
+setGoogleSessionBridgeActive(true);
+calls.length = 0;
+await chessResultsApi.publish({ key: '1492376', xml: '<chessresults />' });
+const bridgeCall = calls.find(call => call.url.endsWith('/api/auth/bridge-token'));
+assert.ok(bridgeCall, 'Google session must mint a bridge token even when stale cpweb.organizerToken.remembered exists.');
+const publishWithBridge = calls.find(call => call.url.endsWith('/publish'));
+assert.equal(
+  new Headers(publishWithBridge?.init.headers).get('Authorization'),
+  'Bearer google-bridge-jwt',
+  'Active Google session must use its bridge JWT instead of a stale legacy Organizer Token.'
+);
+setGoogleSessionBridgeActive(false);
+setExpectedGoogleOrganizer('');
+
+assert.match(workspaceSource, /isUnregisteredTnr/, 'Companion must detect TNR_NOT_REGISTERED responses explicitly.');
+assert.match(workspaceSource, /data-chess-results-unregistered-recovery/, 'Unverified TNR must expose in-app recovery to create a verified Web TNR.');
+
+console.log('PASS Companion Chess-Results transport: Organizer Token auth + Google bridge precedence + automatic Desktop/Cloud TNR continuity + Test/Real TNR identity replacement + no user-facing ownership step + local route + fail-closed token guard.');

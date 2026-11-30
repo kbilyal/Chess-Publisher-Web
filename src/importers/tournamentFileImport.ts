@@ -38,10 +38,37 @@ function clearPortableIdentity(tournament: any) {
   delete tournament.dgt;
 }
 
+function newCleanClientId() {
+  const random = globalThis.crypto?.randomUUID?.()?.slice(0, 8) || Date.now().toString(36);
+  return `cp-${random}`;
+}
+
+function canonicalizeImportedPlayers(players: any[]) {
+  return (players || []).map(player => {
+    const rawFide = text(player?.fideId);
+    const fideId = /^\d{5,11}$/.test(rawFide) && !/^0+$/.test(rawFide) ? rawFide : '-';
+    const rawGender = text(player?.gender).toLowerCase();
+    const gender: Gender = ['f', 'w', 'female', 'woman'].includes(rawGender)
+      ? 'f'
+      : ['m', 'male', 'man'].includes(rawGender)
+        ? 'm'
+        : '';
+    return {
+      ...player,
+      fideId,
+      gender,
+      registrationDeleted: Boolean(player?.registrationDeleted),
+      tournamentStatus: String(player?.tournamentStatus || '').toLowerCase() === 'expelled' ? 'expelled' : 'active',
+      excludeFromStandings: String(player?.tournamentStatus || '').toLowerCase() === 'expelled' && Boolean(player?.excludeFromStandings)
+    };
+  });
+}
+
 export function createCleanTournament(name = 'New Tournament'): Tournament {
   const next: any = createInitialEmptyTournament(text(name) || 'New Tournament');
   clearPortableIdentity(next);
   next.name = text(name) || 'New Tournament';
+  next.playerKeySchema = 2;
   next.settings = {
     ...next.settings,
     organizer: '', chiefArbiter: '', arbiter: '', director: '', tnr: '', venue: '', city: '',
@@ -49,25 +76,29 @@ export function createCleanTournament(name = 'New Tournament'): Tournament {
     startDate: '', endDate: '', generalRegistrationDeadline: '', rounds: '7', lastSwissRounds: '7',
     roundRobinCycles: '1', tournamentFormat: 'Individual Swiss', pairingSystem: 'FIDE Dutch System',
     fideRated: 'Yes', tournamentRatingType: 'Standard', initialRankSorting: 'automatic',
-    initialRatingSource: 'fide', pairingScoreSystem: 'game-1-0.5-0', tournamentType: 'unknown',
+    initialRatingSource: 'fide', pairingScoreSystem: 'game-1-0.5-0', tournamentType: 'real',
     liveLink: '', website: '', email: '', phone: '', fideEventId: '', generalNotes: ''
   };
   next.telegram = { channel: '', language: 'en', signature: '' };
   next.chessResults = {
     ...next.chessResults,
-    clientId: '', key: '', mode: '', federation: 'BUL', createdAt: '', lastUpload: '',
+    clientId: newCleanClientId(), key: '', mode: '', federation: 'BUL', createdAt: '', lastUpload: '',
     uploadStatus: 'Not published', lastError: '', publishCount: 0, lastConnectionTest: '',
     sidVerified: false, freshTnrRequired: false, pinBoardEnabled: false, pinBoardText: '', activityLog: []
+  };
+  next.fideCompliance = {
+    mode: 'fide', everExited: false, enteredAt: '', exitedAt: '', exitedRound: 0, lastWarningLevel: 0, events: []
   };
   next.players = [];
   next.pairings = {
     ...next.pairings,
-    round: '-1', results: 'NO', liveBoards: {}, finalStandingsPromptedRound: 0,
+    round: '-1', results: 'NO', showScheduleOnPrint: false, liveBoards: {}, finalStandingsPromptedRound: 0,
     trfImportMeta: undefined, finalizedRounds: {}, roundStatus: {}, finalizedAt: {}, finalizedBy: {}, finalizedSnapshots: {},
     engine: {
       ...next.pairings.engine,
       excluded: [], lastGeneratedRound: 0, lastEngineMessage: 'Engine ready', excludeRemaining: {},
       excludeRounds: {}, manualByes: {}, fixedBoards: {}, roundActivationConfirmed: {}, needsResort: false,
+      rankCorrectionNeedsResort: false,
       registrationsDirty: false, syncedAbsent: {}, registrationSyncedAt: '', registrationSyncedForRound: 0,
       registrationSyncedSignature: '', firstRoundRegistrationLocked: false,
       firstRoundRegistrationSyncedSignature: '', firstRoundRegistrationNeedsResort: false,
@@ -78,10 +109,17 @@ export function createCleanTournament(name = 'New Tournament'): Tournament {
     registrationOpens: '', registrationCloses: '', technicalMeeting: '', openingCeremony: '',
     closingCeremony: '', awardCeremony: '', notes: '', rows: []
   };
+  const tieBreaks = Array.isArray(next.regulations?.tieBreaks) ? next.regulations.tieBreaks : [];
   next.regulations = {
     ...next.regulations,
     eligibility: '', format: 'Individual Swiss', rounds: '7', timeControl: '90+30',
-    pairingSystem: 'FIDE Dutch System', rating: '', defaultTime: '', drawRules: '',
+    pairingSystem: 'FIDE Dutch System', rating: '', defaultTime: '', drawRules: '', pabPoints: '1',
+    tieBreak1: tieBreaks[0] || 'None',
+    tieBreak2: tieBreaks[1] || 'None',
+    tieBreak3: tieBreaks[2] || 'None',
+    tieBreak4: tieBreaks[3] || 'None',
+    tieBreak5: tieBreaks[4] || 'None',
+    tieBreak6: tieBreaks[5] || 'None',
     entryFee: '', registrationDeadline: '', maximumPlayers: '', fideInfo: '', totalPrizeFund: '',
     mainPrizes: '', specialPrizes: '', categoryPrizes: '', additional: ''
   };
@@ -188,6 +226,8 @@ export function importTrfText(trfContent: string, sourceFileName = 'tournament.t
   const parsed = preliminary.parsedData;
   const next: any = preliminary.proposedTournament;
   clearPortableIdentity(next);
+  next.playerKeySchema = 2;
+  next.players = canonicalizeImportedPlayers(next.players || []);
   next.settings.tnr = '';
   next.chessResults = { ...createCleanTournament(next.name).chessResults, federation: parsed.country || 'BUL' };
   const extra = extractTrfExtra(trfContent, parsed.rounds || 0);
@@ -331,8 +371,9 @@ export function importTunxBytes(bytes: Uint8Array, sourceFileName = 'tournament.
   };
   next.chessResults = { ...next.chessResults, key: '', mode: '', federation: country, freshTnrRequired: false };
 
+  next.playerKeySchema = 2;
   const keyByStartingRank = new Map<number, string>();
-  next.players = parsed.players.map((player: any, index: number) => {
+  next.players = canonicalizeImportedPlayers(parsed.players.map((player: any, index: number) => {
     const pairingNumber = clampPositiveInt(player?.startingRank || player?.id, index + 1);
     const localKey = localKeyForTunxPlayer(player, pairingNumber);
     keyByStartingRank.set(pairingNumber, localKey);
@@ -353,7 +394,7 @@ export function importTunxBytes(bytes: Uint8Array, sourceFileName = 'tournament.
       joinedFromRound: 1,
       nationalId: Array.isArray(player?.nationalRatings) ? text(player.nationalRatings[0]?.nationalId) || undefined : undefined
     };
-  });
+  }));
 
   const liveBoards = extractTunxLiveBoards(bytes, parsed, keyByStartingRank);
   const importedRoundCount = Object.keys(liveBoards).length;
@@ -403,7 +444,8 @@ export function importTunxBytes(bytes: Uint8Array, sourceFileName = 'tournament.
 export function importPlayersXmlText(xmlContent: string, sourceFileName = 'Players.XML'): TournamentImportResult {
   const parsed = parsePlayersXml(xmlContent);
   const next: any = createCleanTournament(parsed.tournamentName || fileStem(sourceFileName));
-  next.players = parsed.players;
+  next.playerKeySchema = 2;
+  next.players = canonicalizeImportedPlayers(parsed.players);
   next.settings = { ...next.settings, tnr: '' };
   next.chessResults = { ...next.chessResults, key: '', freshTnrRequired: false };
   next.pairings = {

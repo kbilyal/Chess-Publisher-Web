@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { Tournament } from '../types';
 import { createInitialEmptyTournament } from '../data/initialData';
-import { chessResultsApi } from '../chessResults/api';
+import { chessResultsApi, ChessResultsApiError } from '../chessResults/api';
 import { openChessResultsPage } from '../chessResults/openPage';
 import { buildChessResultsXml } from '../chessResults/publication';
 import { CompanionRegistration } from './CompanionRegistration';
@@ -50,6 +50,9 @@ export type CompanionCloud = {
 const isTnr = (value: unknown) => /^\d+$/.test(String(value || '').trim());
 const newClientId = () => globalThis.crypto?.randomUUID?.() || `cp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const isSourceIdMismatch = (error: unknown) => /source[\s-]*id[\s\S]*not valid/i.test(String((error as any)?.message || error || ''));
+const isUnregisteredTnr = (error: unknown) =>
+  (error instanceof ChessResultsApiError && String(error.code || '').toUpperCase() === 'TNR_NOT_REGISTERED')
+  || /no verified Chess-Results owner assignment/i.test(String((error as any)?.message || error || ''));
 
 function readTournament(): Tournament {
   try {
@@ -70,6 +73,7 @@ export function CompanionWorkspace({ cloud }: { cloud: CompanionCloud }) {
   const [message, setMessage] = useState('');
   const [messageKind, setMessageKind] = useState<'ok' | 'warn' | 'error'>('ok');
   const [sourceMismatchTnr, setSourceMismatchTnr] = useState('');
+  const [unregisteredTnr, setUnregisteredTnr] = useState('');
   const [pendingConflictFields, setPendingConflictFields] = useState<string[]>([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const tournamentRef = useRef(tournament);
@@ -257,7 +261,7 @@ export function CompanionWorkspace({ cloud }: { cloud: CompanionCloud }) {
   };
 
   const createFreshChessResultsTnr = async () => {
-    const oldKey = sourceMismatchTnr || tnr;
+    const oldKey = sourceMismatchTnr || unregisteredTnr || tnr;
     if (!isTnr(oldKey) || chessResultsPublishLockRef.current) return;
     chessResultsPublishLockRef.current = true;
     setBusy('cr-publish');
@@ -320,6 +324,7 @@ export function CompanionWorkspace({ cloud }: { cloud: CompanionCloud }) {
       await cloud.syncNow(published);
       adoptSynchronizedTournament();
       setSourceMismatchTnr('');
+      setUnregisteredTnr('');
       setNotice('ok', `New Chess-Publisher TNR ${freshKey} created, published and synchronized.`);
     } catch (error: any) {
       setNotice('error', error?.message || 'Could not create a new Chess-Publisher TNR.');
@@ -335,6 +340,7 @@ export function CompanionWorkspace({ cloud }: { cloud: CompanionCloud }) {
     setBusy('cr-publish');
     setMessage('');
     setSourceMismatchTnr('');
+    setUnregisteredTnr('');
     let attemptedKey = '';
     let transitionedFromTnr = '';
     try {
@@ -490,6 +496,9 @@ export function CompanionWorkspace({ cloud }: { cloud: CompanionCloud }) {
       if (isSourceIdMismatch(error) && isTnr(attemptedKey)) {
         setSourceMismatchTnr(attemptedKey);
         setMessage('');
+      } else if (isUnregisteredTnr(error) && isTnr(attemptedKey)) {
+        setUnregisteredTnr(attemptedKey);
+        setNotice('error', error?.message || 'This TNR has no verified Chess-Results owner assignment.');
       } else {
         setNotice('error', error?.message || 'Chess-Results publication failed.');
       }
@@ -678,6 +687,23 @@ export function CompanionWorkspace({ cloud }: { cloud: CompanionCloud }) {
             <div className="companion-conflict-copy">
               <strong>TNR {sourceMismatchTnr} cannot be updated from Chess-Publisher.</strong>
               <span>This tournament key belongs to a different Chess-Results program source. Chess-Publisher Source 21 is fixed by the official interface. Create a new Chess-Publisher TNR to continue without changing the Desktop/Cloud tournament itself.</span>
+            </div>
+            <button
+              type="button"
+              className="companion-button secondary companion-conflict-action"
+              onClick={createFreshChessResultsTnr}
+              disabled={busy !== null || cloud.busy || cloud.conflict}
+            >
+              <RefreshCw size={16} className={busy === 'cr-publish' ? 'spin' : ''} /> {busy === 'cr-publish' ? 'Creating…' : 'Create new Chess-Publisher TNR'}
+            </button>
+          </div>
+        )}
+        {unregisteredTnr && activeTab === 'publish' && (
+          <div className="companion-alert warn companion-conflict-alert" data-chess-results-unregistered-recovery>
+            <ShieldCheck size={18} />
+            <div className="companion-conflict-copy">
+              <strong>TNR {unregisteredTnr} has no verified Web owner assignment.</strong>
+              <span>If this is an existing Desktop TNR, keep publishing from Desktop or contact support to link it to your Organizer account. Or create a new verified Chess-Publisher Web TNR to publish directly from Web without changing your Desktop roster.</span>
             </div>
             <button
               type="button"

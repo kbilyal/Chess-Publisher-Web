@@ -1,4 +1,4 @@
-import { Tournament, Player, BoardPairing, Attendance } from '../types';
+import { Tournament, Player, BoardPairing, Attendance, Gender } from '../types';
 import { TransactionManager } from './TransactionManager';
 import { PlayerBulkOperationReport, PlayerHistoryCheckResult } from './types';
 import { FEDERATIONS } from '../data/initialData';
@@ -6,6 +6,42 @@ import { FEDERATIONS } from '../data/initialData';
 const TITLE_ORDER: Record<string, number> = {
   GM: 1, IM: 2, WGM: 3, FM: 4, WIM: 5, CM: 6, WFM: 7, WCM: 8
 };
+
+function normalizeRegistrationFideId(value?: string): string {
+  const id = String(value || '').trim();
+  return /^\d{5,11}$/.test(id) && !/^0+$/.test(id) ? id : '-';
+}
+
+function normalizeRegistrationGender(value?: string): Gender {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (['m', 'male', 'man'].includes(raw)) return 'm';
+  if (['f', 'w', 'female', 'woman'].includes(raw)) return 'f';
+  return '';
+}
+
+function latestGeneratedRound(tournament: Tournament): number {
+  const liveBoards = tournament.pairings?.liveBoards || {};
+  let maxRound = 0;
+  for (const [key, boards] of Object.entries(liveBoards)) {
+    const n = Number.parseInt(key, 10);
+    if (Number.isInteger(n) && n > 0 && Array.isArray(boards) && boards.length > 0 && n > maxRound) {
+      maxRound = n;
+    }
+  }
+  const rounds = (tournament.pairings as any)?.rounds;
+  if (Array.isArray(rounds)) {
+    rounds.forEach((boards, idx) => {
+      if (Array.isArray(boards) && boards.length > 0 && idx + 1 > maxRound) {
+        maxRound = idx + 1;
+      }
+    });
+  }
+  return maxRound;
+}
+
+function hasPendingLateRegistration(players: Player[], latest: number): boolean {
+  return latest > 0 && players.some(p => !p.registrationDeleted && Math.max(1, Number(p.joinedFromRound) || 1) > latest);
+}
 
 /**
  * Checks if a player has any historical games, pairings, or byes in the tournament.
@@ -242,6 +278,7 @@ export async function executeRegisterPlayerTransaction(
     }
   }
 
+  const latest = latestGeneratedRound(tournament);
   const player: Player = {
     id: assignedPairingNo,
     localKey,
@@ -252,9 +289,9 @@ export async function executeRegisterPlayerTransaction(
     blitzRating: newPlayerData.blitzRating ?? 0,
     nationalRating: newPlayerData.nationalRating ?? 0,
     fed: (newPlayerData.fed || 'FID').toUpperCase(),
-    fideId: newPlayerData.fideId?.trim() || '-',
+    fideId: normalizeRegistrationFideId(newPlayerData.fideId),
     birth: newPlayerData.birth?.trim() || '-',
-    gender: newPlayerData.gender || 'm',
+    gender: (normalizeRegistrationGender(newPlayerData.gender || 'm') || 'm') as Gender,
     title: newPlayerData.title || '',
     attendance: newPlayerData.attendance || 'present',
     pairingNumber: assignedPairingNo,
@@ -262,7 +299,10 @@ export async function executeRegisterPlayerTransaction(
     fideK: (newPlayerData.rating ?? 0) >= 2400 ? 10 : 20,
     club: newPlayerData.club,
     isStartingRankLocked: isLocked,
-    requestedByes: Object.keys(requestedByes).length > 0 ? requestedByes : undefined
+    requestedByes: Object.keys(requestedByes).length > 0 ? requestedByes : undefined,
+    registrationDeleted: false,
+    tournamentStatus: 'active',
+    excludeFromStandings: false
   };
 
   let updatedPlayers = [...currentPlayers, player];
@@ -286,12 +326,13 @@ export async function executeRegisterPlayerTransaction(
 
   const proposedTournament: Tournament = {
     ...JSON.parse(JSON.stringify(tournament)),
+    playerKeySchema: 2,
     players: updatedPlayers,
     pairings: {
       ...tournament.pairings,
       engine: {
         ...tournament.pairings.engine,
-        needsResort: !isLocked,
+        needsResort: latest > 0 && (Boolean(tournament.pairings?.engine?.needsResort) || joinedRound > latest) && hasPendingLateRegistration(updatedPlayers, latest),
         manualByes: nextManualByes
       }
     }
@@ -360,14 +401,16 @@ export async function executeDeletePlayerTransaction(
     remainingPlayers = annotateInitialSortOrder(remainingPlayers);
   }
 
+  const latest = latestGeneratedRound(tournament);
   const proposedTournament: Tournament = {
     ...JSON.parse(JSON.stringify(tournament)),
+    playerKeySchema: 2,
     players: remainingPlayers,
     pairings: {
       ...tournament.pairings,
       engine: {
         ...tournament.pairings.engine,
-        needsResort: !isLocked
+        needsResort: latest > 0 && Boolean(tournament.pairings?.engine?.needsResort) && hasPendingLateRegistration(remainingPlayers, latest)
       }
     }
   };
@@ -582,14 +625,16 @@ export async function executeBulkDeleteTransaction(
     blockedDetails: blockedDetails.length > 0 ? blockedDetails : undefined
   };
 
+  const latest = latestGeneratedRound(tournament);
   const proposedTournament: Tournament = {
     ...JSON.parse(JSON.stringify(tournament)),
+    playerKeySchema: 2,
     players: remainingPlayers,
     pairings: {
       ...tournament.pairings,
       engine: {
         ...tournament.pairings.engine,
-        needsResort: !isLocked
+        needsResort: latest > 0 && Boolean(tournament.pairings?.engine?.needsResort) && hasPendingLateRegistration(remainingPlayers, latest)
       }
     }
   };

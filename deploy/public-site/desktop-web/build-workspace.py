@@ -282,6 +282,47 @@ html = replace_once(
     'chessResultsLog("No TNR was saved locally. Retry reuses the same tournament identity.","warn");',
 )
 html = replace_once(
+    html,
+    'function prepareNewPlayerForTournament(player){\n  const t=getCurrentTournament();',
+    '''function prepareNewPlayerForTournament(player){
+  if(player && typeof player==="object"){
+    player.fideId=validRegistrationFideId(player.fideId)||"-";
+    player.gender=normalizePlayerGender(player.gender);
+    player.registrationDeleted=!!player.registrationDeleted;
+    player.tournamentStatus=String(player.tournamentStatus||"").toLowerCase()==="expelled"?"expelled":"active";
+    player.excludeFromStandings=player.tournamentStatus==="expelled"&&!!player.excludeFromStandings;
+  }
+  const t=getCurrentTournament();''',
+)
+html = replace_once(
+    html,
+    '  chessResultsPublishBusy=true;\n  refreshChessResultsXmlUi();\n\n  try{',
+    '  chessResultsPublishBusy=true;\n  refreshChessResultsXmlUi();\n\n  let cpWebCrIdentityUpdated=false;\n  try{',
+)
+html = replace_once(
+    html,
+    '    if(cr.freshTnrRequired){\n      cr.key="";',
+    '    if(cr.freshTnrRequired){\n      cpWebCrIdentityUpdated=true;\n      cr.key="";',
+)
+html = replace_once(
+    html,
+    '      cr.key=newKey;\n      cr.mode=identity.mode;',
+    '      cpWebCrIdentityUpdated=true;\n      cr.key=newKey;\n      cr.mode=identity.mode;',
+)
+html = replace_once(
+    html,
+    '''    cr.lastError="Chess-Results publish: "+message;
+    cr.uploadStatus=hasSavedKey ? "Publish failed — TNR retained" : "Publish failed";
+    saveData();
+    await writePersistentState(false,true);''',
+    '''    cr.lastError="Chess-Results publish: "+message;
+    cr.uploadStatus=hasSavedKey ? "Publish failed — TNR retained" : "Publish failed";
+    saveData();
+    if(!cpWebCrIdentityUpdated) window.__cpWebSuppressAutosaveQueue=(window.__cpWebSuppressAutosaveQueue||0)+1;
+    try{ await writePersistentState(false,true); }
+    finally{ if(!cpWebCrIdentityUpdated) window.__cpWebSuppressAutosaveQueue=Math.max(0,(window.__cpWebSuppressAutosaveQueue||0)-1); }''',
+)
+html = replace_once(
     html, "<head>", '<head>\n'
     f'<script src="./auto-save-sync.js{asset_version("auto-save-sync.js")}"></script>\n'
     f'<script src="./host.js{asset_version("host.js")}"></script>\n'
