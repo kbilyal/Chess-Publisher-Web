@@ -2,16 +2,16 @@ Chess-Publisher — FIDE Rating List Update Report
 ================================================
 Status: UPDATED
 Provider: FIDE
-List version: 2026-11
-List date: 2026-11-01
-Version source: official-archive-header
-Downloaded at: 2026-11-29T12:15:11.648Z
+List version: 2026-12
+List date: 2026-12-01
+Version source: official-download-page
+Downloaded at: 2026-11-30T13:57:31.784Z
 Source: https://ratings.fide.com/download/standard_rating_list.zip (+rapid,+blitz)
-Archive SHA-256: 006a53772d783ca0dc2b0fd5d62a1ef20fbc2f43b877ebb806ac20788dc9a7ba
-Players: 800160
+Archive SHA-256: 69dc78e05236dab64407c40d2324a25b8afe6faad9ea9cee675b05bcc6245148
+Players: 800152
 Standard rated: 573475
-Rapid rated: 486033
-Blitz rated: 321084
+Rapid rated: 486020
+Blitz rated: 321083
 Unrated: 0
 
 Tournament data was not modified. Rating-list refresh is an independent data operation.
