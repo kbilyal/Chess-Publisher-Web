@@ -1,15 +1,9 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
-import './cloud/installOrganizerApiAuth';
 import './pwa/registerPwa';
 import './arbiter/installIsolatedPairingsPrint';
 import './arbiter/installArbiterResultFilters';
-import './companion/installRegistrationDeleteGuard';
-import './companion/installTabScrollReset';
-import App from './App.tsx';
-import {OnlineCloudProvider} from './cloud/OnlineCloudProvider';
 import { ArbiterPortal } from './arbiter/ArbiterPortal';
-import { prepareWebOrganizerSession } from './companion/webOrganizerHandoff';
 import { installMobilePhoneMode } from './companion/mobilePhoneMode';
 import './index.css';
 import './companion.css';
@@ -34,20 +28,7 @@ import './companion-mobile-phone.css';
 
 installMobilePhoneMode();
 
-const isArbiterAccess = new URLSearchParams(window.location.search).has('arbiter');
-
+// Every Companion entry uses the tournament-scoped results portal.
+// Never mount the organizer workspace or request an organizer token here.
 const root = createRoot(document.getElementById('root')!);
-
-if (isArbiterAccess) {
-  root.render(<StrictMode><ArbiterPortal /></StrictMode>);
-} else {
-  void prepareWebOrganizerSession().finally(() => {
-    root.render(
-      <StrictMode>
-        <OnlineCloudProvider>
-          <App />
-        </OnlineCloudProvider>
-      </StrictMode>,
-    );
-  });
-}
+root.render(<StrictMode><ArbiterPortal /></StrictMode>);
