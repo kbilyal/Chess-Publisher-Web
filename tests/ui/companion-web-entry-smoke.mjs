@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { createInitialEmptyTournament } from '../../src/data/initialData.ts';
 
 const [modules, executablePath] = process.argv.slice(2);
@@ -182,6 +183,80 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
       arbiterRoundSizes.set(latestArbiterRound, boardCount);
     }
   };
+}
+
+// Execute the shipped Desktop download adapter using a result actually emitted
+// by the built Companion browser. The queue and storage are isolated fixtures.
+async function verifyDesktopDelivery(submitted) {
+  const id = tournament.id;
+  const name = tournament.name;
+  const entry = { ...submitted, id: 'guest-result-1', tournamentId: id,
+    updatedAt: '2026-12-03T00:00:00Z' };
+  const makeFixture = ({ saveFails = false, wrongPairing = false } = {}) => {
+    const event = { cloud: { cloudTournamentId: id }, pairings: {
+      liveBoards: { [String(entry.round)]: [{ board: entry.board,
+        whiteKey: wrongPairing ? 'different-player' : entry.whiteKey,
+        blackKey: entry.blackKey, result: '-' }] }, finalizedRounds: {}
+    } };
+    let pending = [structuredClone(entry)];
+    let persisted, remote;
+    const steps = [];
+    const window = {
+      setInterval: () => 1, setTimeout: () => 1, clearInterval: () => {},
+      cpNativeHubSecretGet: async () => token,
+      cpCloudPullChanges: async () => { steps.push('pull'); return { ok: true }; },
+      cpCloudSyncCurrent: async () => {
+        steps.push('sync'); remote = structuredClone(persisted); return { ok: true };
+      }
+    };
+    const fetch = async (url, init) => {
+      const path = new URL(url).pathname;
+      assert.equal(init.headers.Authorization, 'Bearer ' + token);
+      assert.ok(path.startsWith('/api/v1/cloud/tournaments/' + encodeURIComponent(id) + '/'));
+      if (path.endsWith('/arbiter-results/ack')) {
+        steps.push('ack');
+        assert.equal(remote.pairings.liveBoards[String(entry.round)][0].result, entry.result);
+        assert.deepEqual(JSON.parse(init.body).submissions, [{ id: entry.id, updatedAt: entry.updatedAt }]);
+        pending = []; return new Response(JSON.stringify({ acknowledged: 1 }));
+      }
+      if (path.endsWith('/arbiter-results')) {
+        steps.push('queue'); return new Response(JSON.stringify({ results: pending }));
+      }
+      if (path.endsWith('/snapshot')) {
+        steps.push('verify'); return new Response(JSON.stringify({ snapshot: { data: {
+          currentTournament: name, tournaments: { [name]: remote }
+        } } }));
+      }
+      throw new Error('Unexpected Desktop API path: ' + path);
+    };
+    runInNewContext(readFileSync('production-web/webview/ArbiterResultsDownloadAdapter.js', 'utf8'), {
+      window, document: { getElementById: () => null }, fetch,
+      location: { hostname: 'desktop.fixture' }, data: { currentTournament: name },
+      getCurrentTournament: () => event, saveData: () => {},
+      fileSaveTournament: async () => {
+        steps.push('save'); if (saveFails) return false;
+        persisted = structuredClone(event); return true;
+      }
+    });
+    return { window, steps, pending: () => pending, persisted: () => persisted };
+  };
+  const success = makeFixture();
+  const result = await success.window.cpCloudDownloadArbiterResults();
+  assert.equal(result.downloaded, 1);
+  assert.equal(result.acknowledged, 1);
+  assert.equal(success.pending().length, 0);
+  assert.equal(success.persisted().pairings.liveBoards[String(entry.round)][0].result, entry.result);
+  assert.deepEqual(success.steps, ['pull', 'queue', 'save', 'sync', 'verify', 'ack', 'queue']);
+  const failed = makeFixture({ saveFails: true });
+  await assert.rejects(() => failed.window.cpCloudDownloadArbiterResults(), /could not be committed/);
+  assert.equal(failed.pending().length, 1);
+  assert.deepEqual(failed.steps, ['pull', 'queue', 'save']);
+  const stale = makeFixture({ wrongPairing: true });
+  const blocked = await stale.window.cpCloudDownloadArbiterResults();
+  assert.equal(blocked.downloaded, 0);
+  assert.equal(stale.pending().length, 1);
+  assert.deepEqual(stale.steps, ['pull', 'queue']);
+  console.log('COMPANION_BROWSER_TO_DESKTOP_DOWNLOAD_FIXTURE=PASS');
 }
 
 async function checkTournament(page, calls) {
@@ -437,6 +512,7 @@ try {
   await guestPage.getByText(/1 result change\(s\) synchronized with Cloud/).waitFor();
   assert.ok(guestCalls.some(call => call.path === '/api/v1/arbiter/results'
     && call.bearer === `Bearer ${arbiterToken}` && JSON.parse(call.body).result === '1 - 0'));
+  await verifyDesktopDelivery(JSON.parse(guestCalls.find(call => call.path === '/api/v1/arbiter/results').body));
   await guestPage.reload();
   await guestPage.locator('.arbiter-result-value').filter({ hasText: '1 - 0' }).waitFor();
   publishArbiterRound();
