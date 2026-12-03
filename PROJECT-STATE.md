@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Results-only Companion candidate (2026-12-03; not accepted)
+
+User-approved scope change: Arbiter Companion is a tournament-invitation results client only. The Vite entry mounts the existing restricted ArbiterPortal unconditionally; organizer sign-in, full tournament editing, roster management, Hub and Chess-Results publication are no longer reachable through Companion. Guest API requests omit organizer cookies. Main ChessPublisher `/app/` remains the tournament-management and publication interface. The old organizer Companion descriptions below are historical for this candidate. Existing protected result guards remain unchanged. Candidate requires clean lint/build, browser and API authorization tests, main Web/Desktop acceptance and the existing Freeze Guard before release. No production deployment or PASS is claimed.
+
 The Chess-Results Worker candidate registers a stable CreatorID for each authenticated organizer who lacks a configured assignment. Existing choices and original tournament ownership proofs are preserved. The Worker regression covers concurrent allocation, retries, publication and cross-organizer rejection.
 
 The current local SYNC candidate passes the isolated Worker and browser runtime tests. The active Freeze Guard remains FAIL and the proposed hashes are recorded separately. Real two-account Google acceptance, the Windows WebView roundtrip, and verification of the production Worker source mapping are still open. See the [final SYNC verification report](docs/FINAL-SYNC-VERIFICATION-2026-11-24.md).
