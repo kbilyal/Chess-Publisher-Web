@@ -46,6 +46,8 @@ jobs:
         run: node tests/ui/hub-companion-v1.test.mjs
       - name: Organizer login and My Tournaments wiring
         run: node tests/ui/companion-cloud-screens.test.mjs
+      - name: Results-only Arbiter Access contract
+        run: node tests/ui/arbiter-access.test.mjs
       - name: TypeScript
         run: npm run lint
       - name: Latest FIDE rating-list lifecycle
@@ -83,6 +85,18 @@ jobs:
           grep -Eq 'assets/index-[^" ]+\.css' dist/index.html
           ! grep -q 'src/main.tsx' dist/index.html
           ! grep -R -E 'AES_KEY|AES_IV' dist/assets --include='*.js'
+          grep -R -q 'Join tournament' dist/assets --include='*.js'
+          grep -R -q 'Publishing is disabled for Arbiter Access' dist/assets --include='*.js'
+          grep -R -q '/api/v1/arbiter/results' dist/assets --include='*.js'
+          grep -R -q '/api/v1/arbiter/tournament' dist/assets --include='*.js'
+          if grep -Eq '/hub-useful-links-organizer[.]js|accounts[.]google[.]com/gsi/client' dist/index.html; then
+            echo 'Forbidden organizer scripts in results-only entry' >&2
+            exit 1
+          fi
+          if grep -R -E 'Publish to Chess-Results|Publish to Online Hub|/api/chess-results/' dist/assets --include='*.js'; then
+            echo 'Forbidden publication functionality in results-only build' >&2
+            exit 1
+          fi
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
           printf '{"product":"Chess-Publisher Web Companion","source":"vite-dist","commit":"%s"}\n' "$GITHUB_SHA" > dist/companion-build-info.json
