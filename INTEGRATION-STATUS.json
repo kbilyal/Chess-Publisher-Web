@@ -1,6 +1,6 @@
 {
   "project": "Chess-Publisher-Web",
-  "updated": "2026-11-27",
+  "updated": "2026-12-03",
   "mainCommitVerified": "20862b7eea8281c43062db825d792751c007e6cb",
   "handoffReady": false,
   "baselineFeatureAudit": {
@@ -47,7 +47,8 @@
     "cloudProductionEndpoints": "Web HTTP 200, API health HTTP 200, exact production-origin CORS HTTP 204 PASS on 2026-09-04",
     "productionWebBeta7": "PASS: canonical shell, token-scoped tournament list, simplified Online & Cloud view, Browser-only access, and no Vite entry",
     "productionWebPersistenceAndSync": "PASS: autosave revision capture, cloud-metadata loop suppression, and current remote-revision reconciliation verified on 2026-09-04.",
-    "productionWebFideBrowser": "PASS locally with real 13,119,942-byte Standard FIDE ZIP: 562,890 records parsed, search results rendered, and selected player added without Organizer Token"
+    "productionWebFideBrowser": "PASS locally with real 13,119,942-byte Standard FIDE ZIP: 562,890 records parsed, search results rendered, and selected player added without Organizer Token",
+    "companionResultsOnly": "CANDIDATE NOT VERIFIED. Invitation-only runtime, no organizer workspace/sign-in or publication bridge, guest API omits organizer cookies. Regression tests updated for intentional scope change; clean build, browser/API and main Web/Desktop acceptance remain pending."
   },
   "gates": {
     "pairingCore": "PASS",
