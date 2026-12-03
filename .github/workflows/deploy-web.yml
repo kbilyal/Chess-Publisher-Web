@@ -60,6 +60,9 @@ jobs:
       - name: Organizer login and My Tournaments contract
         run: node tests/ui/companion-cloud-screens.test.mjs
 
+      - name: Verify active SYNC Freeze Guard
+        run: node tests/cloud/beta96-sync-freeze-protected-contract.test.mjs
+
       - name: Results-only Arbiter Access contract
         run: node tests/ui/arbiter-access.test.mjs
 
