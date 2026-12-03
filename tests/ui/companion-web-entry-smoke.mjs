@@ -606,12 +606,14 @@ try {
   assert.equal(await tokenCompanion.getByRole('button', { name: /Publish|Players|Setup/ }).count(), 0);
   assert.equal(tokenCalls.filter(call => call.origin === companion).length, 0,
     'A legacy opener must not grant organizer access to Companion.');
+  assert.equal(await tokenCompanion.evaluate(() => window.opener), null);
   await checkWidth(tokenCompanion);
 
   const oldToken = await desktop.newPage();
   await oldToken.addInitScript(secret => localStorage.setItem('cpstudio.organizerToken.remembered', secret), token);
   await oldToken.goto(companion);
   await oldToken.getByRole('heading', { name: 'Arbiter Companion' }).waitFor();
+  assert.equal(await oldToken.evaluate(() => localStorage.getItem('cpstudio.organizerToken.remembered')), null);
   assert.equal(tokenCalls.filter(call => call.origin === companion).length, 0);
   await desktop.close();
 } finally {
