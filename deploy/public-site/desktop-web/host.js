@@ -322,16 +322,6 @@
     }
   };
 
-  function buildArbiterCompanionHref() {
-    try {
-      const current = typeof getCurrentTournament === 'function' ? getCurrentTournament() : null;
-      const incoming = typeof location !== 'undefined' ? new URLSearchParams(location.search || '').get('cloudTournamentId') : '';
-      const cloudId = String(current?.cloud?.cloudTournamentId || current?.cloud?.internalId || incoming || '').trim();
-      if (cloudId) return `${ARBITER_COMPANION_URL}?cloudTournamentId=${encodeURIComponent(cloudId)}`;
-    } catch {}
-    return ARBITER_COMPANION_URL;
-  }
-
   // Compact standards-compliant QR Model 2 encoder (Byte mode, ECC-L, versions 1-10)
   // so Guest Arbiter links never leave the browser.
   function createQrSvgElement(text) {
@@ -925,25 +915,25 @@
     arbiterBtn.href = ARBITER_COMPANION_URL;
     arbiterBtn.target = '_blank';
     arbiterBtn.rel = 'noopener noreferrer';
-    arbiterBtn.title = 'Open Arbiter Companion (mobile/quick setup, registration & publishing)';
-    arbiterBtn.addEventListener('click', () => {
-      arbiterBtn.href = buildArbiterCompanionHref();
-      try { (window.cpWebFlushPairingNow || window.cpWebFlushAutosave)?.(); } catch {}
+    arbiterBtn.title = 'Open guest arbiter invitation (results only)';
+    arbiterBtn.addEventListener('click', event => {
+      event.preventDefault();
+      void openArbiterAccessModal();
     });
 
     const quickSection = makeEl('div', 'cp-user-panel-section');
     quickSection.append(makeEl('div', 'cp-user-section-title', 'Cloud & Companion'));
 
-    const panelArbiterLink = makeEl('a', 'cp-user-panel-link', 'Open Arbiter Companion ↗');
+    const panelArbiterLink = makeEl('a', 'cp-user-panel-link', 'Arbiter Companion invitations…');
     panelArbiterLink.id = 'cpUserPanelArbiterLink';
     panelArbiterLink.href = ARBITER_COMPANION_URL;
     panelArbiterLink.target = '_blank';
     panelArbiterLink.rel = 'noopener noreferrer';
-    panelArbiterLink.addEventListener('click', () => {
-      panelArbiterLink.href = buildArbiterCompanionHref();
+    panelArbiterLink.addEventListener('click', event => {
+      event.preventDefault();
       panel.hidden = true;
       toggle.setAttribute('aria-expanded', 'false');
-      try { (window.cpWebFlushPairingNow || window.cpWebFlushAutosave)?.(); } catch {}
+      void openArbiterAccessModal();
     });
 
     const guestArbiterBtn = makeEl('button', 'cp-user-action-btn', 'Guest Arbiter Access (Link & QR)…');
