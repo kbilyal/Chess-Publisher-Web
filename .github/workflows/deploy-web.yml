@@ -153,8 +153,10 @@ jobs:
           test "$(stat -c%s dist/vendor/sql-wasm.wasm)" -gt 100000
           grep -Eq 'assets/index-[^" ]+\.js' dist/index.html
           grep -Eq 'assets/index-[^" ]+\.css' dist/index.html
-          ! grep -q '/hub-useful-links-organizer.js' dist/index.html
-          ! grep -q 'accounts.google.com/gsi/client' dist/index.html
+          if grep -Eq '/hub-useful-links-organizer\.js|accounts\.google\.com/gsi/client' dist/index.html; then
+            echo 'Forbidden organizer scripts in results-only entry' >&2
+            exit 1
+          fi
           grep -q 'hub-useful-links-organizer-v2' dist/hub-useful-links-organizer.js
           node --check dist/hub-useful-links-organizer.js
           ! grep -q 'src/main.tsx' dist/index.html
@@ -163,9 +165,10 @@ jobs:
           grep -R -q 'Publishing is disabled for Arbiter Access' dist/assets --include='*.js'
           grep -R -q '/api/v1/arbiter/results' dist/assets --include='*.js'
           grep -R -q '/api/v1/arbiter/tournament' dist/assets --include='*.js'
-          ! grep -R -q 'Publish to Chess-Results' dist/assets --include='*.js'
-          ! grep -R -q 'Publish to Online Hub' dist/assets --include='*.js'
-          ! grep -R -q '/api/chess-results/' dist/assets --include='*.js'
+          if grep -R -E 'Publish to Chess-Results|Publish to Online Hub|/api/chess-results/' dist/assets --include='*.js'; then
+            echo 'Forbidden publication functionality in results-only build' >&2
+            exit 1
+          fi
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
           node -e "const { createHash } = require('node:crypto'); const { readFileSync, writeFileSync } = require('node:fs'); const indexSha256 = createHash('sha256').update(readFileSync('dist/index.html')).digest('hex'); const buildInfo = { product: 'Chess-Publisher Arbiter Companion', source: 'vite-dist', repository: 'kbilyal/Chess-Publisher-Web', branch: 'main', commit: process.env.GITHUB_SHA, indexSha256, builtAt: new Date().toISOString() }; writeFileSync('dist/companion-build-info.json', JSON.stringify(buildInfo, null, 2) + '\n');"
