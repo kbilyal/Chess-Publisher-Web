@@ -66,12 +66,14 @@ jobs:
           health="$(code "$base/api/v1/health")"
           owner="$(code "$base/api/v1/cloud/tournaments/$dummy/arbiter-access")"
           guest="$(code "$base/api/v1/arbiter/tournament")"
-          result="$(code -X POST -H 'Content-Type: application/json' --data '{}' "$base/api/v1/arbiter/results")"
+          result="$(code -X POST -H 'Origin: https://web.chess-publisher.org' -H 'Content-Type: application/json' --data '{}' "$base/api/v1/arbiter/results")"
+          foreign="$(code -X POST -H 'Origin: https://invalid.example' -H 'Content-Type: application/json' --data '{}' "$base/api/v1/arbiter/results")"
           printf 'Live health=%s unauthenticated owner=%s guest=%s result=%s\n' "$health" "$owner" "$guest" "$result"
           test "$health" = 200
           test "$owner" = 401
           test "$guest" = 401
           test "$result" = 401
+          test "$foreign" = 403
           for route in join results; do
             cors="$(curl --silent --show-error --max-time 15 --dump-header - --output /dev/null -X OPTIONS -H 'Origin: https://web.chess-publisher.org' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' "$base/api/v1/arbiter/$route")"
             printf '%s\n' "$cors" | grep -qi '^access-control-allow-origin: https://web.chess-publisher.org'
