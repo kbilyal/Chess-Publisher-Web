@@ -89,7 +89,8 @@ async function request(path: string, options: {
       method: options.method || 'GET',
       headers,
       body,
-      credentials: 'include',
+      // Guest requests must never inherit an organizer cookie.
+      credentials: path.startsWith('/api/v1/arbiter/') ? 'omit' : 'include',
       cache: 'no-store',
       ...(signal ? { signal } : {})
     });
