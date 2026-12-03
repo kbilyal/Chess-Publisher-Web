@@ -480,6 +480,7 @@ try {
   if (previewDir) await page.screenshot({ path: resolve(previewDir, 'invitation-required.png'), fullPage: true });
 
   await page.goto(`${web}/app/?cloudTournamentId=${tournament.id}`);
+  assert.equal(new URL(page.url()).origin, web, 'Main app must not redirect phones into results-only Companion');
   await page.getByRole('button', { name: 'Google fixture sign-in' }).click();
   const readSession = () => page.evaluate(() => sessionStorage.getItem('cp.desktop-web.session'));
   const activeWorkspace = `${web}/app/workspace.html?cloudTournamentId=${tournament.id}`;
@@ -489,6 +490,7 @@ try {
   const signOut = page.getByRole('button', { name: 'Sign Out', exact: true });
 
   await page.waitForURL(activeWorkspace);
+  assert.equal(new URL(page.url()).pathname, '/app/workspace.html');
   const webAuto = page.getByRole('switch', { name: 'AutoSave & Sync' });
   await webAuto.uncheck();
   assert.equal(await webAuto.isChecked(), false);
