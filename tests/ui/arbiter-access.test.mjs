@@ -22,7 +22,15 @@ function lacks(source, needle, message) {
   assert.ok(!source.includes(needle), message || `Forbidden: ${needle}`);
 }
 
-has(main, "new URLSearchParams(window.location.search).has('arbiter')", 'QR query must route before Organizer Cloud login.');
+has(main, 'root.render(<StrictMode><ArbiterPortal /></StrictMode>)', 'Every entry must use the scoped results portal.');
+lacks(main, 'OnlineCloudProvider', 'Companion must never mount organizer Cloud state.');
+lacks(main, 'prepareWebOrganizerSession', 'Companion must never request organizer credentials.');
+lacks(main, 'installOrganizerApiAuth', 'Companion must not inject organizer credentials.');
+lacks(main, '<App />', 'Companion must not mount the editable organizer workspace.');
+has(api, "path.startsWith('/api/v1/arbiter/') ? 'omit' : 'include'", 'Guest requests must not send organizer cookies.');
+const html = read('index.html');
+lacks(html, 'accounts.google.com/gsi/client', 'Companion must not load organizer sign-in.');
+lacks(html, 'hub-useful-links-organizer.js', 'Companion must not load the Hub publication bridge.');
 has(main, '<ArbiterPortal />', 'Restricted portal must be a separate entry path.');
 has(main, "import './arbiter/arbiter-ui-fixes.css'", 'Arbiter static-action and print hardening overrides must load last.');
 has(app, '<OrganizerArbiterPanel cloud={cloud} />', 'Organizer must have an Arbiter Access management panel.');
