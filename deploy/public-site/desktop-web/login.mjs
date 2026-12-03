@@ -200,7 +200,6 @@ async function resolveGoogleClientId() {
 async function initGoogleSignIn() {
   if (!googleBtnContainer) return;
 
-  rememberDesktopPreference();
   const isAccountView = typeof location !== 'undefined' && new URLSearchParams(location.search || '').get('account') === '1';
   try {
     const meRes = await fetch(`${apiBase}/api/auth/me?optional=1`, {
