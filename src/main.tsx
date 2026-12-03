@@ -28,6 +28,13 @@ import './companion-mobile-phone.css';
 
 installMobilePhoneMode();
 
+// Clear legacy Companion-only credentials without touching tournament drafts or guest sessions.
+try {
+  localStorage.removeItem('cpstudio.organizerToken.remembered');
+  sessionStorage.removeItem('cpstudio.organizerToken.session');
+} catch { /* Storage may be disabled. Guest portal remains usable. */ }
+if (window.opener) window.opener = null;
+
 // Every Companion entry uses the tournament-scoped results portal.
 // Never mount the organizer workspace or request an organizer token here.
 const root = createRoot(document.getElementById('root')!);
