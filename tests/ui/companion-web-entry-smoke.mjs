@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { mkdirSync } from 'node:fs';
 import { createInitialEmptyTournament } from '../../src/data/initialData.ts';
 
 const [modules, executablePath] = process.argv.slice(2);
 const { chromium } = createRequire(`${modules}/package.json`)('playwright-core');
 const browser = await chromium.launch({ executablePath });
+const previewDir = process.env.CP_ARBITER_PREVIEW_DIR;
+if (previewDir) mkdirSync(previewDir, { recursive: true });
 const web = 'https://chess-publisher.org';
 const companion = 'https://web.chess-publisher.org';
 const api = 'https://api.chess-publisher.org';
@@ -362,6 +365,7 @@ async function checkTouchResultEntry() {
       const [first, second] = await Promise.all([board(1).boundingBox(), board(2).boundingBox()]);
       assert.equal(first.y === second.y, width >= 768, `${width}px board columns`);
       assert.ok(await firstResult.getByText('White wins').isVisible());
+      if (previewDir) await page.screenshot({ path: resolve(previewDir, `results-${width}x${height}.png`), fullPage: true });
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -473,6 +477,7 @@ try {
   assert.equal(await page.locator('.companion-topbar').count(), 0);
   assert.equal(googleCalls.filter(call => call.origin === companion).length, 0);
   await checkWidth(page);
+  if (previewDir) await page.screenshot({ path: resolve(previewDir, 'invitation-required.png'), fullPage: true });
 
   await page.goto(`${web}/app/?cloudTournamentId=${tournament.id}`);
   await page.getByRole('button', { name: 'Google fixture sign-in' }).click();
