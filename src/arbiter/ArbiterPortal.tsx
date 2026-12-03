@@ -664,8 +664,10 @@ export const ArbiterPortal: React.FC = () => {
       <main className="arbiter-entry-shell">
         <section className="arbiter-entry-card">
           <ShieldCheck size={34} />
-          <h1>Arbiter Access</h1>
-          <p>This link does not contain a valid tournament access grant.</p>
+          <h1>Arbiter Companion</h1>
+          <p>Enter match results and synchronize them with the main arbiter. Ask the main arbiter for the tournament invitation link or scan its QR code to join.</p>
+          <small className="arbiter-security-note"><ShieldCheck size={14} /> No organizer account or tournament editing required.</small>
+          <a className="arbiter-primary" href="https://chess-publisher.org/app/">Open main ChessPublisher</a>
         </section>
       </main>
     );
