@@ -20,9 +20,9 @@ has(provider, 'onOpen={meta => void openCloud(meta)}', 'Cloud tournament cards m
 lacks(screens, 'onContinueLocal', 'The obsolete visible local-continuation action must stay removed.');
 lacks(screens, 'THIS BROWSER', 'The obsolete This Browser section must stay removed.');
 lacks(screens, 'companion-local-continuation', 'The obsolete local continuation card must stay removed.');
-has(main, 'prepareWebOrganizerSession().finally', 'Legacy token access must start from ChessPublisher Web before the provider mounts.');
+lacks(main, 'prepareWebOrganizerSession', 'Companion must not receive organizer credentials.');
 has(provider, 'await authApi.me()', 'Companion must resume the Web cookie session.');
-has(indexHtml, 'https://accounts.google.com/gsi/client', 'Companion index.html must load Google Identity Services.');
+lacks(indexHtml, 'https://accounts.google.com/gsi/client', 'Companion must not load organizer sign-in.');
 has(screens, 'onGoogleCredential', 'Companion login screen must support Google sign-in with the same Google account.');
 has(screens, 'companion-google-signin', 'Companion login screen must render the Google sign-in container.');
 lacks(screens, 'type="password"', 'Companion must not provide an Organizer Token form.');
@@ -43,4 +43,4 @@ has(css, '@media (max-width: 560px)', 'Entry screens need a phone-specific layou
 has(css, '.companion-tournament-grid { grid-template-columns:1fr;', 'Tournament cards must collapse to one column on phones.');
 has(main, "import './companion-cloud.css';", 'Companion entry screen styles are not loaded.');
 
-console.log('PASS Companion entry screens: Web session entry and My Tournaments use the existing authenticated Cloud continuation flow.');
+console.log('PASS retained organizer screen contracts and results-only Companion entry boundary.');

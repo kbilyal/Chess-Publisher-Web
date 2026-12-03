@@ -93,7 +93,15 @@ jobs:
           test -f tests/cloud/beta79-unified-sync-compat.test.mjs
           test -f tests/cloud/beta96-checker-runtime-metadata-sync.test.mjs
           test -f cloudrun.ts
-          grep -q "OnlineCloudProvider" src/main.tsx
+          # Organizer Cloud remains available in source; Companion now uses scoped Arbiter Access only.
+          grep -q "useOnlineCloud" src/App.tsx
+          grep -q "OnlineCloudProvider" src/cloud/OnlineCloudProvider.tsx
+          grep -q "ArbiterPortal" src/main.tsx
+          if grep -q "OnlineCloudProvider" src/main.tsx; then
+            echo "Results-only Companion must not mount the organizer Cloud provider" >&2
+            exit 1
+          fi
+          node tests/ui/arbiter-access.test.mjs
           grep -q "classifyThreeWay" src/cloud/onlineCloudSync.ts
           grep -q "lastcheckeruisource" src/cloud/onlineCloudSync.ts
           grep -q "lastcheckeruibuildversion" src/cloud/onlineCloudSync.ts

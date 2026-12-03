@@ -46,6 +46,42 @@ jobs:
         run: node tests/ui/hub-companion-v1.test.mjs
       - name: Organizer login and My Tournaments wiring
         run: node tests/ui/companion-cloud-screens.test.mjs
+      - name: Verify active SYNC Freeze Guard
+        run: node tests/cloud/beta96-sync-freeze-protected-contract.test.mjs
+      - name: Results-only Arbiter Access contract
+        run: node tests/ui/arbiter-access.test.mjs
+      - name: Desktop result delivery and Arbiter sync contracts
+        run: |
+          node tests/ui/desktop-arbiter-results-download.test.mjs
+          node tests/ui/cloud-arbiter-sync-regression.test.mjs
+          node tests/ui/arbiter-canonical-read.test.mjs
+          node tests/ui/arbiter-pending-replace.test.mjs
+      - name: Read-only production API availability and role boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://api.chess-publisher.org
+          dummy=cloud_00000000000000000000000000000000
+          code() { curl --silent --show-error --retry 2 --max-time 15 --output /dev/null --write-out '%{http_code}' "$@"; }
+          health="$(code "$base/api/v1/health")"
+          owner="$(code "$base/api/v1/cloud/tournaments/$dummy/arbiter-access")"
+          guest="$(code "$base/api/v1/arbiter/tournament")"
+          result="$(code -X POST -H 'Origin: https://web.chess-publisher.org' -H 'Content-Type: application/json' --data '{}' "$base/api/v1/arbiter/results")"
+          foreign="$(code -X POST -H 'Origin: https://invalid.example' -H 'Content-Type: application/json' --data '{}' "$base/api/v1/arbiter/results")"
+          printf 'Live health=%s unauthenticated owner=%s guest=%s result=%s\n' "$health" "$owner" "$guest" "$result"
+          test "$health" = 200
+          test "$owner" = 401
+          test "$guest" = 401
+          test "$result" = 401
+          test "$foreign" = 403
+          for route in join results; do
+            cors="$(curl --silent --show-error --max-time 15 --dump-header - --output /dev/null -X OPTIONS -H 'Origin: https://web.chess-publisher.org' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' "$base/api/v1/arbiter/$route")"
+            printf '%s\n' "$cors" | grep -qi '^access-control-allow-origin: https://web.chess-publisher.org'
+            printf '%s\n' "$cors" | grep -qi 'authorization'
+            printf '%s\n' "$cors" | grep -qi 'content-type'
+            printf '%s\n' "$cors" | grep -qi 'POST'
+          done
+          echo 'ARBITER_LIVE_ROLE_BOUNDARY=PASS'
       - name: TypeScript
         run: npm run lint
       - name: Latest FIDE rating-list lifecycle
@@ -83,6 +119,18 @@ jobs:
           grep -Eq 'assets/index-[^" ]+\.css' dist/index.html
           ! grep -q 'src/main.tsx' dist/index.html
           ! grep -R -E 'AES_KEY|AES_IV' dist/assets --include='*.js'
+          grep -R -q 'Join tournament' dist/assets --include='*.js'
+          grep -R -q 'Publishing is disabled for Arbiter Access' dist/assets --include='*.js'
+          grep -R -q '/api/v1/arbiter/results' dist/assets --include='*.js'
+          grep -R -q '/api/v1/arbiter/tournament' dist/assets --include='*.js'
+          if grep -Eq '/hub-useful-links-organizer[.]js|accounts[.]google[.]com/gsi/client' dist/index.html; then
+            echo 'Forbidden organizer scripts in results-only entry' >&2
+            exit 1
+          fi
+          if grep -R -E 'Publish to Chess-Results|Publish to Online Hub|/api/chess-results/' dist/assets --include='*.js'; then
+            echo 'Forbidden publication functionality in results-only build' >&2
+            exit 1
+          fi
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
           printf '{"product":"Chess-Publisher Web Companion","source":"vite-dist","commit":"%s"}\n' "$GITHUB_SHA" > dist/companion-build-info.json

@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { createInitialEmptyTournament } from '../../src/data/initialData.ts';
 
 const [modules, executablePath] = process.argv.slice(2);
 const { chromium } = createRequire(`${modules}/package.json`)('playwright-core');
 const browser = await chromium.launch({ executablePath });
+const previewDir = process.env.CP_ARBITER_PREVIEW_DIR;
+if (previewDir) mkdirSync(previewDir, { recursive: true });
 const web = 'https://chess-publisher.org';
 const companion = 'https://web.chess-publisher.org';
 const api = 'https://api.chess-publisher.org';
@@ -179,6 +183,80 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
       arbiterRoundSizes.set(latestArbiterRound, boardCount);
     }
   };
+}
+
+// Execute the shipped Desktop download adapter using a result actually emitted
+// by the built Companion browser. The queue and storage are isolated fixtures.
+async function verifyDesktopDelivery(submitted) {
+  const id = tournament.id;
+  const name = tournament.name;
+  const entry = { ...submitted, id: 'guest-result-1', tournamentId: id,
+    updatedAt: '2026-12-03T00:00:00Z' };
+  const makeFixture = ({ saveFails = false, wrongPairing = false } = {}) => {
+    const event = { cloud: { cloudTournamentId: id }, pairings: {
+      liveBoards: { [String(entry.round)]: [{ board: entry.board,
+        whiteKey: wrongPairing ? 'different-player' : entry.whiteKey,
+        blackKey: entry.blackKey, result: '-' }] }, finalizedRounds: {}
+    } };
+    let pending = [structuredClone(entry)];
+    let persisted, remote;
+    const steps = [];
+    const window = {
+      setInterval: () => 1, setTimeout: () => 1, clearInterval: () => {},
+      cpNativeHubSecretGet: async () => token,
+      cpCloudPullChanges: async () => { steps.push('pull'); return { ok: true }; },
+      cpCloudSyncCurrent: async () => {
+        steps.push('sync'); remote = structuredClone(persisted); return { ok: true };
+      }
+    };
+    const fetch = async (url, init) => {
+      const path = new URL(url).pathname;
+      assert.equal(init.headers.Authorization, 'Bearer ' + token);
+      assert.ok(path.startsWith('/api/v1/cloud/tournaments/' + encodeURIComponent(id) + '/'));
+      if (path.endsWith('/arbiter-results/ack')) {
+        steps.push('ack');
+        assert.equal(remote.pairings.liveBoards[String(entry.round)][0].result, entry.result);
+        assert.deepEqual(JSON.parse(init.body).submissions, [{ id: entry.id, updatedAt: entry.updatedAt }]);
+        pending = []; return new Response(JSON.stringify({ acknowledged: 1 }));
+      }
+      if (path.endsWith('/arbiter-results')) {
+        steps.push('queue'); return new Response(JSON.stringify({ results: pending }));
+      }
+      if (path.endsWith('/snapshot')) {
+        steps.push('verify'); return new Response(JSON.stringify({ snapshot: { data: {
+          currentTournament: name, tournaments: { [name]: remote }
+        } } }));
+      }
+      throw new Error('Unexpected Desktop API path: ' + path);
+    };
+    runInNewContext(readFileSync('production-web/webview/ArbiterResultsDownloadAdapter.js', 'utf8'), {
+      window, document: { getElementById: () => null }, fetch,
+      location: { hostname: 'desktop.fixture' }, data: { currentTournament: name },
+      getCurrentTournament: () => event, saveData: () => {},
+      fileSaveTournament: async () => {
+        steps.push('save'); if (saveFails) return false;
+        persisted = structuredClone(event); return true;
+      }
+    });
+    return { window, steps, pending: () => pending, persisted: () => persisted };
+  };
+  const success = makeFixture();
+  const result = await success.window.cpCloudDownloadArbiterResults();
+  assert.equal(result.downloaded, 1);
+  assert.equal(result.acknowledged, 1);
+  assert.equal(success.pending().length, 0);
+  assert.equal(success.persisted().pairings.liveBoards[String(entry.round)][0].result, entry.result);
+  assert.deepEqual(success.steps, ['pull', 'queue', 'save', 'sync', 'verify', 'ack', 'queue']);
+  const failed = makeFixture({ saveFails: true });
+  await assert.rejects(() => failed.window.cpCloudDownloadArbiterResults(), /could not be committed/);
+  assert.equal(failed.pending().length, 1);
+  assert.deepEqual(failed.steps, ['pull', 'queue', 'save']);
+  const stale = makeFixture({ wrongPairing: true });
+  const blocked = await stale.window.cpCloudDownloadArbiterResults();
+  assert.equal(blocked.downloaded, 0);
+  assert.equal(stale.pending().length, 1);
+  assert.deepEqual(stale.steps, ['pull', 'queue']);
+  console.log('COMPANION_BROWSER_TO_DESKTOP_DOWNLOAD_FIXTURE=PASS');
 }
 
 async function checkTournament(page, calls) {
@@ -362,6 +440,7 @@ async function checkTouchResultEntry() {
       const [first, second] = await Promise.all([board(1).boundingBox(), board(2).boundingBox()]);
       assert.equal(first.y === second.y, width >= 768, `${width}px board columns`);
       assert.ok(await firstResult.getByText('White wins').isVisible());
+      if (previewDir) await page.screenshot({ path: resolve(previewDir, `results-${width}x${height}.png`), fullPage: true });
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -433,6 +512,7 @@ try {
   await guestPage.getByText(/1 result change\(s\) synchronized with Cloud/).waitFor();
   assert.ok(guestCalls.some(call => call.path === '/api/v1/arbiter/results'
     && call.bearer === `Bearer ${arbiterToken}` && JSON.parse(call.body).result === '1 - 0'));
+  await verifyDesktopDelivery(JSON.parse(guestCalls.find(call => call.path === '/api/v1/arbiter/results').body));
   await guestPage.reload();
   await guestPage.locator('.arbiter-result-value').filter({ hasText: '1 - 0' }).waitFor();
   publishArbiterRound();
@@ -467,42 +547,17 @@ try {
   assert.equal(await page.getByRole('link', { name: 'Sign in' }).getAttribute('href'), '/app/');
   assert.equal(await page.locator('script[src*="accounts.google.com"]').count(), 0);
   await page.goto(`${companion}/?cloudTournamentId=${tournament.id}`);
-  const openWeb = page.getByRole('link', { name: 'Open ChessPublisher Web' });
-  const entryUrl = new URL(await openWeb.getAttribute('href'));
-  assert.equal(entryUrl.origin + entryUrl.pathname, web + '/app/');
-  assert.equal(entryUrl.searchParams.get('cloudTournamentId'), tournament.id);
-  assert.equal(await page.locator('input[type="password"]').count(), 0);
-  await page.locator('#companion-google-signin button', { hasText: 'Google fixture sign-in' }).waitFor();
+  await page.getByRole('heading', { name: 'Arbiter Companion' }).waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Open main ChessPublisher' }).getAttribute('href'), web + '/app/');
+  assert.equal(await page.locator('#companion-google-signin').count(), 0);
+  assert.equal(await page.locator('.companion-topbar').count(), 0);
+  assert.equal(googleCalls.filter(call => call.origin === companion).length, 0);
   await checkWidth(page);
+  if (previewDir) await page.screenshot({ path: resolve(previewDir, 'invitation-required.png'), fullPage: true });
 
-  const directCompanion = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-  const { calls: directGoogleCalls } = await configure(directCompanion);
-  const directPage = await directCompanion.newPage();
-  await directPage.goto(`${companion}/?cloudTournamentId=${tournament.id}`);
-  await directPage.locator('#companion-google-signin button', { hasText: 'Google fixture sign-in' }).click();
-  await checkTournament(directPage, directGoogleCalls);
-  await checkWidth(directPage);
-  assert.ok(directGoogleCalls.some(call => call.origin === companion && call.path === '/api/auth/google'));
-  const sameAccountWeb = await directCompanion.newPage();
-  await sameAccountWeb.goto(`${web}/app/`);
-  await sameAccountWeb.waitForURL(`${web}/app/workspace.html`);
-  await directCompanion.close();
-
-  await openWeb.click();
+  await page.goto(`${web}/app/?cloudTournamentId=${tournament.id}`);
+  assert.equal(new URL(page.url()).origin, web, 'Main app must not redirect phones into results-only Companion');
   await page.getByRole('button', { name: 'Google fixture sign-in' }).click();
-  const [googleCompanion] = await Promise.all([
-    page.waitForEvent('popup'),
-    page.getByRole('link', { name: 'Arbiter Companion' }).click()
-  ]);
-  await checkTournament(googleCompanion, googleCalls);
-  await checkWidth(googleCompanion);
-  assert.equal(googleCalls.filter(call => call.path === '/api/auth/google').length, 1);
-  assert.ok(googleCalls.some(call => call.path.endsWith('/snapshot') && call.origin === companion && !call.bearer));
-  assert.ok(googleCalls.some(call => call.path.endsWith('/snapshot') && call.expectedOrganizer === user.organizerId));
-  const draftKey = `cpstudio.organizer:${user.organizerId}:fide_tournament_manager_v2`;
-  assert.ok(await googleCompanion.evaluate(key => localStorage.getItem(key), draftKey));
-  await checkTouchOrganizerEditing(googleCompanion, draftKey);
-
   const readSession = () => page.evaluate(() => sessionStorage.getItem('cp.desktop-web.session'));
   const activeWorkspace = `${web}/app/workspace.html?cloudTournamentId=${tournament.id}`;
   const accountUrl = `${web}/app/?account=1`;
@@ -511,39 +566,17 @@ try {
   const signOut = page.getByRole('button', { name: 'Sign Out', exact: true });
 
   await page.waitForURL(activeWorkspace);
+  assert.equal(new URL(page.url()).pathname, '/app/workspace.html');
   const webAuto = page.getByRole('switch', { name: 'AutoSave & Sync' });
-  const companionAuto = googleCompanion.getByRole('switch', { name: 'AutoSave & Sync' });
-  assert.equal(await companionAuto.isChecked(), true);
   await webAuto.uncheck();
-  await googleCompanion.waitForFunction(() => !document.querySelector('.companion-auto-save-switch input').checked);
-  const localCity = () => googleCompanion.evaluate(key => JSON.parse(localStorage.getItem(key)).settings.city, draftKey);
-  const beforePause = await localCity();
-  const snapshotUploads = () => googleCalls.filter(call => call.method === 'PUT' && call.path.endsWith('/snapshot')).length;
-  await googleCompanion.getByLabel('City').fill('Paused Companion edit');
-  await googleCompanion.getByRole('status').filter({ hasText: 'Unsaved changes' }).waitFor();
-  assert.equal(await localCity(), beforePause);
-  await googleCompanion.getByRole('button', { name: 'Save', exact: true }).tap();
-  assert.equal(await localCity(), 'Paused Companion edit');
-  // Let both the storage observer and Cloud debounce run after the local save.
-  await googleCompanion.waitForFunction(() => document.querySelector('.companion-sidebar-status')?.textContent.includes('Cloud sync pending'), null, { timeout: 5000 });
-  const beforeResume = snapshotUploads();
-  await googleCompanion.waitForTimeout(1400);
-  assert.equal(snapshotUploads(), beforeResume, 'Manual Save must not upload while the shared switch is off.');
-  const successfulUpload = response => response.ok() && response.request().method() === 'PUT' && new URL(response.url()).pathname.endsWith('/snapshot');
-  const resumedUpload = googleCompanion.waitForResponse(successfulUpload);
-  await googleCompanion.locator('.companion-auto-save-switch').tap();
-  assert.equal(await companionAuto.isChecked(), true);
-  await page.waitForFunction(() => document.querySelector('#autosaveToggle').checked);
-  await resumedUpload;
-  await webAuto.uncheck();
-  await googleCompanion.waitForFunction(() => !document.querySelector('.companion-auto-save-switch input').checked);
-  await googleCompanion.getByLabel('City').fill('Companion manual SYNC');
-  assert.equal(await localCity(), 'Paused Companion edit');
-  const manualUpload = googleCompanion.waitForResponse(successfulUpload);
-  await googleCompanion.locator('.companion-topbar [data-unified-sync]').tap();
-  await manualUpload;
-  await googleCompanion.getByText('↕ SYNC complete: Web-only change pushed to Cloud.').waitFor();
-  assert.equal(await localCity(), 'Companion manual SYNC');
+  assert.equal(await webAuto.isChecked(), false);
+  const signedInCompanion = await mobile.newPage();
+  await signedInCompanion.goto(`${companion}/?webHandoff=1&cloudTournamentId=${tournament.id}`);
+  await signedInCompanion.getByRole('heading', { name: 'Arbiter Companion' }).waitFor();
+  assert.equal(await signedInCompanion.locator('.companion-topbar').count(), 0);
+  assert.equal(googleCalls.filter(call => call.origin === companion).length, 0,
+    'An organizer cookie must not activate Companion tournament management.');
+  await signedInCompanion.close();
   const workspaceSession = await readSession();
   assert.equal(JSON.parse(workspaceSession).authMode, 'cookie');
   failNextLogout({ ok: false, error: 'unavailable' }, 503);
@@ -593,13 +626,6 @@ try {
   assert.equal(await page.locator('#google-auth-section').isVisible(), false);
   await page.getByRole('link', { name: secondTournament.name }).waitFor();
   assert.equal(await page.getByRole('link', { name: tournament.name }).count(), 0);
-  await googleCompanion.bringToFront();
-  await googleCompanion.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await googleCompanion.getByText(secondTournament.name, { exact: true }).waitFor();
-  assert.equal(await googleCompanion.getByText(tournament.name, { exact: true }).count(), 0);
-  assert.ok(await googleCompanion.evaluate(key => localStorage.getItem(key), draftKey));
-  assert.equal(await googleCompanion.evaluate(() => localStorage.getItem('fide_tournament_manager_v2')), null);
-  await page.bringToFront();
   await page.locator('#open-workspace-btn').click();
   await page.waitForURL(`${web}/app/workspace.html`);
   assert.notEqual(JSON.parse(await readSession()).scope, JSON.parse(accountSession).scope);
@@ -658,34 +684,23 @@ try {
     portal.waitForEvent('popup'),
     portal.getByRole('link', { name: 'Arbiter Companion' }).click()
   ]);
-  await checkTournament(tokenCompanion, tokenCalls);
-  assert.equal(tokenCompanion.url(), companion + '/');
+  await tokenCompanion.getByRole('heading', { name: 'Arbiter Companion' }).waitFor();
+  assert.equal(await tokenCompanion.locator('.companion-topbar').count(), 0);
+  assert.equal(await tokenCompanion.getByRole('button', { name: /Publish|Players|Setup/ }).count(), 0);
+  assert.equal(tokenCalls.filter(call => call.origin === companion).length, 0,
+    'A legacy opener must not grant organizer access to Companion.');
   assert.equal(await tokenCompanion.evaluate(() => window.opener), null);
-  assert.ok(tokenCalls.some(call => call.path.endsWith('/snapshot') && call.origin === companion && call.bearer === `Bearer ${token}`));
   await checkWidth(tokenCompanion);
-  const navigation = tokenCompanion.getByRole('navigation', { name: 'Tournament workspace' });
-  await navigation.getByRole('button', { name: /Players/ }).click();
-  await tokenCompanion.getByRole('heading', { name: 'Player Registration' }).waitFor();
-  await navigation.getByRole('button', { name: /Publish/ }).click();
-  await tokenCompanion.getByRole('button', { name: 'Publish to Online Hub' }).waitFor();
-  await tokenCompanion.getByRole('button', { name: /My tournaments/ }).first().click();
-  await tokenCompanion.getByRole('heading', { name: 'My tournaments' }).waitFor();
-  await tokenCompanion.getByRole('textbox', { name: 'Search tournaments' }).fill('missing');
-  await tokenCompanion.getByText('No tournaments match your search.').waitFor();
-  await tokenCompanion.reload();
-  await tokenCompanion.getByRole('heading', { name: 'My tournaments' }).waitFor();
-  await tokenCompanion.getByRole('button', { name: 'Sign out' }).click();
-  await tokenCompanion.getByRole('link', { name: 'Open ChessPublisher Web' }).waitFor();
 
   const oldToken = await desktop.newPage();
   await oldToken.addInitScript(secret => localStorage.setItem('cpstudio.organizerToken.remembered', secret), token);
   await oldToken.goto(companion);
-  await oldToken.getByRole('link', { name: 'Open ChessPublisher Web' }).waitFor();
+  await oldToken.getByRole('heading', { name: 'Arbiter Companion' }).waitFor();
   assert.equal(await oldToken.evaluate(() => localStorage.getItem('cpstudio.organizerToken.remembered')), null);
-  assert.equal(tokenCalls.some(call => call.origin === companion && call.path === '/api/auth/google'), false);
+  assert.equal(tokenCalls.filter(call => call.origin === companion).length, 0);
   await desktop.close();
 } finally {
   await browser.close();
 }
 
-console.log('PASS guest invitation, touch result entry, batch SYNC and corrections, new-round refresh, Web organizer entry, mobile registration and Setup editing, shared AutoSave & Sync, Google sign-out and retry, account switching and Cloud isolation, legacy Companion handoff and navigation.');
+console.log('PASS guest invitation, touch result entry, batch SYNC and corrections, new-round refresh, results-only Companion entry, Web organizer sign-out and retry, account switching and Cloud isolation, blocked legacy organizer handoff.');

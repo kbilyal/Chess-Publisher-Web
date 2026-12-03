@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+**Pending results-only Companion candidate (2026-12-03):** verify lint/build, existing restricted guest flow and its API authorization, simultaneous result submissions and finalized rounds, main Web sign-in and account isolation, and real main-arbiter result ingestion on Desktop/Web. The user explicitly retired organizer editing, publication and credential handoff in Companion; the previous organizer Companion UI expectations below are historical. The primary ChessPublisher functionality is not retired. Keep the existing Freeze Guard and no production deployment until all applicable gates pass.
+
 The pre-deployment SYNC gate remains FAIL. Use the [isolated acceptance runbook](docs/FINAL-SYNC-VERIFICATION-2026-11-24.md#isolated-manual-acceptance) for the two real Google accounts and the native Windows runtime. The [proposed freeze](docs/sync-freeze-proposal-2026-11-24.json) requires explicit approval.
 
 For the production parity candidate, obtain two test Google accounts and run real sign-in, account switching and Desktop–Web/Cloud isolation. Confirm the already deployed Google SSO changes through the approved SYNC process before replacing the beta.96 r4 baseline. Linux suites and the Critical/High npm gate passed on the validation branch. See [AI_HANDOVER.md](AI_HANDOVER.md).
