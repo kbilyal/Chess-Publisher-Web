@@ -28,6 +28,11 @@ lacks(main, 'prepareWebOrganizerSession', 'Companion must never request organize
 lacks(main, 'installOrganizerApiAuth', 'Companion must not inject organizer credentials.');
 lacks(main, '<App />', 'Companion must not mount the editable organizer workspace.');
 has(api, "path.startsWith('/api/v1/arbiter/') ? 'omit' : 'include'", 'Guest requests must not send organizer cookies.');
+const login = read('deploy/public-site/desktop-web/login.mjs');
+const host = read('deploy/public-site/desktop-web/host.js');
+lacks(login, 'shouldRouteToMobileCompanion', 'Main app must not redirect mobile organizers into the results-only portal.');
+lacks(host, 'buildArbiterCompanionHref', 'Main app must not use a Cloud ID as a guest invitation.');
+has(host, 'Open guest arbiter invitation (results only)', 'Main app must offer the scoped invitation dialog.');
 const html = read('index.html');
 lacks(html, 'accounts.google.com/gsi/client', 'Companion must not load organizer sign-in.');
 lacks(html, 'hub-useful-links-organizer.js', 'Companion must not load the Hub publication bridge.');
