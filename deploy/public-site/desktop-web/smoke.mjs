@@ -363,6 +363,9 @@ try {
   await page.locator('#cpWsHubPublishBtn').click();
   await page.locator('#cpWsHubStatusPill').filter({ hasText: /Published/ }).waitFor({ timeout: 10000 });
 
+  await page.locator('#cpArbiterCompanionBtn').click();
+  await page.locator('#cpArbiterAccessModal').waitFor({ state: 'visible' });
+  await page.locator('#cpArbiterAccessModal .cp-modal-close').click();
   await page.locator('#cpDesktopWebUserBtn').click();
   await page.locator('#cpUserMenuArbiterAccessBtn').click();
   await page.locator('#cpArbiterAccessModal').waitFor({ state: 'visible' });
