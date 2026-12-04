@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 const [url, modules, executablePath] = process.argv.slice(2);
 const { chromium } = createRequire(`${modules}/package.json`)('playwright-core');
@@ -13,6 +14,51 @@ async function snap(page, name) {
   if (!screenshotDir) return;
   await page.screenshot({ path: join(screenshotDir, `${name}.png`) });
 }
+
+// Exercise the exact merge helper shipped in the generated browser artifact.
+const mergeSource = await (await fetch(new URL('webview/CloudWorkspaceRedesign.js', url))).text();
+const mergeStart = mergeSource.indexOf('    function stableArrayMergeKey(');
+const mergeEnd = mergeSource.indexOf('    function applyConflictChoices(', mergeStart);
+assert.ok(mergeStart >= 0 && mergeEnd > mergeStart, 'Generated Web merge functions missing');
+const merge = runInNewContext(`
+const text=v=>v==null?"":String(v).trim();
+const clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
+const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+const stable=v=>JSON.stringify(canonical(v));
+const equal=(a,b)=>stable(a)===stable(b);
+${mergeSource.slice(mergeStart,mergeEnd)}
+mergeThreeWay;
+`);
+const mergeBase = {
+  settings: { tournamentFormat: 'Individual Swiss' },
+  chessResults: { key: '12345', createdAt: '2026-11-28T11:00:00Z', clientId: 'smoke', publishCount: 38, lastUpload: '2026-12-01T10:00:00Z', activityLog: [] },
+  pairings: { liveBoards: {}, engine: { firstRoundRegistrationSyncedSignature: 'base', firstRoundRegistrationNeedsResort: false } },
+  players: [{ localKey: 'a', name: 'Alpha', fideId: '111', pairingNumber: 1 }]
+};
+const mergeLocal = structuredClone(mergeBase), mergeRemote = structuredClone(mergeBase);
+mergeLocal.chessResults.publishCount=41; mergeRemote.chessResults.publishCount=39;
+mergeLocal.chessResults.lastUpload='2026-12-04T11:06:03.436Z'; mergeRemote.chessResults.lastUpload='2026-12-03T17:39:20.404Z';
+mergeLocal.chessResults.activityLog=[{ at:'2026-12-04T11:06:03.436Z',type:'ok',message:'Local publication' }];
+mergeRemote.chessResults.activityLog=[{ at:'2026-12-03T17:39:20.404Z',type:'ok',message:'Remote publication' }];
+mergeLocal.pairings.engine.firstRoundRegistrationSyncedSignature='local';
+mergeRemote.pairings.engine.firstRoundRegistrationSyncedSignature='remote';
+mergeLocal.players.push({ localKey:'b',name:'Beta',fideId:'222',pairingNumber:2 });
+mergeRemote.players.push({ localKey:'c',name:'Gamma',fideId:'333',pairingNumber:3 });
+const merged = merge(mergeBase,mergeLocal,mergeRemote);
+assert.equal(merged.conflicts.length,0);
+assert.equal(merged.value.chessResults.publishCount,41);
+assert.equal(merged.value.chessResults.lastUpload,mergeLocal.chessResults.lastUpload);
+assert.equal(merged.value.chessResults.activityLog.length,2);
+assert.equal(merged.value.players.length,3);
+assert.equal(merged.value.pairings.engine.firstRoundRegistrationSyncedSignature,'');
+assert.equal(merged.value.pairings.engine.firstRoundRegistrationNeedsResort,true);
+const duplicate = structuredClone(mergeRemote);duplicate.players[1].pairingNumber=2;
+assert.ok(merge(mergeBase,mergeLocal,duplicate).conflicts.some(c=>c.path==='players'));
+const changedIdentity = structuredClone(mergeRemote);changedIdentity.chessResults.key='99999';
+assert.ok(merge(mergeBase,mergeLocal,changedIdentity).conflicts.some(c=>c.path==='chessResults.publishCount'));
+const started = [mergeBase,mergeLocal,mergeRemote].map(x=>{const y=structuredClone(x);y.pairings.engine.firstRoundRegistrationLocked=true;return y;});
+assert.ok(merge(...started).conflicts.some(c=>c.path==='players'));
+console.log('Web publication metadata and conservative registration merge regression passed.');
 
 const origin = new URL(url).origin;
 const userA = { id: 'usr_smoke_a', email: 'a@example.com', name: 'Smoke Org A', organizerId: 'org_smoke_a' };
