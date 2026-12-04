@@ -96,7 +96,9 @@ async function request(path: string, options: {
     });
   } catch (error: any) {
     if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-      throw new Error('Request timed out. Check your connection and press ↕ SYNC again.');
+      throw new Error(path.startsWith('/api/v1/arbiter/')
+        ? 'Request timed out. Check your connection. Tournament updates retry automatically; unsent results can be sent again.'
+        : 'Request timed out. Check your connection and press ↕ SYNC again.');
     }
     throw new Error(error?.message || 'Arbiter Access is unavailable.');
   }

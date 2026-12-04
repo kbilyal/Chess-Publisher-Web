@@ -34,6 +34,8 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
   let googleSession;
   let logoutFailure;
   let latestArbiterRound = 0;
+  let arbiterWhiteName = 'White Player';
+  let arbiterReadUnavailable = false;
   const arbiterResults = new Map();
   const arbiterRoundSizes = new Map();
   const savedTournaments = new Map();
@@ -127,9 +129,10 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
       return reply({ ok: true, sessionToken: arbiterToken, session: arbiterSession, tournament });
     }
     if (path === '/api/v1/arbiter/tournament' && bearer === `Bearer ${arbiterToken}`) {
+      if (arbiterReadUnavailable) return reply({ ok: false, message: 'Fixture temporarily unavailable' }, 503);
       return reply({ ok: true, session: arbiterSession, tournament: {
         ...tournament, revision: latestArbiterRound + 1, round: String(latestArbiterRound), players: [
-          { localKey: 'white', pairingNumber: 1, name: 'White Player' },
+          { localKey: 'white', pairingNumber: 1, name: arbiterWhiteName },
           { localKey: 'black', pairingNumber: 2, name: 'Black Player' },
           { localKey: 'long', pairingNumber: 3, name: 'Alexandra Longlastnamewithmanyletters' }
         ], pairings: { liveBoards: Object.fromEntries(Array.from({ length: latestArbiterRound }, (_, index) => {
@@ -178,6 +181,8 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
   return {
     calls,
     failNextLogout: (json, status) => { logoutFailure = { json, status }; },
+    renameArbiterWhite: name => { arbiterWhiteName = name; },
+    setArbiterReadUnavailable: value => { arbiterReadUnavailable = value; },
     publishArbiterRound: (boardCount = 1) => {
       latestArbiterRound += 1;
       arbiterRoundSizes.set(latestArbiterRound, boardCount);
@@ -496,7 +501,7 @@ async function checkTouchResultEntry() {
 
 try {
   const guestContext = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-  const { calls: guestCalls, publishArbiterRound } = await configure(guestContext);
+  const { calls: guestCalls, publishArbiterRound, renameArbiterWhite, setArbiterReadUnavailable } = await configure(guestContext);
   const guestPage = await guestContext.newPage();
   await guestPage.goto(`${web}/?arbiter=${arbiterCode}&next=https://example.invalid`);
   await guestPage.waitForURL(`${companion}/?arbiter=${arbiterCode}`);
@@ -510,6 +515,14 @@ try {
   assert.ok(await guestSync.isDisabled(), 'No write action when there are no result drafts.');
   await guestPage.waitForFunction(() => document.querySelector('.arbiter-round-actions select').value === '1', null, { timeout: 8000 });
   await guestPage.locator('.arbiter-player.white').getByText('White Player').waitFor();
+  setArbiterReadUnavailable(true);
+  await guestPage.locator('.arbiter-connection').getByText('Reconnecting').waitFor({ timeout: 8000 });
+  assert.ok(await guestPage.locator('.arbiter-player.white').getByText('White Player').isVisible(), 'A temporary read failure must preserve the last known pairing.');
+  renameArbiterWhite('Updated White Player');
+  setArbiterReadUnavailable(false);
+  await guestPage.locator('.arbiter-connection').getByText('Live updates').waitFor({ timeout: 8000 });
+  await guestPage.locator('.arbiter-player.white').getByText('Updated White Player').waitFor();
+  assert.equal(await guestRound.inputValue(), '1', 'A player update must not change the selected round.');
   assert.equal(guestCalls.filter(call => call.path === '/api/v1/arbiter/results').length, 0, 'Automatic round and player loading must never submit a result.');
   await guestPage.getByRole('button', { name: '1 - 0', exact: true }).click();
   await guestPage.getByRole('button', { name: /Send results/ }).click();
