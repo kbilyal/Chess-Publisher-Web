@@ -342,22 +342,26 @@ try {
     return stored.tournaments[stored.currentTournament].settings.city === 'Paused Web edit';
   });
   assert.equal(cloudRow().tournament.revision, previousRevision);
-  await page.locator('#city').fill('Manual SYNC edit');
+  await page.locator('#city').fill('Resumed automatic edit');
   await page.locator('#city').press('Tab');
   assert.equal(await browserCity(), 'Paused Web edit');
-  await page.locator('#cpWebHeaderSyncBtn').click();
-  await page.locator('#cpWebHeaderSyncBtn').filter({ hasText: '↻ Sync' }).waitFor();
-  assert.equal(cloudCity(), 'Manual SYNC edit', 'Explicit SYNC must write the current unsaved edit while automatic actions are paused.');
-  assert.equal(await browserCity(), 'Manual SYNC edit');
+  assert.equal(await page.locator('#cpWebHeaderSyncBtn').count(), 0, 'Main Web must not expose a manual SYNC button.');
+  assert.equal(await page.getByRole('button', { name: 'Sync now', exact: true }).count(), 0);
   await page.locator('.autosave-switch').click();
   assert.equal(await webAutoSave.isChecked(), true);
+  await page.waitForFunction(() => {
+    const stored = JSON.parse(window.cpWebStorage.getItem('ChessPublisherProfessionalData'));
+    return stored.tournaments[stored.currentTournament].settings.city === 'Resumed automatic edit';
+  });
+  for (let i = 0; i < 100 && cloudCity() !== 'Resumed automatic edit'; i++) await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(cloudCity(), 'Resumed automatic edit', 'Resuming automatic saving must publish the latest local edit.');
 
   await page.locator('#tabPairings').click();
   await page.locator('#cpWebCloudSaveStatus').filter({ hasText: 'Saved to private Cloud' }).waitFor({ timeout: 10000 });
   assert.equal(await page.locator('#pairingsChessResultsPublishBtn').count(), 0);
   await page.locator('.desktop-status-controls #cpWebHeaderChessResultsBtn').waitFor({ state: 'visible', timeout: 10000 });
 
-  // Concurrent autosave + header Sync button check
+  // Concurrent autosave and automatic Cloud observation
   failNextUpload = true;
   await page.evaluate(() => {
     getCurrentTournament().pairings.liveBoards['1'][0].result = '1 - 0';
@@ -371,11 +375,26 @@ try {
     getCurrentTournament().pairings.liveBoards['1'][0].result = '½ - ½';
     saveData();
   });
-  await page.locator('#cpWebHeaderSyncBtn').click();
-  await page.locator('#cpWebHeaderSyncBtn').filter({ hasText: '↻ Sync' }).waitFor({ timeout: 10000 });
+  for (let i = 0; i < 100 && savedResult() !== '½ - ½'; i++) await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(savedResult(), '½ - ½', 'Automatic upload must complete without a manual button.');
   await page.locator('#cpWebCloudSaveStatus').filter({ hasText: 'Saved to private Cloud' }).waitFor({ timeout: 10000 });
   putDelayMs = 0;
   assert.equal(conflictResponses, 0);
+
+  // Simulate the canonical Cloud revision created by a guest result submission.
+  // The actual guest transport is independently covered in companion-web-entry-smoke.
+  const inboundRow = cloudRow();
+  const inboundRevision = inboundRow.tournament.revision + 1;
+  inboundRow.snapshot = structuredClone(inboundRow.snapshot);
+  inboundRow.snapshot.data.tournaments['Browser workflow test'].pairings.liveBoards['1'][0].result = '0 - 1';
+  inboundRow.tournament = { ...inboundRow.tournament, revision: inboundRevision, updatedAt: new Date().toISOString() };
+  await page.waitForFunction(() => getCurrentTournament().pairings.liveBoards['1'][0].result === '0 - 1', null, { timeout: 20000 });
+  await page.waitForFunction(() => {
+    const stored = JSON.parse(window.cpWebStorage.getItem('ChessPublisherProfessionalData'));
+    return stored.tournaments[stored.currentTournament].pairings.liveBoards['1'][0].result === '0 - 1';
+  });
+  assert.equal(savedResult(), '0 - 1', 'Incoming guest score must not be overwritten by stale local data.');
+  assert.equal(inboundRow.tournament.revision, inboundRevision, 'Receiving an already authoritative score must not create another Cloud revision.');
 
   // Public Hub relocated controls in Other / Export + Guest Arbiter Access modal
   await page.locator('#tabExport').click();

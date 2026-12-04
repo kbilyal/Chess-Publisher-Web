@@ -121,7 +121,6 @@ if len(autosave_control.findall(html)) != 1:
 html = autosave_control.sub(
     '      <label class="autosave-switch" title="Automatically save and synchronize tournament changes"><input id="autosaveToggle" type="checkbox" role="switch" aria-label="AutoSave &amp; Sync"><span class="autosave-slider" aria-hidden="true"></span><span class="autosave-text">AutoSave &amp; Sync</span></label>\n'
     '      <span id="cpWebCloudSaveStatus" role="status">Cloud autosave on</span>\n'
-    '      <button id="cpWebHeaderSyncBtn" type="button" class="cp-header-sync-btn" title="SYNC the current tournament with private Cloud and download validated Web-entered results" aria-label="Sync now">↻ Sync</button>\n'
     '      <button id="cpWebHeaderChessResultsBtn" type="button" class="cp-header-sync-btn cp-header-cr-btn" onclick="publishChessResultsTournament();event.stopPropagation()" title="Publish or update this tournament on Chess-Results using the existing authenticated Chess-Results workflow" aria-label="Publish to Chess-Results">Publish to Chess-Results</button>',
     html,
     count=1,
@@ -771,7 +770,8 @@ for relative in adapters:
       data.tournaments[newName]=clean;data.currentTournament=newName;
       try{if(typeof cpResetTournamentDocumentBinding==="function")cpResetTournamentDocumentBinding(newName,"cloud-directional-merge");}catch(_){ }
       try{if(typeof normalizeData==="function")normalizeData();}catch(_){ }''',
-            '''      const originalData=data;
+            '''      if(currentName()!==oldName)throw new Error("The active tournament changed during Cloud reconciliation. No data was overwritten.");
+      const originalData=data;
       const beforePull=expectedContentFingerprint?JSON.stringify(data):"";
       if(beforePull)data=JSON.parse(beforePull);
       if(oldName!==newName)delete data.tournaments[oldName];
@@ -835,7 +835,25 @@ for relative in adapters:
             '    window.cpCloudSyncCurrent=syncCurrent;\n'
             '    window.cpCloudSyncUnifiedNow=()=>(window.cpWebRunCloudExclusive?window.cpWebRunCloudExclusive(()=>syncCurrentFromList()):syncCurrentFromList());\n'
             '    window.cpCloudOpenRowSafely=id=>(window.cpWebRunCloudExclusive?window.cpWebRunCloudExclusive(()=>openCloudRowSafely(id)):openCloudRowSafely(id));\n'
-            '    window.cpCloudGetStatus=()=>({...currentStatus,friendlyMessage:simpleCloudMessage()});',
+            '    window.cpCloudGetStatus=()=>({...currentStatus,friendlyMessage:simpleCloudMessage()});\n'
+            '''    // Web-only automatic inbound reconciliation; never changes the pinned Desktop source.
+    window.cpWebProbeRemoteRevision=async()=>{
+      const name=currentName(),t=currentTournament(),id=text(t?.cloud?.cloudTournamentId);
+      if(!name||!t||!id||!window.cpWebAutoSaveSyncEnabled())return null;
+      const token=await getToken();if(!token)return null;
+      const response=await api.getCurrentSnapshot(token,id);
+      if(currentName()!==name||currentTournament()!==t||text(t?.cloud?.cloudTournamentId)!==id)return null;
+      const revision=Number(response?.tournament?.revision);
+      const baseRevision=Math.max(0,Number(t.cloud.baseRevision)||0);
+      if(!Number.isInteger(revision)||revision<=baseRevision||!response?.snapshot)return null;
+      return {id,name,revision};
+    };
+    window.cpWebReceiveRemoteRevision=async ticket=>{
+      const t=currentTournament();
+      if(!window.cpWebAutoSaveSyncEnabled()||!t||currentName()!==ticket.name||text(t.cloud?.cloudTournamentId)!==ticket.id)return {ok:true,skipped:true};
+      if(Math.max(0,Number(t.cloud?.baseRevision)||0)>=ticket.revision)return {ok:true,skipped:true};
+      return syncCurrent();
+    };''',
         )
     target = output / relative
     target.parent.mkdir(parents=True, exist_ok=True)
