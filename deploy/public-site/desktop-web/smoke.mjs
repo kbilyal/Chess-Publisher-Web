@@ -116,6 +116,12 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
       return reply({ ok: true, tournament: row?.tournament, revisions: row?.revisions || [] });
     }
 
+    const historical = /^\/api\/v1\/cloud\/tournaments\/([^/]+)\/revisions\/(\d+)$/.exec(path);
+    if (historical && method === 'GET') {
+      const row = rows.get(historical[1]);
+      const snapshot = row?.history?.get(Number(historical[2]));
+      return snapshot ? reply({ ok: true, snapshot, tournament: { ...row.tournament, revision: Number(historical[2]) } }) : reply({ error: 'not_found' }, 404);
+    }
     const match = /^\/api\/v1\/cloud\/tournaments\/([^/]+)(?:\/(snapshot))?$/.exec(path);
     if (match) {
       const row = rows.get(match[1]);
@@ -135,6 +141,7 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
         }
         row.snapshot = snapshot;
         row.tournament = { ...row.tournament, revision: baseRevision + 1, updatedAt: new Date().toISOString() };
+        (row.history ||= new Map()).set(row.tournament.revision, structuredClone(snapshot));
         row.revisions.unshift({ revision: row.tournament.revision, createdAt: row.tournament.updatedAt, deviceLabel: 'Browser', reason: 'sync', size: 1024 });
         return reply({ ok: true, tournament: row.tournament, revision: row.tournament.revision });
       }
@@ -418,6 +425,29 @@ try {
   });
   assert.equal(savedResult(), '0 - 1', 'Incoming guest score must not be overwritten by stale local data.');
   assert.equal(inboundRow.tournament.revision, inboundRevision, 'Receiving an already authoritative score must not create another Cloud revision.');
+
+  // Chief arbiter and guest change independent boards on the same base.
+  // Simulate guest revision before the chief's local autosave can upload.
+  (inboundRow.history ||= new Map()).set(inboundRevision, structuredClone(inboundRow.snapshot));
+  inboundRow.snapshot = structuredClone(inboundRow.snapshot);
+  inboundRow.snapshot.data.tournaments['Browser workflow test'].pairings.liveBoards['1'][0].result = '1 - 0';
+  inboundRow.tournament = { ...inboundRow.tournament, revision: inboundRevision + 1, updatedAt: new Date().toISOString() };
+  inboundRow.history.set(inboundRevision + 1, structuredClone(inboundRow.snapshot));
+  await page.evaluate(() => {
+    getCurrentTournament().pairings.liveBoards['1'][1].result = '0 - 1';
+    saveData();
+  });
+  await page.waitForFunction(() => {
+    const boards = getCurrentTournament().pairings.liveBoards['1'];
+    return boards[0].result === '1 - 0' && boards[1].result === '0 - 1';
+  }, null, { timeout: 25000 });
+  for (let i = 0; i < 100 && (savedResult() !== '1 - 0' ||
+    inboundRow.snapshot.data.tournaments['Browser workflow test'].pairings.liveBoards['1'][1].result !== '0 - 1'); i++) {
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  assert.equal(savedResult(), '1 - 0');
+  assert.equal(inboundRow.snapshot.data.tournaments['Browser workflow test'].pairings.liveBoards['1'][1].result, '0 - 1');
+  assert.equal(await page.locator('#cloudConflictResolverDialog').count(), 0, 'Independent scores must merge without a conflict screen.');
 
   // Public Hub relocated controls in Other / Export + Guest Arbiter Access modal
   await page.locator('#tabExport').click();

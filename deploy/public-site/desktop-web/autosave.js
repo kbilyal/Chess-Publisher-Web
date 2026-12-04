@@ -253,13 +253,19 @@
         || window.__cpOnlineCloudBusy) return;
       const result = await window.cpWebRunCloudExclusive(async () => {
         const received = await window.cpWebReceiveRemoteRevision(ticket);
-        // A queued copy of the exact old common base cannot be uploaded after
-        // a result-only pull advances that base. Keep all other local edits.
+        // Replace a pre-merge queued snapshot with the durable merged copy.
+        // A newer checkpoint taken after this merge must remain queued.
         if (received?.resultOnly) {
           const job = pending.get(ticket.name);
-          const core = window.ChessPublisherCloudSyncInternals;
-          if (job && core && await core.tournamentContentHash(ticket.name, job.tournament) === received.previousBaseHash
-            && pending.get(ticket.name) === job) pending.delete(ticket.name);
+          const saved = received.savedTournament;
+          const live = data?.tournaments?.[ticket.name];
+          if (live?.cloud?.internalId === saved?.cloud?.internalId && Number(live.cloud.baseRevision) === received.revision) {
+            blocked.delete(ticket.name);
+            if (!job || Number(job.tournament?.cloud?.baseRevision) < received.revision) {
+              if (received.localChanges) pending.set(ticket.name, { tournament: saved });
+              else pending.delete(ticket.name);
+            }
+          }
         }
         return received;
       });
