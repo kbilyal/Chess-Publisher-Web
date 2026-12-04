@@ -700,22 +700,32 @@
     modal.body.append(statusLine);
 
     if (!current || !cloudId) {
-      statusLine.textContent = 'Synchronize this tournament to Cloud first before creating a Guest Arbiter link.';
-      const syncBtn = makeEl('button', 'cp-user-action-btn primary', 'Sync Now');
-      syncBtn.type = 'button';
-      syncBtn.addEventListener('click', async () => {
-        syncBtn.disabled = true;
-        statusLine.textContent = 'Synchronizing tournament to Cloud…';
-        try {
-          if (typeof window.cpCloudSyncUnifiedNow === 'function') await window.cpCloudSyncUnifiedNow();
-          modal.close();
-          await openArbiterAccessModal();
-        } catch (error) {
-          statusLine.textContent = error?.message || 'Could not synchronize tournament.';
-          syncBtn.disabled = false;
+      if (!current) {
+        statusLine.textContent = 'Open or create a tournament first.';
+        return;
+      }
+      if (!window.cpWebAutoSaveSyncEnabled()) {
+        statusLine.textContent = 'Enable AutoSave & Sync to prepare the guest invitation automatically.';
+        return;
+      }
+      statusLine.textContent = 'Preparing the tournament for guest access…';
+      try {
+        await window.cpWebFlushPairingNow?.();
+        if (!modal.overlay.isConnected) return;
+        const latest = typeof getCurrentTournament === 'function' ? getCurrentTournament() : null;
+        if (latest !== current) {
+          statusLine.textContent = 'The active tournament changed. Reopen Guest Arbiter Access.';
+          return;
         }
-      });
-      modal.body.append(syncBtn);
+        if (!latest?.cloud?.cloudTournamentId) {
+          statusLine.textContent = 'Cloud preparation is pending. Reopen Guest Arbiter Access after the automatic save completes.';
+          return;
+        }
+        modal.close();
+        await openArbiterAccessModal();
+      } catch (error) {
+        if (modal.overlay.isConnected) statusLine.textContent = error?.message || 'Cloud preparation failed. Check the connection and reopen Guest Arbiter Access.';
+      }
       return;
     }
 
@@ -1076,8 +1086,6 @@
           location.replace('./');
           return;
         }
-        const headerSyncBtn = document.getElementById('cpWebHeaderSyncBtn');
-        if (headerSyncBtn) { headerSyncBtn.disabled = true; headerSyncBtn.textContent = 'Syncing…'; }
         try {
           let handled = false;
           if (typeof window.downloadWebEnteredResults === 'function' && typeof window.cpCloudDownloadWebResults === 'function') {
@@ -1106,7 +1114,6 @@
           if (typeof setStatus === 'function') setStatus(msg);
           if (typeof window.appAlert === 'function') await window.appAlert(msg, 'Cloud Sync', 'warning');
         } finally {
-          if (headerSyncBtn) { headerSyncBtn.disabled = false; headerSyncBtn.textContent = '↻ Sync'; }
           try { document.dispatchEvent(new CustomEvent('cp:hub-ui-updated')); } catch {}
         }
       })().finally(() => {
@@ -1118,12 +1125,6 @@
     window.cpWebRunManualSync = runManualSync;
 
     refreshListBtn.addEventListener('click', () => void loadUserTournaments(true));
-
-    const headerSyncBtn = document.getElementById('cpWebHeaderSyncBtn');
-    if (headerSyncBtn && !headerSyncBtn.__cpBound) {
-      headerSyncBtn.__cpBound = true;
-      headerSyncBtn.addEventListener('click', () => void runManualSync());
-    }
 
     const statusBadge = document.getElementById('cpWebCloudSaveStatus');
     if (statusBadge && !statusBadge.__cpBound) {

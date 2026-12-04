@@ -17,7 +17,7 @@ for (const result of ['1F - 0F', '0F - 1F', '0F - 0F']) {
 
 assert.match(portal, /const specialResults = \['1F - 0F', '0F - 1F', '0F - 0F'\] as const;/, 'Special results must match Chess-Publisher core result codes exactly.');
 assert.match(portal, /data-unified-arbiter-sync="true"/, 'Arbiter Portal must expose one unified SYNC action.');
-assert.match(portal, /↕ SYNC/, 'Unified Arbiter SYNC label must remain visible.');
+assert.match(portal, /Send results/, 'The explicit result submission label must be visible.');
 assert.doesNotMatch(portal, /Send all results/, 'Legacy Send all results action must not return beside unified SYNC.');
 assert.doesNotMatch(portal, /className="arbiter-send"/, 'Per-board Send/Update actions must not return beside unified SYNC.');
 assert.doesNotMatch(portal, /RefreshCw/, 'Manual Refresh control must not return beside unified SYNC.');

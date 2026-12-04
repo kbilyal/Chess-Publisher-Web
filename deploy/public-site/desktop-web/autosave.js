@@ -8,6 +8,8 @@
   let retryDelay = 2500;
   let authBlocked = false;
   let exclusivePending = 0;
+  let inboundRunning = false;
+  let inboundConflict = '';
   let message = 'Cloud autosave on';
   let statusState = 'ok';
   const automaticEnabled = () => window.cpWebAutoSaveSyncEnabled?.() !== false;
@@ -140,7 +142,7 @@
       return true;
     }
     retryDelay = 2500;
-    if (blocked.size) setCloudStatus('Cloud changes need review · Click Sync', 'conflict');
+    if (blocked.size) setCloudStatus('Cloud changes need review · Click to resolve', 'conflict');
     else if (pending.size) setCloudStatus('Cloud save pending', 'pending');
     else setCloudStatus('Saved to private Cloud', 'ok');
     if (pending.size) schedule(250);
@@ -185,7 +187,7 @@
       setCloudStatus('AutoSave & Sync off', 'paused');
       return;
     }
-    if (blocked.size) setCloudStatus('Cloud changes need review · Click Sync', 'conflict');
+    if (blocked.size) setCloudStatus('Cloud changes need review · Click to resolve', 'conflict');
     else if (pending.size) setCloudStatus('Cloud save pending', 'pending');
     else setCloudStatus('Saved to private Cloud', 'ok');
   }
@@ -234,16 +236,65 @@
     return true;
   };
 
+  // Read only while idle/visible, and reconcile newer revisions through the
+  // same exclusive, revision-guarded Cloud pipeline used by the chief arbiter.
+  async function receiveRemoteChanges() {
+    if (inboundRunning || authBlocked || !automaticEnabled() || !navigator.onLine
+      || document.visibilityState === 'hidden' || running || exclusivePending > 0
+      || window.__cpOnlineCloudBusy || !window.cpWebProbeRemoteRevision || !window.cpWebReceiveRemoteRevision) return;
+    if (document.activeElement?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]')) return;
+    inboundRunning = true;
+    try {
+      const ticket = await window.cpWebProbeRemoteRevision();
+      if (!ticket) { inboundConflict = ''; return; }
+      const key = `${ticket.id}:${ticket.revision}`;
+      if (inboundConflict === key || authBlocked || !automaticEnabled() || !navigator.onLine
+        || document.visibilityState === 'hidden' || running || exclusivePending > 0
+        || window.__cpOnlineCloudBusy) return;
+      const result = await window.cpWebRunCloudExclusive(async () => {
+        const received = await window.cpWebReceiveRemoteRevision(ticket);
+        // A queued copy of the exact old common base cannot be uploaded after
+        // a result-only pull advances that base. Keep all other local edits.
+        if (received?.resultOnly) {
+          const job = pending.get(ticket.name);
+          const core = window.ChessPublisherCloudSyncInternals;
+          if (job && core && await core.tournamentContentHash(ticket.name, job.tournament) === received.previousBaseHash
+            && pending.get(ticket.name) === job) pending.delete(ticket.name);
+        }
+        return received;
+      });
+      if (result?.conflict) {
+        inboundConflict = key;
+        setCloudStatus('Cloud changes need review · Click to resolve', 'conflict');
+      } else if (result?.ok && !result.skipped) {
+        inboundConflict = '';
+        if (!pending.size && !blocked.size) setCloudStatus('Saved to private Cloud', 'ok');
+      }
+    } catch (error) {
+      if (authBlocked) return;
+      if (Number(error?.status) === 401 || Number(error?.status) === 403) {
+        authBlocked = true;
+        setCloudStatus('Session expired · Sign in again', 'expired');
+      } else {
+        console.warn('Automatic Cloud receive:', error);
+        if (!running && statusState !== 'conflict') setCloudStatus('Cloud refresh pending · Retrying automatically', 'pending');
+      }
+    } finally { inboundRunning = false; }
+  }
   window.addEventListener('online', () => {
     retryDelay = 2500;
     schedule(0);
+    void receiveRemoteChanges();
   });
-  window.addEventListener('pageshow', () => schedule(0));
+  window.addEventListener('focus', () => void receiveRemoteChanges());
+  window.addEventListener('pageshow', () => { schedule(0); void receiveRemoteChanges(); });
+  const inboundTimer = window.setInterval(() => void receiveRemoteChanges(), 5000);
+  window.cpWebOnAuthCleared?.(() => window.clearInterval(inboundTimer));
   window.addEventListener('pagehide', () => {
     if (pending.size && !authBlocked && automaticEnabled() && navigator.onLine) flush();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') schedule(0);
+    if (document.visibilityState === 'visible') { schedule(0); void receiveRemoteChanges(); }
     else if (document.visibilityState === 'hidden' && pending.size && !authBlocked && automaticEnabled() && navigator.onLine) flush();
   });
   document.addEventListener('DOMContentLoaded', () => {
@@ -257,6 +308,7 @@
       } else if (!authBlocked) {
         setCloudStatus('Cloud autosave on', 'ok');
         schedule(0);
+        void receiveRemoteChanges();
       }
       if (typeof toggleAutosave !== 'function' || toggle?.disabled || autosaveEnabled === enabled) return;
       const dirty = stateDirty;
