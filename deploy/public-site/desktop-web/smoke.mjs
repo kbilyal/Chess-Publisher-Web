@@ -449,6 +449,33 @@ try {
   assert.equal(inboundRow.snapshot.data.tournaments['Browser workflow test'].pairings.liveBoards['1'][1].result, '0 - 1');
   assert.equal(await page.locator('#cloudConflictResolverDialog').count(), 0, 'Independent scores must merge without a conflict screen.');
 
+  // A real same-board collision must never silently overwrite either score
+  // or automatically open the interrupting Desktop conflict dialog.
+  await page.locator('#cpWebCloudSaveStatus').filter({ hasText: 'Saved to private Cloud' }).waitFor({ timeout: 15000 });
+  const collisionBase = inboundRow.tournament.revision;
+  inboundRow.history.set(collisionBase, structuredClone(inboundRow.snapshot));
+  inboundRow.snapshot = structuredClone(inboundRow.snapshot);
+  inboundRow.snapshot.data.tournaments['Browser workflow test'].pairings.liveBoards['1'][0].result = '½ - ½';
+  inboundRow.tournament = { ...inboundRow.tournament, revision: collisionBase + 1, updatedAt: new Date().toISOString() };
+  inboundRow.history.set(collisionBase + 1, structuredClone(inboundRow.snapshot));
+  await page.evaluate(() => {
+    getCurrentTournament().pairings.liveBoards['1'][0].result = '0 - 1';
+    saveData();
+  });
+  await page.waitForFunction(revision => window.cpCloudGetStatus()?.state === 'CONFLICT' && window.cpCloudGetStatus()?.remoteRevision === revision, collisionBase + 1, { timeout: 25000 });
+  assert.equal(await page.evaluate(() => getCurrentTournament().pairings.liveBoards['1'][0].result), '0 - 1');
+  assert.equal(savedResult(), '½ - ½');
+  assert.equal(inboundRow.tournament.revision, collisionBase + 1);
+  assert.equal(await page.locator('#cloudConflictResolverDialog').count(), 0, 'Real collisions should be reported without a background modal.');
+  // A local arbiter correction to the same score must permit convergence.
+  await page.evaluate(() => {
+    getCurrentTournament().pairings.liveBoards['1'][0].result = '½ - ½';
+    saveData();
+  });
+  await page.waitForFunction(revision => getCurrentTournament().cloud.baseRevision >= revision, collisionBase + 1, { timeout: 25000 });
+  assert.equal(savedResult(), '½ - ½');
+  assert.equal(await page.locator('#cloudConflictResolverDialog').count(), 0);
+
   // Public Hub relocated controls in Other / Export + Guest Arbiter Access modal
   await page.locator('#tabExport').click();
   await page.locator('#cpWsHubPublishBtn').click();

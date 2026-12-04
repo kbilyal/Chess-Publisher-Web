@@ -247,7 +247,14 @@
     try {
       const ticket = await window.cpWebProbeRemoteRevision();
       if (!ticket) { inboundConflict = ''; return; }
-      const key = `${ticket.id}:${ticket.revision}`;
+      // A local correction can resolve a collision even when the remote
+      // revision stays unchanged. Suppress only the exact conflicting content.
+      const conflictKey = async () => {
+        const live = data?.tournaments?.[ticket.name];
+        const core = window.ChessPublisherCloudSyncInternals;
+        return `${ticket.id}:${ticket.revision}:${live && core ? await core.tournamentContentHash(ticket.name, live) : ''}`;
+      };
+      const key = await conflictKey();
       if (inboundConflict === key || authBlocked || !automaticEnabled() || !navigator.onLine
         || document.visibilityState === 'hidden' || running || exclusivePending > 0
         || window.__cpOnlineCloudBusy) return;
@@ -270,7 +277,7 @@
         return received;
       });
       if (result?.conflict) {
-        inboundConflict = key;
+        inboundConflict = await conflictKey();
         setCloudStatus('Cloud changes need review · Click to resolve', 'conflict');
       } else if (result?.ok && !result.skipped) {
         inboundConflict = '';
