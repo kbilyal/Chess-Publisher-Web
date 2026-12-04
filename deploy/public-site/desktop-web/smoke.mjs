@@ -188,6 +188,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  const inboundDiagnostics = [];
+  page.on('console', message => { if (/Automatic Cloud receive|\[SYNC r4\]|Cloud workspace|Cloud autosave/.test(message.text())) inboundDiagnostics.push(message.text()); });
   await installCloudFixture(page, userA);
   await seedGoogleCookieSession(page, userA);
   await page.goto(new URL('workspace.html', url).href);
@@ -388,7 +390,28 @@ try {
   inboundRow.snapshot = structuredClone(inboundRow.snapshot);
   inboundRow.snapshot.data.tournaments['Browser workflow test'].pairings.liveBoards['1'][0].result = '0 - 1';
   inboundRow.tournament = { ...inboundRow.tournament, revision: inboundRevision, updatedAt: new Date().toISOString() };
-  await page.waitForFunction(() => getCurrentTournament().pairings.liveBoards['1'][0].result === '0 - 1', null, { timeout: 20000 });
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.bringToFront();
+  try {
+    await page.waitForFunction(() => getCurrentTournament().pairings.liveBoards['1'][0].result === '0 - 1', null, { timeout: 20000 });
+  } catch (error) {
+    console.error('Automatic receive diagnostics', await page.evaluate(async () => ({
+      visibility: document.visibilityState,
+      focused: document.activeElement?.outerHTML?.slice(0, 160),
+      online: navigator.onLine,
+      enabled: window.cpWebAutoSaveSyncEnabled(),
+      busy: window.__cpOnlineCloudBusy,
+      status: window.cpCloudGetStatus?.(),
+      badge: document.getElementById('cpWebCloudSaveStatus')?.textContent,
+      base: getCurrentTournament()?.cloud?.baseRevision,
+      remote: getCurrentTournament()?.cloud?.remoteRevision,
+      localFingerprint: await window.ChessPublisherCloudSyncInternals.tournamentContentHash(data.currentTournament, getCurrentTournament()),
+      baseFingerprint: window.ChessPublisherCloudSyncInternals.storedBaseFingerprint(getCurrentTournament().cloud),
+      probe: await window.cpWebProbeRemoteRevision?.().catch(e => ({ error: e.message }))
+    })));
+    console.error('Remote revision', inboundRow.tournament.revision, 'Recent browser messages', inboundDiagnostics.slice(-25), 'Page errors', errors);
+    throw error;
+  }
   await page.waitForFunction(() => {
     const stored = JSON.parse(window.cpWebStorage.getItem('ChessPublisherProfessionalData'));
     return stored.tournaments[stored.currentTournament].pairings.liveBoards['1'][0].result === '0 - 1';
