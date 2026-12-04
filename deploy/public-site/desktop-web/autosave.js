@@ -251,7 +251,18 @@
       if (inboundConflict === key || authBlocked || !automaticEnabled() || !navigator.onLine
         || document.visibilityState === 'hidden' || running || exclusivePending > 0
         || window.__cpOnlineCloudBusy) return;
-      const result = await window.cpWebRunCloudExclusive(() => window.cpWebReceiveRemoteRevision(ticket));
+      const result = await window.cpWebRunCloudExclusive(async () => {
+        const received = await window.cpWebReceiveRemoteRevision(ticket);
+        // A queued copy of the exact old common base cannot be uploaded after
+        // a result-only pull advances that base. Keep all other local edits.
+        if (received?.resultOnly) {
+          const job = pending.get(ticket.name);
+          const core = window.ChessPublisherCloudSyncInternals;
+          if (job && core && await core.tournamentContentHash(ticket.name, job.tournament) === received.previousBaseHash
+            && pending.get(ticket.name) === job) pending.delete(ticket.name);
+        }
+        return received;
+      });
       if (result?.conflict) {
         inboundConflict = key;
         setCloudStatus('Cloud changes need review · Click to resolve', 'conflict');

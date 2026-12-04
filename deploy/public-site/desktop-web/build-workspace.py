@@ -848,10 +848,90 @@ for relative in adapters:
       if(!Number.isInteger(revision)||revision<=baseRevision||!response?.snapshot)return null;
       return {id,name,revision};
     };
+    // The guest Worker writes the canonical board.result value, not a fully
+    // normalized browser document. A clean local common base can receive that
+    // exact delta without running the unrelated whole-document normalizer.
+    // The full portable fingerprint must still match before any local mutation.
+    async function receiveCanonicalBoardResults(ticket){
+      await (typeof cpFlushPersistence==="function"?cpFlushPersistence():Promise.resolve());
+      const name=currentName(),t=currentTournament();
+      const safe=()=>window.cpDesktopWebAllowed&&window.cpWebAutoSaveSyncEnabled()&&
+        navigator.onLine&&document.visibilityState==="visible"&&
+        currentName()===ticket.name&&currentTournament()===t&&text(t?.cloud?.cloudTournamentId)===ticket.id&&
+        !(typeof cpHasOpenTournamentScopedModal==="function"&&cpHasOpenTournamentScopedModal())&&
+        !(typeof cpTournamentScopedOperationBusy!=="undefined"&&cpTournamentScopedOperationBusy>0)&&
+        !(typeof chessResultsActionBusy!=="undefined"&&chessResultsActionBusy)&&
+        !(typeof manualPairingMode!=="undefined"&&manualPairingMode)&&
+        !document.activeElement?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]');
+      if(!t||!safe())return {ok:true,skipped:true};
+      const before=JSON.stringify(t),baseRevision=Number(t.cloud.baseRevision)||0;
+      const baseHash=core.storedBaseFingerprint(t.cloud);
+      if(!baseHash||await localFingerprint(name,t)!==baseHash)return null;
+      const token=await getToken();if(!token)return {ok:true,skipped:true};
+      const response=await api.getCurrentSnapshot(token,ticket.id),remote=response?.tournament||{};
+      const revision=Number(remote.revision);
+      if(!safe()||JSON.stringify(t)!==before)return {ok:true,skipped:true};
+      if(!Number.isInteger(revision)||revision<ticket.revision||revision<=baseRevision||
+        text(remote.id)!==ticket.id||!response?.snapshot)return {ok:true,skipped:true};
+      const rt=remoteTournament(response);
+      if(rt.name!==name||text(rt.tournament?.cloud?.internalId)!==text(t.cloud.internalId))return null;
+      const candidate=clone(t),allowed=new Set(["1 - 0","½ - ½","0 - 1","1F - 0F","0F - 1F","0F - 0F","-"]);
+      const admin=new Set(["PAB","REQUESTED_BYE","ZERO_POINT_BYE","UNPAIRED","ABSENT","WITHDRAWN"]);
+      let changed=0;
+      for(const [round,remoteBoards] of Object.entries(rt.tournament?.pairings?.liveBoards||{})){
+        const localBoards=candidate.pairings?.liveBoards?.[round];
+        if(!Array.isArray(remoteBoards)||!Array.isArray(localBoards)||remoteBoards.length!==localBoards.length)return null;
+        for(let i=0;i<remoteBoards.length;i++){
+          const rb=remoteBoards[i],lb=localBoards[i];
+          if(!rb||!lb||Number(rb.board)!==Number(lb.board)||text(rb.whiteKey)!==text(lb.whiteKey)||text(rb.blackKey)!==text(lb.blackKey))return null;
+          if(rb.result===lb.result)continue;
+          if(!Number.isInteger(Number(rb.board))||Number(rb.board)<1||!text(rb.whiteKey)||!text(rb.blackKey)||
+            admin.has(text(lb.entryType))||candidate.pairings?.finalizedRounds?.[round]||
+            lb.adjourned||lb.cpUnusualResult||!allowed.has(rb.result))return null;
+          lb.result=rb.result;changed++;
+        }
+      }
+      if(!changed)return null;
+      const remoteHash=await remoteFingerprint(response);
+      if(await localFingerprint(name,candidate)!==remoteHash)return null;
+      if(!safe()||JSON.stringify(t)!==before)return {ok:true,skipped:true};
+      if(typeof writePersistentState!=="function")throw new Error("Local Web checkpoint is unavailable.");
+      core.updateSyncBase(candidate.cloud,{revision,contentHash:remoteHash,checksum:remote.checksum,updatedAt:remote.updatedAt});
+      candidate.cloud.lastPullAt=new Date().toISOString();
+      candidate.cloud.remoteRevision=revision;
+      candidate.cloud.directionalStatus="IN_SYNC";
+      const committed=JSON.stringify(candidate);
+      data.tournaments[name]=candidate;
+      cpStateRevision++;stateDirty=true;
+      window.__cpWebSuppressAutosaveQueue=(window.__cpWebSuppressAutosaveQueue||0)+1;
+      let saved=false;
+      try{saved=await writePersistentState(false,true);}
+      finally{
+        window.__cpWebSuppressAutosaveQueue=Math.max(0,(window.__cpWebSuppressAutosaveQueue||0)-1);
+        if(!saved&&data.tournaments[name]===candidate){
+          if(JSON.stringify(candidate)===committed)data.tournaments[name]=t;
+          else core.restoreCommonBase(candidate.cloud,core.captureCommonBase(t.cloud));
+          cpStateRevision++;stateDirty=true;
+        }
+      }
+      if(!saved)throw new Error("Incoming scores could not be saved locally. The previous base remains protected.");
+      if(currentName()===name&&currentTournament()===candidate){
+        try{renderLivePairings(true);}catch(error){console.warn("Incoming score pairings refresh:",error);}
+        try{refreshFinalStandings();}catch(error){console.warn("Incoming score standings refresh:",error);}
+        try{updateGacruxPanel();}catch(error){console.warn("Incoming score controls refresh:",error);}
+        try{resetFinalStandingsPromptIfNeeded();}catch(_){}
+        try{window.scheduleTieBreakCheckerAutoCheck?.(250);}catch(_){}
+        markStatus("IN_SYNC",`Received ${changed} arbiter result change(s) · Cloud revision r${revision}`,{remoteRevision:revision});
+      }
+      return {ok:true,received:changed,revision,resultOnly:true,previousBaseHash:baseHash};
+    }
     window.cpWebReceiveRemoteRevision=async ticket=>{
       const t=currentTournament();
       if(!window.cpWebAutoSaveSyncEnabled()||!t||currentName()!==ticket.name||text(t.cloud?.cloudTournamentId)!==ticket.id)return {ok:true,skipped:true};
       if(Math.max(0,Number(t.cloud?.baseRevision)||0)>=ticket.revision)return {ok:true,skipped:true};
+      const received=await receiveCanonicalBoardResults(ticket);
+      if(received)return received;
+      if(currentTournament()!==t||currentName()!==ticket.name||!window.cpWebAutoSaveSyncEnabled())return {ok:true,skipped:true};
       return syncCurrent();
     };''',
         )
