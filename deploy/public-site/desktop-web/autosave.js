@@ -247,24 +247,37 @@
     try {
       const ticket = await window.cpWebProbeRemoteRevision();
       if (!ticket) { inboundConflict = ''; return; }
-      const key = `${ticket.id}:${ticket.revision}`;
+      // A local correction can resolve a collision even when the remote
+      // revision stays unchanged. Suppress only the exact conflicting content.
+      const conflictKey = async () => {
+        const live = data?.tournaments?.[ticket.name];
+        const core = window.ChessPublisherCloudSyncInternals;
+        return `${ticket.id}:${ticket.revision}:${live && core ? await core.tournamentContentHash(ticket.name, live) : ''}`;
+      };
+      const key = await conflictKey();
       if (inboundConflict === key || authBlocked || !automaticEnabled() || !navigator.onLine
         || document.visibilityState === 'hidden' || running || exclusivePending > 0
         || window.__cpOnlineCloudBusy) return;
       const result = await window.cpWebRunCloudExclusive(async () => {
         const received = await window.cpWebReceiveRemoteRevision(ticket);
-        // A queued copy of the exact old common base cannot be uploaded after
-        // a result-only pull advances that base. Keep all other local edits.
+        // Replace a pre-merge queued snapshot with the durable merged copy.
+        // A newer checkpoint taken after this merge must remain queued.
         if (received?.resultOnly) {
           const job = pending.get(ticket.name);
-          const core = window.ChessPublisherCloudSyncInternals;
-          if (job && core && await core.tournamentContentHash(ticket.name, job.tournament) === received.previousBaseHash
-            && pending.get(ticket.name) === job) pending.delete(ticket.name);
+          const saved = received.savedTournament;
+          const live = data?.tournaments?.[ticket.name];
+          if (live?.cloud?.internalId === saved?.cloud?.internalId && Number(live.cloud.baseRevision) === received.revision) {
+            blocked.delete(ticket.name);
+            if (!job || Number(job.tournament?.cloud?.baseRevision) < received.revision) {
+              if (received.localChanges) pending.set(ticket.name, { tournament: saved });
+              else pending.delete(ticket.name);
+            }
+          }
         }
         return received;
       });
       if (result?.conflict) {
-        inboundConflict = key;
+        inboundConflict = await conflictKey();
         setCloudStatus('Cloud changes need review · Click to resolve', 'conflict');
       } else if (result?.ok && !result.skipped) {
         inboundConflict = '';

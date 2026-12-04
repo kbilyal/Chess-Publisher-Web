@@ -811,6 +811,11 @@ for relative in adapters:
             'if(btn.dataset.action==="save"){btn.disabled=true;try{await (window.cpWebRunCloudExclusive?window.cpWebRunCloudExclusive(()=>saveResolvedConflict(choices)):saveResolvedConflict(choices));overlay.remove();}',
         )
         js = js.replace('Organizer Token is not connected.', 'Sign in with Google to synchronize with Cloud.')
+        # Background reception may report a real conflict but must not interrupt
+        # arbitration with the legacy Desktop conflict modal. Explicit review
+        # continues to use the unchanged resolver.
+        js = replace_once(js, '    async function syncCurrent(){', '    async function syncCurrent(options={}){')
+        js = replace_once(js, 'if(pulled?.conflict){try{openConflictDialog();}', 'if(pulled?.conflict){try{if(!options?.quietConflict)openConflictDialog();}')
         cwr_install_start = "    function installUi(){"
         cwr_install_end = "    const oldOpen=window.cpCloudWorkspaceOpen;"
         if js.count(cwr_install_start) != 1 or js.count(cwr_install_end) != 1:
@@ -866,8 +871,14 @@ for relative in adapters:
       if(!t||!safe())return {ok:true,skipped:true};
       const before=JSON.stringify(t),baseRevision=Number(t.cloud.baseRevision)||0;
       const baseHash=core.storedBaseFingerprint(t.cloud);
-      if(!baseHash||await localFingerprint(name,t)!==baseHash)return null;
+      if(!baseHash||baseRevision<1)return null;
+      const localHash=await localFingerprint(name,t);
       const token=await getToken();if(!token)return {ok:true,skipped:true};
+      // Independent local edits are allowed only after proving the immutable
+      // common revision against the stored schema-7 fingerprint.
+      const base=localHash===baseHash?clone(t):await baseTournament(token,t.cloud,baseRevision);
+      if(!base||await localFingerprint(name,base)!==baseHash||
+        text(base.cloud?.internalId)!==text(t.cloud.internalId))return null;
       const response=await api.getCurrentSnapshot(token,ticket.id),remote=response?.tournament||{};
       const revision=Number(remote.revision);
       if(!safe()||JSON.stringify(t)!==before)return {ok:true,skipped:true};
@@ -875,31 +886,42 @@ for relative in adapters:
         text(remote.id)!==ticket.id||!response?.snapshot)return {ok:true,skipped:true};
       const rt=remoteTournament(response);
       if(rt.name!==name||text(rt.tournament?.cloud?.internalId)!==text(t.cloud.internalId))return null;
-      const candidate=clone(t),allowed=new Set(["1 - 0","½ - ½","0 - 1","1F - 0F","0F - 1F","0F - 0F","-"]);
+      const candidate=clone(t),remoteProof=clone(base),allowed=new Set(["1 - 0","½ - ½","0 - 1","1F - 0F","0F - 1F","0F - 0F","-"]);
       const admin=new Set(["PAB","REQUESTED_BYE","ZERO_POINT_BYE","UNPAIRED","ABSENT","WITHDRAWN"]);
       let changed=0;
       for(const [round,remoteBoards] of Object.entries(rt.tournament?.pairings?.liveBoards||{})){
-        const localBoards=candidate.pairings?.liveBoards?.[round];
-        if(!Array.isArray(remoteBoards)||!Array.isArray(localBoards)||remoteBoards.length!==localBoards.length)return null;
+        const baseBoards=remoteProof.pairings?.liveBoards?.[round],localBoards=candidate.pairings?.liveBoards?.[round];
+        if(!Array.isArray(remoteBoards)||!Array.isArray(baseBoards)||remoteBoards.length!==baseBoards.length)return null;
+        const sameBoard=(a,b)=>a&&b&&Number(a.board)===Number(b.board)&&text(a.whiteKey)===text(b.whiteKey)&&text(a.blackKey)===text(b.blackKey);
         for(let i=0;i<remoteBoards.length;i++){
-          const rb=remoteBoards[i],lb=localBoards[i];
-          if(!rb||!lb||Number(rb.board)!==Number(lb.board)||text(rb.whiteKey)!==text(lb.whiteKey)||text(rb.blackKey)!==text(lb.blackKey))return null;
-          if(rb.result===lb.result)continue;
+          const rb=remoteBoards[i],bb=baseBoards[i];
+          if(!sameBoard(rb,bb))return null;
+          if(rb.result===bb.result)continue;
+          const matches=Array.isArray(localBoards)?localBoards.filter(lb=>sameBoard(rb,lb)):[];
+          if(matches.length!==1)return null;
+          const lb=matches[0];
           if(!Number.isInteger(Number(rb.board))||Number(rb.board)<1||!text(rb.whiteKey)||!text(rb.blackKey)||
-            admin.has(text(lb.entryType))||candidate.pairings?.finalizedRounds?.[round]||
-            lb.adjourned||lb.cpUnusualResult||!allowed.has(rb.result))return null;
-          lb.result=rb.result;changed++;
+            admin.has(text(lb.entryType))||candidate.pairings?.finalizedRounds?.[round]||base.pairings?.finalizedRounds?.[round]||
+            lb.adjourned||lb.cpUnusualResult||bb.adjourned||bb.cpUnusualResult||!allowed.has(rb.result))return null;
+          // Different answers to the same board are a real collision. Do not
+          // overwrite either score or a locally changed board definition.
+          const withoutResult=b=>{const c=clone(b);delete c.result;return c;};
+          if(!equal(withoutResult(lb),withoutResult(bb))||
+            (lb.result!==bb.result&&lb.result!==rb.result))return null;
+          bb.result=rb.result;lb.result=rb.result;changed++;
         }
       }
       if(!changed)return null;
       const remoteHash=await remoteFingerprint(response);
-      if(await localFingerprint(name,candidate)!==remoteHash)return null;
+      if(await localFingerprint(name,remoteProof)!==remoteHash)return null;
+      const mergedHash=await localFingerprint(name,candidate);
+      const localChanges=mergedHash!==remoteHash;
       if(!safe()||JSON.stringify(t)!==before)return {ok:true,skipped:true};
       if(typeof writePersistentState!=="function")throw new Error("Local Web checkpoint is unavailable.");
       core.updateSyncBase(candidate.cloud,{revision,contentHash:remoteHash,checksum:remote.checksum,updatedAt:remote.updatedAt});
       candidate.cloud.lastPullAt=new Date().toISOString();
       candidate.cloud.remoteRevision=revision;
-      candidate.cloud.directionalStatus="IN_SYNC";
+      candidate.cloud.directionalStatus=localChanges?"LOCAL_CHANGES":"IN_SYNC";
       const committed=JSON.stringify(candidate);
       data.tournaments[name]=candidate;
       cpStateRevision++;stateDirty=true;
@@ -921,9 +943,9 @@ for relative in adapters:
         try{updateGacruxPanel();}catch(error){console.warn("Incoming score controls refresh:",error);}
         try{resetFinalStandingsPromptIfNeeded();}catch(_){}
         try{window.scheduleTieBreakCheckerAutoCheck?.(250);}catch(_){}
-        markStatus("IN_SYNC",`Received ${changed} arbiter result change(s) · Cloud revision r${revision}`,{remoteRevision:revision});
+        markStatus(localChanges?"LOCAL_CHANGES":"IN_SYNC",`Received ${changed} arbiter result change(s) · Cloud revision r${revision}`,{remoteRevision:revision});
       }
-      return {ok:true,received:changed,revision,resultOnly:true,previousBaseHash:baseHash};
+      return {ok:true,received:changed,revision,resultOnly:true,localChanges,savedTournament:JSON.parse(committed)};
     }
     window.cpWebReceiveRemoteRevision=async ticket=>{
       const t=currentTournament();
@@ -932,7 +954,7 @@ for relative in adapters:
       const received=await receiveCanonicalBoardResults(ticket);
       if(received)return received;
       if(currentTournament()!==t||currentName()!==ticket.name||!window.cpWebAutoSaveSyncEnabled())return {ok:true,skipped:true};
-      return syncCurrent();
+      return syncCurrent({quietConflict:true});
     };''',
         )
     target = output / relative
