@@ -419,11 +419,13 @@ async function checkTouchResultEntry() {
     const firstResult = score(1, '1 - 0');
     const firstBoardNumber = board(1).getByText('Board 1', { exact: true });
     const search = page.getByRole('searchbox');
-    const sync = page.getByRole('button', { name: /SYNC/ });
+    const sync = page.getByRole('button', { name: /Send results/ });
     const filters = page.getByRole('group', { name: 'Filter pairings by result status' });
     const missing = filters.getByRole('button', { name: /^Missing/ });
     const submitted = () => calls.filter(call => call.path === '/api/v1/arbiter/results').map(call => JSON.parse(call.body));
     await firstResult.waitFor();
+    assert.equal(await page.getByRole('button', { name: /SYNC/i }).count(), 0);
+    assert.ok(await sync.isDisabled());
 
     for (const [width, height] of [[320, 568], [390, 844], [667, 375], [768, 1024], [1024, 768], [1366, 1024]]) {
       await page.setViewportSize({ width, height });
@@ -453,7 +455,7 @@ async function checkTouchResultEntry() {
     await search.press('Enter');
     assert.equal(await page.locator('.arbiter-board-card:visible').count(), 1);
     await score(8, '0 - 1').tap();
-    await board(8).getByText('Awaiting SYNC').waitFor();
+    await board(8).getByText('Not sent').waitFor();
     assert.equal(await score(8, '0 - 1').getAttribute('aria-pressed'), 'true');
     assert.equal(submitted().length, 0, 'Tapping a score must only stage the result.');
     await page.getByRole('button', { name: 'Clear search' }).tap();
@@ -502,13 +504,15 @@ try {
   await guestPage.getByRole('button', { name: 'Join tournament' }).click();
   await guestPage.getByText('No pairings are available for this round yet.').waitFor();
   const guestRound = guestPage.getByRole('combobox', { name: 'Round' });
-  const guestSync = guestPage.getByRole('button', { name: /SYNC/ });
+  const guestSync = guestPage.getByRole('button', { name: /Send results/ });
   publishArbiterRound();
-  await guestSync.click();
-  await guestPage.getByText(/SYNC complete · no result changes/).waitFor({ timeout: 3000 });
-  await guestPage.waitForFunction(() => document.querySelector('.arbiter-round-actions select').value === '1');
+  assert.equal(await guestPage.getByRole('button', { name: /SYNC/i }).count(), 0);
+  assert.ok(await guestSync.isDisabled(), 'No write action when there are no result drafts.');
+  await guestPage.waitForFunction(() => document.querySelector('.arbiter-round-actions select').value === '1', null, { timeout: 8000 });
+  await guestPage.locator('.arbiter-player.white').getByText('White Player').waitFor();
+  assert.equal(guestCalls.filter(call => call.path === '/api/v1/arbiter/results').length, 0, 'Automatic round and player loading must never submit a result.');
   await guestPage.getByRole('button', { name: '1 - 0', exact: true }).click();
-  await guestPage.getByRole('button', { name: /SYNC/ }).click();
+  await guestPage.getByRole('button', { name: /Send results/ }).click();
   await guestPage.getByText(/1 result change\(s\) synchronized with Cloud/).waitFor();
   assert.ok(guestCalls.some(call => call.path === '/api/v1/arbiter/results'
     && call.bearer === `Bearer ${arbiterToken}` && JSON.parse(call.body).result === '1 - 0'));
@@ -703,4 +707,4 @@ try {
   await browser.close();
 }
 
-console.log('PASS guest invitation, touch result entry, batch SYNC and corrections, new-round refresh, results-only Companion entry, Web organizer sign-out and retry, account switching and Cloud isolation, blocked legacy organizer handoff.');
+console.log('PASS guest invitation, touch result entry, explicit result submission and corrections, new-round refresh, results-only Companion entry, Web organizer sign-out and retry, account switching and Cloud isolation, blocked legacy organizer handoff.');

@@ -54,7 +54,11 @@ has(portal, 'const synchronized = await arbiterApi.tournament(sessionToken)', 'R
 has(portal, 'const response = await sendAtRevision(retryView.revision)', 'Automatic retry must use the newly synchronized Cloud revision.');
 has(portal, 'matchingBoard(freshView, round, board, whiteKey, blackKey)', 'Every result submission must remain bound to the exact board and player identities.');
 has(portal, 'data-unified-arbiter-sync="true"', 'Arbiter must have exactly one visible unified SYNC action.');
-has(portal, '↕ SYNC', 'Unified Arbiter SYNC label must remain visible.');
+has(portal, 'Send results', 'The explicit result submission label must be visible.');
+lacks(portal, '↕ SYNC', 'The results-only Companion must not expose a manual SYNC action.');
+has(portal, 'pendingDraftCount === 0', 'Result sending must be disabled when nothing changed.');
+has(portal, "setRefreshState('stale')", 'Automatic refresh failures must be visible.');
+has(portal, 'window.setInterval(() => void loadTournament(sessionToken, true)', 'Players and rounds must refresh without manual action.');
 has(portal, 'onClick={() => void submitAll()}', 'Unified Arbiter SYNC must continue to use the protected submitAll implementation.');
 has(portal, "data-result-missing={currentResult === CLEAR_RESULT ? 'true' : 'false'}", 'Board result state must remain explicit for non-destructive filtering.');
 has(portal, 'Clear result', 'Each editable board must expose a clear-result action.');

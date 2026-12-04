@@ -24,7 +24,7 @@ assert.match(portal, />Cloud now</, 'Warning must show the current Cloud result.
 assert.match(portal, /This notification does not write or overwrite tournament data/, 'Notification itself must be strictly read-only.');
 assert.match(portal, />Use Cloud result</, 'A pending Web draft must be safely discardable in favor of current Cloud state.');
 assert.match(portal, />Keep my pending change</, 'A pending Web draft may be retained without writing immediately.');
-assert.match(portal, /↕ SYNC will require confirmation before changing the current Cloud result/, 'Keeping a draft must still require the protected overwrite flow later.');
+assert.match(portal, /Sending results will require confirmation before changing the current Cloud result/, 'Keeping a draft must still require the protected overwrite flow later.');
 assert.match(portal, />Acknowledge</, 'An external correction without a conflicting draft must require explicit acknowledgement.');
 
 assert.match(portal, /const sendAtRevision = async \(baseRevision: number\) => \{[\s\S]*?ownResultWritesRef\.current\[resultKey\] = result;[\s\S]*?arbiterApi\.submitResult/, 'Own result submissions must be marked before the protected transport call.');

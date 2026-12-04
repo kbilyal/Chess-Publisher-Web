@@ -192,6 +192,7 @@ export const ArbiterPortal: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
+  const [refreshState, setRefreshState] = useState<'loading' | 'live' | 'stale'>('loading');
   const pollRef = useRef<number | null>(null);
   const overwriteApprovalsRef = useRef<Record<string, OverwriteApproval>>({});
   const observedResultsRef = useRef<Record<string, ResultObservation> | null>(null);
@@ -227,11 +228,15 @@ export const ArbiterPortal: React.FC = () => {
     if (!quiet) setBusy(true);
     try {
       const response = await arbiterApi.tournament(token);
+      if (sessionTokenRef.current !== token) return;
       acceptTournamentView(response.tournament);
       setSessionName(response.session.name);
+      setRefreshState('live');
       if (!quiet) setMessage('Connected · live Cloud state is current.');
       return response.tournament;
     } catch (error: any) {
+      if (sessionTokenRef.current !== token) throw error;
+      setRefreshState('stale');
       if (error?.status === 401 || error?.status === 403) {
         safeRemoveStorage(localStorage, storageKey);
         safeRemoveStorage(typeof sessionStorage !== 'undefined' ? sessionStorage : undefined, draftsStorageKey);
@@ -454,7 +459,7 @@ export const ArbiterPortal: React.FC = () => {
     }
     applyDraftChange(pending.key, latestResult, pending.nextResult, latestResult);
     setOverwriteConfirmation(null);
-    setMessage(`Board ${pending.board}: result change confirmed. Press ↕ SYNC to save it.`);
+    setMessage(`Board ${pending.board}: result change confirmed. Select Send results to submit it.`);
   };
 
   const sendWithRevisionGuard = async (
@@ -470,12 +475,12 @@ export const ArbiterPortal: React.FC = () => {
 
     const validate = (freshView: ArbiterTournamentView) => {
       const boardMatch = matchingBoard(freshView, round, board, whiteKey, blackKey);
-      if (!boardMatch) throw new Error(`Board ${board} changed after the page was opened. ↕ SYNC stopped safely.`);
-      if (!isNormalGame(boardMatch)) throw new Error(`Board ${board} is now an administrative pairing. ↕ SYNC stopped safely.`);
-      if (freshView.pairings?.finalizedRounds?.[String(round)]) throw new Error(`Round ${round} is finalized. ↕ SYNC stopped safely.`);
+      if (!boardMatch) throw new Error(`Board ${board} changed after the page was opened. Sending results stopped safely.`);
+      if (!isNormalGame(boardMatch)) throw new Error(`Board ${board} is now an administrative pairing. Sending results stopped safely.`);
+      if (freshView.pairings?.finalizedRounds?.[String(round)]) throw new Error(`Round ${round} is finalized. Sending results stopped safely.`);
       const liveResult = recordedResult(boardMatch.result);
       if (liveResult !== expectedCurrentResult) {
-        throw new Error(`Board ${board} result changed from ${resultLabel(expectedCurrentResult)} to ${resultLabel(liveResult)} while ↕ SYNC was running. Review the latest result and confirm before overwriting it.`);
+        throw new Error(`Board ${board} result changed from ${resultLabel(expectedCurrentResult)} to ${resultLabel(liveResult)} while sending results. Review the latest result and confirm before overwriting it.`);
       }
     };
 
@@ -523,7 +528,7 @@ export const ArbiterPortal: React.FC = () => {
   };
 
   const submitAll = async () => {
-    if (!view || !sessionToken || busy) return;
+    if (!view || !sessionToken || busy || !navigator.onLine || busyRef.current) return;
     const roundBoards = view.pairings.liveBoards[String(activeRound)] || [];
     const requested = roundBoards.flatMap(board => {
       const key = `${activeRound}:${board.board}`;
@@ -540,10 +545,10 @@ export const ArbiterPortal: React.FC = () => {
       }];
     });
 
+    if (!requested.length) return;
+    busyRef.current = true;
     setBusy(true);
-    setMessage(requested.length
-      ? `↕ SYNC · checking current Cloud revision for ${requested.length} change(s)…`
-      : '↕ SYNC · checking current Cloud state…');
+    setMessage(`Sending results · checking current Cloud revision for ${requested.length} change(s)…`);
     const completedKeys: string[] = [];
     try {
       const synchronized = await arbiterApi.tournament(sessionToken);
@@ -551,18 +556,14 @@ export const ArbiterPortal: React.FC = () => {
       acceptTournamentView(workingView);
       setSessionName(synchronized.session.name);
 
-      if (!requested.length) {
-        setMessage('↕ SYNC complete · no result changes are waiting.');
-        return;
-      }
       if (workingView.pairings?.finalizedRounds?.[String(activeRound)]) {
         throw new Error(`Round ${activeRound} is finalized. No result changes were sent.`);
       }
 
       const prepared = requested.map(item => {
         const freshBoard = matchingBoard(workingView, activeRound, item.board, item.whiteKey, item.blackKey);
-        if (!freshBoard) throw new Error(`Board ${item.board} changed after the page was opened. ↕ SYNC stopped safely.`);
-        if (!isNormalGame(freshBoard)) throw new Error(`Board ${item.board} is now an administrative pairing. ↕ SYNC stopped safely.`);
+        if (!freshBoard) throw new Error(`Board ${item.board} changed after the page was opened. Sending results stopped safely.`);
+        if (!isNormalGame(freshBoard)) throw new Error(`Board ${item.board} is now an administrative pairing. Sending results stopped safely.`);
         const expectedCurrentResult = recordedResult(freshBoard.result);
         return { ...item, expectedCurrentResult };
       });
@@ -588,7 +589,7 @@ export const ArbiterPortal: React.FC = () => {
           nextResult: unconfirmedOverwrite.result,
           source: 'sync-preflight'
         });
-        setMessage(`↕ SYNC stopped safely · Board ${unconfirmedOverwrite.board} already has ${resultLabel(unconfirmedOverwrite.expectedCurrentResult)} in current Cloud state. Confirm the overwrite before synchronizing.`);
+        setMessage(`Sending results stopped safely · Board ${unconfirmedOverwrite.board} already has ${resultLabel(unconfirmedOverwrite.expectedCurrentResult)} in current Cloud state. Confirm the overwrite before sending.`);
         return;
       }
 
@@ -616,7 +617,7 @@ export const ArbiterPortal: React.FC = () => {
         return next;
       });
       for (const key of completedKeys) delete overwriteApprovalsRef.current[key];
-      setMessage(`↕ SYNC complete · ${completedKeys.length} result change(s) synchronized with Cloud.`);
+      setMessage(`Sent · ${completedKeys.length} result change(s) synchronized with Cloud.`);
       await loadTournament(sessionToken, true).catch(() => undefined);
     } catch (error: any) {
       if (completedKeys.length) {
@@ -627,12 +628,13 @@ export const ArbiterPortal: React.FC = () => {
         });
         for (const key of completedKeys) delete overwriteApprovalsRef.current[key];
       }
-      const detail = error?.message || '↕ SYNC could not be completed.';
+      const detail = error?.message || 'Results could not be sent.';
       setMessage(completedKeys.length
-        ? `↕ SYNC partial · ${completedKeys.length} of ${requested.length} change(s) synchronized. Unsent changes remain selected. ${detail}`
+        ? `Results partially sent · ${completedKeys.length} of ${requested.length} change(s) synchronized. Unsent changes remain selected. ${detail}`
         : detail);
       await loadTournament(sessionToken, true).catch(() => undefined);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -655,7 +657,7 @@ export const ArbiterPortal: React.FC = () => {
   const keepPendingResult = () => {
     if (!externalResultNotice) return;
     delete overwriteApprovalsRef.current[externalResultNotice.key];
-    setMessage(`Board ${externalResultNotice.board}: your pending Web choice is kept. ↕ SYNC will require confirmation before changing the current Cloud result.`);
+    setMessage(`Board ${externalResultNotice.board}: your pending Web choice is kept. Sending results will require confirmation before changing the current Cloud result.`);
     dismissExternalResultNotice();
   };
 
@@ -665,7 +667,7 @@ export const ArbiterPortal: React.FC = () => {
         <section className="arbiter-entry-card">
           <ShieldCheck size={34} />
           <h1>Arbiter Companion</h1>
-          <p>Enter match results and synchronize them with the main arbiter. Ask the main arbiter for the tournament invitation link or scan its QR code to join.</p>
+          <p>Pairings and players update automatically. Enter match results and send them to the main arbiter. Ask the main arbiter for the tournament invitation link or scan its QR code to join.</p>
           <small className="arbiter-security-note"><ShieldCheck size={14} /> No organizer account or tournament editing required.</small>
           <a className="arbiter-primary" href="https://chess-publisher.org/app/">Open main ChessPublisher</a>
         </section>
@@ -749,7 +751,7 @@ export const ArbiterPortal: React.FC = () => {
           <p>{sessionName} · Cloud revision {view.revision}</p>
         </div>
         <div className="arbiter-top-actions">
-          <span className={`arbiter-connection ${online ? 'online' : 'offline'}`}>{online ? <Wifi size={15} /> : <WifiOff size={15} />}{online ? 'Connected' : 'Offline'}</span>
+          <span className={`arbiter-connection ${online && refreshState === 'live' ? 'online' : 'offline'}`} role="status">{online ? <Wifi size={15} /> : <WifiOff size={15} />}{!online ? 'Offline' : refreshState === 'stale' ? 'Reconnecting' : refreshState === 'live' ? 'Live updates' : 'Connecting'}</span>
         </div>
       </header>
 
@@ -774,11 +776,11 @@ export const ArbiterPortal: React.FC = () => {
                 />
               </div>
             )}
-            <span>{finalized ? `Round ${activeRound} is finalized and read-only.` : 'Choose results or Clear result, then press ↕ SYNC once. Existing results require confirmation before overwrite.'}</span>
+            <span>{finalized ? `Round ${activeRound} is finalized and read-only.` : 'Players and rounds update automatically. Choose scores, then send results. Existing scores require confirmation before overwrite.'}</span>
           </div>
           <div className="arbiter-round-actions">
-            <button type="button" className="arbiter-send-all" data-unified-arbiter-sync="true" aria-busy={busy} disabled={busy || !online} onClick={() => void submitAll()} title="Synchronize the current tournament state and send every changed result with revision protection.">
-              {busy ? <Loader2 size={17} className="spin" /> : null} ↕ SYNC{pendingDraftCount ? ` (${pendingDraftCount})` : ''}
+            <button type="button" className="arbiter-send-all" data-unified-arbiter-sync="true" aria-busy={busy} disabled={busy || !online || pendingDraftCount === 0} onClick={() => void submitAll()} title="Send selected result changes to the main arbiter with revision protection.">
+              {busy ? <Loader2 size={17} className="spin" /> : null} Send results{pendingDraftCount ? ` (${pendingDraftCount})` : ''}
             </button>
             <div className="arbiter-round-controls">
               <label><span>Round</span><select aria-label="Round" value={activeRound} onChange={event => {
@@ -848,7 +850,7 @@ export const ArbiterPortal: React.FC = () => {
                 </div>
                 <div className="arbiter-result-value">
                   <span>{selected === CLEAR_RESULT ? '—' : selected}</span>
-                  <span className="arbiter-touch-result-status">{isDraft ? 'Awaiting SYNC' : selected === CLEAR_RESULT ? 'Missing' : 'Recorded'}</span>
+                  <span className="arbiter-touch-result-status">{isDraft ? 'Not sent' : selected === CLEAR_RESULT ? 'Missing' : 'Recorded'}</span>
                 </div>
                 <div className="arbiter-player black">
                   <div className="arbiter-player-name-row"><span className="arbiter-color-badge black" aria-label="Black">B</span><strong>{black.name}</strong></div>
@@ -957,7 +959,7 @@ export const ArbiterPortal: React.FC = () => {
             </p>
             {externalResultNotice.pendingDraft ? (
               <>
-                <p className="arbiter-external-result-pending">Your unsent Web choice is <strong>{resultLabel(externalResultNotice.pendingDraft)}</strong>. Choose whether to discard it or keep it pending for a later protected ↕ SYNC.</p>
+                <p className="arbiter-external-result-pending">Your unsent Web choice is <strong>{resultLabel(externalResultNotice.pendingDraft)}</strong>. Choose whether to discard it or keep it pending for a later protected submission.</p>
                 <div className="arbiter-external-result-actions two">
                   <button type="button" className="use-cloud" autoFocus onClick={useCloudResult}>Use Cloud result</button>
                   <button type="button" className="keep-pending" onClick={keepPendingResult}>Keep my pending change</button>
