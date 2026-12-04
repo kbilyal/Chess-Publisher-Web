@@ -816,6 +816,79 @@ for relative in adapters:
         # continues to use the unchanged resolver.
         js = replace_once(js, '    async function syncCurrent(){', '    async function syncCurrent(options={}){')
         js = replace_once(js, 'if(pulled?.conflict){try{openConflictDialog();}', 'if(pulled?.conflict){try{if(!options?.quietConflict)openConflictDialog();}')
+        # Resolve only well-defined Web metadata and safe pre-round roster
+        # additions. Never relax the shared schema-7 fingerprint or engines.
+        js = replace_once(
+            js, '    function mergeThreeWay(base,local,remote,path=[]){',
+            '''    function mergeWebRootMetadata(base,local,remote){
+      if(!base||!local||!remote||typeof base!=="object"||typeof local!=="object"||typeof remote!=="object")return [local,remote];
+      local=clone(local);remote=clone(remote);
+      const b=base.chessResults,l=local.chessResults,r=remote.chessResults;
+      // Publication identity is not mergeable metadata. A reset/new TNR,
+      // changed credentials or different assignment must remain reviewable.
+      const identity=c=>[c?.key,c?.createdAt,c?.clientId,c?.mode,c?.federation,c?.sourceId,c?.creatorId].map(text);
+      if(b&&l&&r&&text(b.key)&&text(b.createdAt)&&equal(identity(b),identity(l))&&equal(identity(b),identity(r))){
+        const validCount=x=>Number.isSafeInteger(x)&&x>=0;
+        if([b.publishCount,l.publishCount,r.publishCount].every(validCount)&&l.publishCount>=b.publishCount&&r.publishCount>=b.publishCount){
+          l.publishCount=r.publishCount=Math.max(l.publishCount,r.publishCount);
+        }
+        const stamp=x=>x===""?0:Date.parse(x);
+        const times=[b.lastUpload,l.lastUpload,r.lastUpload].map(stamp);
+        if(times.every(Number.isFinite)&&times[1]>=times[0]&&times[2]>=times[0]){
+          l.lastUpload=r.lastUpload=times[1]>=times[2]?l.lastUpload:r.lastUpload;
+        }
+        const validLog=x=>x===undefined||Array.isArray(x)&&x.every(e=>e&&typeof e.at==="string"&&typeof e.type==="string"&&typeof e.message==="string");
+        if([b.activityLog,l.activityLog,r.activityLog].every(validLog)){
+          const entries=new Map();
+          for(const e of [...(b.activityLog||[]),...(l.activityLog||[]),...(r.activityLog||[])])entries.set(stable(e),e);
+          const log=[...entries.values()].sort((a,b)=>text(a.at).localeCompare(text(b.at))||stable(a).localeCompare(stable(b))).slice(-120);
+          l.activityLog=clone(log);r.activityLog=clone(log);
+        }
+      }
+      const preSwiss=t=>/swiss/i.test(text(t?.settings?.tournamentFormat))&&
+        !t?.pairings?.engine?.firstRoundRegistrationLocked&&
+        !Object.values(t?.pairings?.liveBoards||{}).some(boards=>Array.isArray(boards)&&boards.length);
+      const beforeRoundOne=[base,local,remote].every(preSwiss);
+      let mergedRoster=false;
+      if(beforeRoundOne&&Array.isArray(base.players)&&Array.isArray(local.players)&&Array.isArray(remote.players)){
+        const bk=stableArrayKeys(base.players,["players"]),lk=stableArrayKeys(local.players,["players"]),rk=stableArrayKeys(remote.players,["players"]);
+        // Only additive edits, with unchanged order of all original players.
+        // Never guess about removals, TPN collisions, or historical rosters.
+        if(bk&&lk&&rk&&lk.length>=bk.length&&rk.length>=bk.length&&
+          equal(lk.filter(k=>bk.includes(k)),bk)&&equal(rk.filter(k=>bk.includes(k)),bk)&&
+          !equal(lk,rk)){
+          const lm=new Map(lk.map((k,i)=>[k,local.players[i]])),rm=new Map(rk.map((k,i)=>[k,remote.players[i]]));
+          const out=[];let safe=true;
+          for(let i=0;i<bk.length;i++){
+            const result=mergeThreeWay(base.players[i],lm.get(bk[i]),rm.get(bk[i]),["players",String(i)]);
+            if(result.conflicts.length){safe=false;break;}out.push(result.value);
+          }
+          for(const k of [...new Set([...lk,...rk])].filter(k=>!bk.includes(k))){
+            if(lm.has(k)&&rm.has(k)&&!equal(lm.get(k),rm.get(k))){safe=false;break;}
+            out.push(clone(lm.get(k)||rm.get(k)));
+          }
+          const uniquePositive=values=>{const used=values.map(Number).filter(n=>Number.isSafeInteger(n)&&n>0);return new Set(used).size===used.length;};
+          if(safe&&uniquePositive(out.map(p=>p.fideId))&&uniquePositive(out.map(p=>p.pairingNumber||p.pairingNo))){
+            local.players=clone(out);remote.players=clone(out);mergedRoster=true;
+          }
+        }
+      }
+      const be=base.pairings?.engine,le=local.pairings?.engine,re=remote.pairings?.engine;
+      if(be&&le&&re){
+        const field="firstRoundRegistrationSyncedSignature";
+        // Never invent an attestation that a merged registration was already
+        // synchronized. Invalidate the cached signature and let existing
+        // registration/resort gates recompute it.
+        if(mergedRoster||(!equal(le[field],re[field])&&!equal(le[field],be[field])&&!equal(re[field],be[field]))){
+          le[field]=re[field]="";
+          if(beforeRoundOne)le.firstRoundRegistrationNeedsResort=re.firstRoundRegistrationNeedsResort=true;
+        }
+      }
+      return [local,remote];
+    }
+    function mergeThreeWay(base,local,remote,path=[]){
+      if(path.length===0)[local,remote]=mergeWebRootMetadata(base,local,remote);''',
+        )
         cwr_install_start = "    function installUi(){"
         cwr_install_end = "    const oldOpen=window.cpCloudWorkspaceOpen;"
         if js.count(cwr_install_start) != 1 or js.count(cwr_install_end) != 1:
