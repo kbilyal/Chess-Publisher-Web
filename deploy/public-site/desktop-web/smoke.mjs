@@ -264,9 +264,11 @@ try {
   await page.keyboard.press('ArrowRight');
   await page.locator('#registration.active').waitFor();
 
-  // Responsive matrix across 390, 768, 1024, 1280, and 1440 px on all 7 tabs
+  // Responsive matrix across narrow phones, tablets and desktop on all 7 tabs
   const viewports = [
+    { width: 360, height: 740 },
     { width: 390, height: 844 },
+    { width: 430, height: 932 },
     { width: 768, height: 1024 },
     { width: 1024, height: 768 },
     { width: 1280, height: 800 },
@@ -293,6 +295,23 @@ try {
       }, pageId);
       assert.ok(overflow.docOverflowX <= 2, `${vp.width}px ${pageId} docOverflowX=${overflow.docOverflowX}`);
       assert.ok(overflow.pageOverflowX <= 4, `${vp.width}px ${pageId} pageOverflowX=${overflow.pageOverflowX}`);
+      const phone = vp.width <= 768;
+      const polish = await page.evaluate(() => getComputedStyle(document.getElementById('appWindow')).getPropertyValue('--cp-mobile-ui-polish').trim());
+      assert.equal(polish, phone ? '1' : '', `${vp.width}px mobile styling must not leak into desktop`);
+      if (phone) {
+        const tabHeight = await page.locator(`#${tabId}`).evaluate(el => el.getBoundingClientRect().height);
+        assert.ok(tabHeight >= 44, `${vp.width}px ${tabId} touch target is too small: ${tabHeight}`);
+        if (pageId === 'pairings') {
+          const heights = await page.locator('#pairings aside.result-palette .result-main-action').evaluateAll(nodes =>
+            nodes.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().height));
+          assert.ok(heights.length >= 3 && heights.every(h => h >= 52), 'Primary mobile score targets must be at least 52px');
+        }
+        if (pageId === 'registration') {
+          const heights = await page.locator('#registration .cp-reg-mobile-pane-btn').evaluateAll(nodes =>
+            nodes.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().height));
+          assert.ok(heights.length >= 2 && heights.every(h => h >= 44), 'Mobile player pane controls must be at least 44px');
+        }
+      }
       if (pageId === 'registration') await snap(page, `registration-visual-${vp.width}`);
     }
   }
