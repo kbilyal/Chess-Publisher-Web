@@ -1,5 +1,13 @@
 # Production Parity Matrix
 
+## Public workspace release check (2026-12-05)
+
+- The Cloud conflict banner candidate is based on public Web main `8a95b155`. Web Full main is `f7206796`. The public site deploys from Chess-Publisher-Web. [Web Full main commit](https://github.com/kbilyal/ChessPublisher-Web-Full/commit/f720679652a429a343a4663c5efd06b55c9b6ec4)
+- The six live workspace assets (host, login script and stylesheet, workspace stylesheet, autosave and engine adapter) match the published `7bca4152` artifacts byte for byte. The release workflow and live workspace check succeeded for that deployment. [Public site deployment](https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/47531949494)
+- The active beta.96 r4 Freeze Guard passes on this candidate using the baseline adopted in `19e1b29`. The older protected hash failure below is historical. The 28 November acceptance report confirms real Google sign-in with two accounts, session isolation and sign-out, plus native Windows Cloud revision and restore handling. The 25 November report records an authenticated stale-edit conflict that retained both copies. The candidate's Chromium fixtures cover the new review and dismissal behavior, checkpoint rollback and Cloud retry. [Current baseline adoption](https://github.com/kbilyal/Chess-Publisher-Web/commit/19e1b2913456e3b2831637614edf42c5a208305c) · [Two-account and Windows acceptance](https://github.com/kbilyal/ChessPublisher-Web-Full/commit/45bc94c3084b2c71f21c3f7e5ffef8d7875b56b5) · [Authenticated conflict preservation](https://github.com/kbilyal/ChessPublisher-Web-Full/commit/34477a7affa48daca17fa87aaa402c7bb19d1285)
+
+## Production parity audit (2026-11-24)
+
 The [final SYNC verification report](docs/FINAL-SYNC-VERIFICATION-2026-11-24.md) records the follow-up local changes, current evidence, and remaining release blockers.
 
 24 ноември 2026 г. · Публична базова линия `779b78b533b8338e1114816e6fb3828bcd35c4d2`. Локалният кандидат е върху `d8e8589c86fb0d8e8ddfa289e61f194950e6747a`.

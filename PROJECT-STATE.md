@@ -1,5 +1,13 @@
 # Chess-Publisher Web — Project State
 
+## Cloud conflict banner release candidate (2026-12-05)
+
+The public Web conflict banner opens the resolver directly. Canceling keeps the warning and preserves both copies. A failed local checkpoint restores the previous tournament and common base. Once the chosen resolution is saved and synchronized, the banner hides. Pending uploads and new conflicts remain visible.
+
+The banner fix is isolated from the Companion draft changes and based on public Web main `8a95b155`. The generated workspace passed the full Chromium smoke, including convergence, cancellation, checkpoint rollback, and a failed upload followed by a successful retry. The PDF/TXT export and FIDE cache browser smokes, lint, build, architecture (34/34), pairing parity (11/11), Cloud roundtrip and active Freeze Guard also passed.
+
+Release acceptance uses the existing real-account and native Windows evidence for the frozen SYNC baseline, together with the exact candidate's new browser regression for banner behavior. The prior authenticated stale-edit test preserved the local draft and the winning Cloud revision. [Two-account and Windows acceptance](https://github.com/kbilyal/ChessPublisher-Web-Full/commit/45bc94c3084b2c71f21c3f7e5ffef8d7875b56b5) · [Authenticated conflict preservation](https://github.com/kbilyal/ChessPublisher-Web-Full/commit/34477a7affa48daca17fa87aaa402c7bb19d1285)
+
 ## Results-only Companion candidate (2026-12-03; not accepted)
 
 User-approved scope change: Arbiter Companion is a tournament-invitation results client only. The Vite entry mounts the existing restricted ArbiterPortal unconditionally; organizer sign-in, full tournament editing, roster management, Hub and Chess-Results publication are no longer reachable through Companion. Guest API requests omit organizer cookies. Main ChessPublisher `/app/` remains the tournament-management and publication interface. The old organizer Companion descriptions below are historical for this candidate. Existing protected result guards remain unchanged. Candidate requires clean lint/build, browser and API authorization tests, main Web/Desktop acceptance and the existing Freeze Guard before release. No production deployment or final acceptance is claimed.

@@ -1,6 +1,6 @@
 {
   "project": "Chess-Publisher-Web",
-  "updated": "2026-12-03",
+  "updated": "2026-12-05",
   "mainCommitVerified": "20862b7eea8281c43062db825d792751c007e6cb",
   "handoffReady": false,
   "baselineFeatureAudit": {
@@ -21,6 +21,7 @@
     "companionWebEntry": "ChessPublisher Web is the organizer sign-in entry. Browser smoke covers the Google session, Organizer Token handoff, Cloud tournament continuation and Companion navigation.",
     "publicAppResponsiveNavigation": "Chromium checks that the classic menu clears the workspace tabs and that all eight tabs and Sign out receive pointer input at five viewport widths (Issue #93).",
     "publicAppTxtExport": "Chromium checks the shared Pairings and Standings TXT dialogs, matches each preview against the download and print output, and verifies the fixed-width print styles.",
+    "publicAppCloudConflictBanner": "Candidate Chromium smoke PASS for convergence, cancellation, checkpoint rollback, and Cloud upload retry. Active SYNC Freeze Guard PASS. Existing real-account and Windows acceptance is documented in PRODUCTION_PARITY.md. Production verification pending.",
     "publicAppPairingsSync": "The browser smoke checks that Pairings SYNC waits for Cloud autosave and that the committed snapshot contains the new round.",
     "publicAppPairingsLog": "Browser smoke compares the Round Control Log and Chess-Results console styles, verifies round readiness and result updates, and exercises the relocated resort action and its pairing-time guard.",
     "publicAppPdfExport": "Dedicated Chromium smoke covers Starting List, Pairings and Standings previews, single-page and multipage A4 layout, mobile controls, round summaries, bye rows, recorded and handwritten results, and arbiter sign-off.",

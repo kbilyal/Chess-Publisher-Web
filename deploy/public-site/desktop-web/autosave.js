@@ -9,17 +9,21 @@
   let authBlocked = false;
   let exclusivePending = 0;
   let inboundRunning = false;
-  let inboundConflict = '';
-  let message = 'Cloud autosave on';
+  let showedConflict = false;
   let statusState = 'ok';
   const automaticEnabled = () => window.cpWebAutoSaveSyncEnabled?.() !== false;
 
   function setCloudStatus(value, state = statusState) {
-    message = value;
+    if (blocked.size && state !== 'expired') {
+      value = 'Cloud changes need review · Click to resolve';
+      state = 'conflict';
+      showedConflict = true;
+    }
     statusState = state;
     const status = document.getElementById('cpWebCloudSaveStatus');
     if (status) {
       status.textContent = value;
+      status.hidden = showedConflict && state === 'ok';
       if (status.dataset) status.dataset.cpCloudState = state;
       if (status.classList) {
         status.classList.remove('cp-cloud-status-ok', 'cp-cloud-status-syncing', 'cp-cloud-status-warn', 'cp-cloud-status-expired');
@@ -80,7 +84,7 @@
         const local = data?.tournaments?.[name];
         if (!local || local.cloud?.internalId !== job.tournament.cloud?.internalId) {
           pending.delete(name);
-          blocked.delete(name);
+          if (!local || blocked.get(name)?.internalId !== local.cloud?.internalId) blocked.delete(name);
           continue;
         }
 
@@ -92,7 +96,8 @@
           blocked.delete(name);
           continue;
         }
-        if (blocked.get(name) === hash) {
+        const conflict = blocked.get(name);
+        if (conflict && conflict.internalId === local.cloud?.internalId && conflict.hash === hash) {
           pending.delete(name);
           continue;
         }
@@ -118,7 +123,7 @@
           }
         } else if (result?.updateAvailable || result?.error?.code === 'cloud_true_conflict') {
           if (pending.get(name) === job) pending.delete(name);
-          blocked.set(name, hash);
+          blocked.set(name, { hash, internalId: local.cloud?.internalId });
         } else {
           retry = true;
         }
@@ -142,8 +147,7 @@
       return true;
     }
     retryDelay = 2500;
-    if (blocked.size) setCloudStatus('Cloud changes need review · Click to resolve', 'conflict');
-    else if (pending.size) setCloudStatus('Cloud save pending', 'pending');
+    if (pending.size) setCloudStatus('Cloud save pending', 'pending');
     else setCloudStatus('Saved to private Cloud', 'ok');
     if (pending.size) schedule(250);
     return false;
@@ -160,21 +164,22 @@
     if (authBlocked) return;
     const core = window.ChessPublisherCloudSyncInternals;
     if (core && blocked.size) {
-      for (const name of [...blocked.keys()]) {
+      for (const [name, conflict] of blocked) {
         const local = data?.tournaments?.[name];
-        if (!local) {
+        if (!local || local.cloud?.internalId !== conflict.internalId) {
           blocked.delete(name);
-          pending.delete(name);
+          if (!local) pending.delete(name);
           continue;
         }
         try {
           const hash = await core.tournamentContentHash(name, local);
-          if (local.cloud?.cloudTournamentId && core.storedBaseFingerprint(local.cloud) === hash) {
+          if (blocked.get(name) === conflict && data?.tournaments?.[name] === local &&
+            local.cloud?.cloudTournamentId && core.storedBaseFingerprint(local.cloud) === hash) {
             blocked.delete(name);
             const queued = pending.get(name);
             if (queued && queued.tournament?.cloud?.internalId === local.cloud?.internalId) {
               const queuedHash = await core.tournamentContentHash(name, queued.tournament);
-              if (queuedHash === hash) pending.delete(name);
+              if (pending.get(name) === queued && queuedHash === hash) pending.delete(name);
             }
           }
         } catch (error) {
@@ -187,8 +192,7 @@
       setCloudStatus('AutoSave & Sync off', 'paused');
       return;
     }
-    if (blocked.size) setCloudStatus('Cloud changes need review · Click to resolve', 'conflict');
-    else if (pending.size) setCloudStatus('Cloud save pending', 'pending');
+    if (pending.size) setCloudStatus('Cloud save pending', 'pending');
     else setCloudStatus('Saved to private Cloud', 'ok');
   }
 
@@ -217,6 +221,17 @@
       }
     }
   };
+  window.cpWebResolveCloudConflict = resolve => window.cpWebRunCloudExclusive(async () => {
+    const name = data?.currentTournament;
+    const conflict = blocked.get(name);
+    const queued = pending.get(name);
+    const result = await resolve();
+    if (result?.ok && conflict) {
+      blocked.delete(name);
+      if (pending.get(name) === queued) pending.delete(name);
+    }
+    return result;
+  });
   window.cpWebFlushAutosave = async () => {
     for (let pass = 0; pass < 5; pass++) {
       while (running) await running;
@@ -246,20 +261,24 @@
     inboundRunning = true;
     try {
       const ticket = await window.cpWebProbeRemoteRevision();
-      if (!ticket) { inboundConflict = ''; return; }
+      if (!ticket) return;
       // A local correction can resolve a collision even when the remote
       // revision stays unchanged. Suppress only the exact conflicting content.
-      const conflictKey = async () => {
-        const live = data?.tournaments?.[ticket.name];
-        const core = window.ChessPublisherCloudSyncInternals;
-        return `${ticket.id}:${ticket.revision}:${live && core ? await core.tournamentContentHash(ticket.name, live) : ''}`;
-      };
-      const key = await conflictKey();
-      if (inboundConflict === key || authBlocked || !automaticEnabled() || !navigator.onLine
+      const live = data?.tournaments?.[ticket.name];
+      const core = window.ChessPublisherCloudSyncInternals;
+      if (!live || !core) return;
+      const hash = await core.tournamentContentHash(ticket.name, live);
+      const conflict = blocked.get(ticket.name);
+      const alreadyReported = conflict && conflict.internalId === live.cloud?.internalId &&
+        conflict.hash === hash && conflict.inboundRevision === ticket.revision;
+      if (alreadyReported || authBlocked || !automaticEnabled() || !navigator.onLine
         || document.visibilityState === 'hidden' || running || exclusivePending > 0
         || window.__cpOnlineCloudBusy) return;
-      const result = await window.cpWebRunCloudExclusive(async () => {
+      await window.cpWebRunCloudExclusive(async () => {
         const received = await window.cpWebReceiveRemoteRevision(ticket);
+        if (received?.conflict && !authBlocked) {
+          blocked.set(ticket.name, { hash, internalId: live.cloud?.internalId, inboundRevision: received.revision || ticket.revision });
+        }
         // Replace a pre-merge queued snapshot with the durable merged copy.
         // A newer checkpoint taken after this merge must remain queued.
         if (received?.resultOnly) {
@@ -274,15 +293,7 @@
             }
           }
         }
-        return received;
       });
-      if (result?.conflict) {
-        inboundConflict = await conflictKey();
-        setCloudStatus('Cloud changes need review · Click to resolve', 'conflict');
-      } else if (result?.ok && !result.skipped) {
-        inboundConflict = '';
-        if (!pending.size && !blocked.size) setCloudStatus('Saved to private Cloud', 'ok');
-      }
     } catch (error) {
       if (authBlocked) return;
       if (Number(error?.status) === 401 || Number(error?.status) === 403) {

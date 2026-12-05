@@ -31,6 +31,7 @@ html, body { width: 100%; min-width: 0; min-height: 100%; margin: 0; }
   color: #14532d;
   white-space: nowrap;
 }
+#cpWebCloudSaveStatus[hidden] { display: none; }
 #cpWebCloudSaveStatus.cp-cloud-status-ok {
   border-color: #9fd2af;
   background: #e8f5ec;

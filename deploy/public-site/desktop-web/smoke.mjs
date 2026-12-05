@@ -522,7 +522,8 @@ try {
 
   // A real same-board collision must never silently overwrite either score
   // or automatically open the interrupting Desktop conflict dialog.
-  await page.locator('#cpWebCloudSaveStatus').filter({ hasText: 'Saved to private Cloud' }).waitFor({ timeout: 15000 });
+  const cloudBadge = page.locator('#cpWebCloudSaveStatus');
+  await cloudBadge.filter({ hasText: 'Saved to private Cloud' }).waitFor({ state: 'attached', timeout: 15000 });
   const collisionBase = inboundRow.tournament.revision;
   inboundRow.history.set(collisionBase, structuredClone(inboundRow.snapshot));
   inboundRow.snapshot = structuredClone(inboundRow.snapshot);
@@ -546,6 +547,70 @@ try {
   await page.waitForFunction(revision => getCurrentTournament().cloud.baseRevision >= revision, collisionBase + 1, { timeout: 25000 });
   assert.equal(savedResult(), '½ - ½');
   assert.equal(await page.locator('#cloudConflictResolverDialog').count(), 0);
+  const hiddenCloudBadge = page.locator('#cpWebCloudSaveStatus[hidden]');
+  await hiddenCloudBadge.waitFor({ state: 'attached' });
+  assert.equal(await cloudBadge.isVisible(), false, 'A converged conflict should leave no banner.');
+
+  // A new collision brings the banner back. Only the arbiter's confirmed
+  // choice may change the score, and the banner hides after Cloud accepts it.
+  const reviewRevision = inboundRow.tournament.revision + 1;
+  inboundRow.snapshot = structuredClone(inboundRow.snapshot);
+  inboundRow.snapshot.data.tournaments['Browser workflow test'].pairings.liveBoards['1'][0].result = '1 - 0';
+  inboundRow.tournament = { ...inboundRow.tournament, revision: reviewRevision, updatedAt: new Date().toISOString() };
+  inboundRow.history.set(reviewRevision, structuredClone(inboundRow.snapshot));
+  await page.evaluate(() => {
+    getCurrentTournament().pairings.liveBoards['1'][0].result = '0 - 1';
+    saveData();
+  });
+  const conflictBadge = page.locator('#cpWebCloudSaveStatus[data-cp-cloud-state="conflict"]');
+  const resolver = page.locator('#cloudConflictResolverDialog');
+  await conflictBadge.click({ timeout: 25000 });
+  await resolver.getByRole('button', { name: 'Cancel' }).click();
+  await resolver.waitFor({ state: 'detached' });
+  assert.equal(await conflictBadge.isVisible(), true);
+  assert.equal(await page.evaluate(() => getCurrentTournament().pairings.liveBoards['1'][0].result), '0 - 1');
+  assert.equal(savedResult(), '1 - 0');
+  assert.equal(inboundRow.tournament.revision, reviewRevision);
+
+  await conflictBadge.click();
+  const confirmResolution = resolver.getByRole('button', { name: 'Save merged version locally' });
+  assert.equal(await confirmResolution.isDisabled(), true);
+  const scoreChoice = resolver.locator('.cloud-field-conflict').filter({ hasText: /liveBoards/ });
+  await scoreChoice.getByRole('button', { name: 'Keep Cloud' }).click();
+  const resolutionBase = await page.evaluate(() => getCurrentTournament().cloud.baseRevision);
+  await page.evaluate(() => {
+    window.cpSmokeFileSave = window.fileSaveTournament;
+    window.fileSaveTournament = async () => false;
+  });
+  const failedCheckpoint = page.waitForEvent('dialog').then(async dialog => {
+    const message = dialog.message();
+    await dialog.accept();
+    return message;
+  });
+  await confirmResolution.click();
+  assert.match(await failedCheckpoint, /could not be saved locally/);
+  await page.waitForFunction(() => !document.querySelector('#cloudConflictResolverDialog [data-action="save"]').disabled);
+  await page.evaluate(() => {
+    window.fileSaveTournament = window.cpSmokeFileSave;
+    delete window.cpSmokeFileSave;
+  });
+  assert.equal(await conflictBadge.isVisible(), true);
+  assert.deepEqual(await page.evaluate(() => {
+    const tournament = getCurrentTournament();
+    return [tournament.pairings.liveBoards['1'][0].result, tournament.cloud.baseRevision];
+  }), ['0 - 1', resolutionBase]);
+
+  await scoreChoice.getByRole('button', { name: 'Keep Desktop' }).click();
+  failNextUpload = true;
+  await confirmResolution.click();
+  await resolver.waitFor({ state: 'detached' });
+  await cloudBadge.filter({ hasText: 'Saved locally · Cloud save pending' }).waitFor();
+  assert.equal(savedResult(), '1 - 0', 'The failed upload leaves the Cloud score intact.');
+  await hiddenCloudBadge.waitFor({ state: 'attached', timeout: 20000 });
+  assert.equal(await cloudBadge.isVisible(), false);
+  assert.equal(await page.evaluate(() => getCurrentTournament().pairings.liveBoards['1'][0].result), '0 - 1');
+  assert.equal(savedResult(), '0 - 1');
+  assert.equal(inboundRow.tournament.revision, reviewRevision + 1);
 
   // Public Hub relocated controls in Other / Export + Guest Arbiter Access modal
   await page.locator('#tabExport').click();
