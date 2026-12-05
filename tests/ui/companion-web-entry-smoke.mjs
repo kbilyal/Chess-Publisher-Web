@@ -35,9 +35,14 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
   let logoutFailure;
   let latestArbiterRound = 0;
   let arbiterWhiteName = 'White Player';
+  let arbiterRevisionChanges = 0;
   let arbiterReadUnavailable = false;
+  let arbiterWriteFailure;
   const arbiterResults = new Map();
+  const arbiterWriteRaces = new Map();
+  const arbiterWhiteKeys = new Map();
   const arbiterRoundSizes = new Map();
+  const finalizedArbiterRounds = {};
   const savedTournaments = new Map();
   const calls = [];
   await context.route('**/*', route => route.abort());
@@ -131,29 +136,46 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
     if (path === '/api/v1/arbiter/tournament' && bearer === `Bearer ${arbiterToken}`) {
       if (arbiterReadUnavailable) return reply({ ok: false, message: 'Fixture temporarily unavailable' }, 503);
       return reply({ ok: true, session: arbiterSession, tournament: {
-        ...tournament, revision: latestArbiterRound + 1, round: String(latestArbiterRound), players: [
+        ...tournament, revision: latestArbiterRound + 1 + arbiterRevisionChanges, round: String(latestArbiterRound), players: [
           { localKey: 'white', pairingNumber: 1, name: arbiterWhiteName },
           { localKey: 'black', pairingNumber: 2, name: 'Black Player' },
-          { localKey: 'long', pairingNumber: 3, name: 'Alexandra Longlastnamewithmanyletters' }
+          { localKey: 'long', pairingNumber: 3, name: 'Alexandra Longlastnamewithmanyletters' },
+          { localKey: 'replacement', pairingNumber: 4, name: 'Replacement Player' }
         ], pairings: { liveBoards: Object.fromEntries(Array.from({ length: latestArbiterRound }, (_, index) => {
           const round = index + 1;
           const boards = Array.from({ length: arbiterRoundSizes.get(round) }, (_, boardIndex) => {
             const board = boardIndex + 1;
             return {
               board,
-              whiteKey: board === 2 ? 'long' : round % 2 ? 'white' : 'black',
+              whiteKey: arbiterWhiteKeys.get(`${round}:${board}`) ?? (board === 2 ? 'long' : round % 2 ? 'white' : 'black'),
               blackKey: round % 2 ? 'black' : 'white',
               result: arbiterResults.get(`${round}:${board}`) || '-'
             };
           });
           return [round, boards];
-        })) }
+        })), finalizedRounds: finalizedArbiterRounds }
       } });
     }
     if (path === '/api/v1/arbiter/results' && bearer === `Bearer ${arbiterToken}`) {
       const result = request.postDataJSON();
-      arbiterResults.set(`${result.round}:${result.board}`, result.result);
-      return reply({ ok: true, submission: { id: 'result-1', ...result } });
+      const key = `${result.round}:${result.board}`;
+      if (arbiterWriteFailure === key) {
+        arbiterWriteFailure = undefined;
+        arbiterReadUnavailable = true;
+        return reply({ ok: false, message: 'Fixture temporarily unavailable' }, 503);
+      }
+      if (arbiterWriteRaces.has(key)) {
+        arbiterResults.set(key, arbiterWriteRaces.get(key));
+        arbiterWriteRaces.delete(key);
+        arbiterRevisionChanges += 1;
+      }
+      const currentRevision = latestArbiterRound + 1 + arbiterRevisionChanges;
+      if (result.baseRevision !== currentRevision) {
+        return reply({ ok: false, error: 'cloud_revision_conflict', currentRevision }, 409);
+      }
+      arbiterResults.set(key, result.result);
+      arbiterRevisionChanges += 1;
+      return reply({ ok: true, revision: currentRevision + 1, submission: { id: 'result-1', ...result } });
     }
     if (!googleSession && bearer !== `Bearer ${token}`) return reply({ error: 'unauthorized' }, 401);
     const organizer = googleSession || user;
@@ -182,6 +204,22 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
     calls,
     failNextLogout: (json, status) => { logoutFailure = { json, status }; },
     renameArbiterWhite: name => { arbiterWhiteName = name; },
+    replaceArbiterWhite: (round, board, playerKey) => {
+      arbiterWhiteKeys.set(`${round}:${board}`, playerKey);
+      arbiterRevisionChanges += 1;
+    },
+    recordArbiterResult: (round, board, result) => {
+      arbiterResults.set(`${round}:${board}`, result);
+      arbiterRevisionChanges += 1;
+    },
+    interleaveArbiterResult: (round, board, result) => {
+      arbiterWriteRaces.set(`${round}:${board}`, result);
+    },
+    failArbiterWrite: (round, board) => { arbiterWriteFailure = `${round}:${board}`; },
+    finalizeArbiterRound: round => {
+      finalizedArbiterRounds[round] = true;
+      arbiterRevisionChanges += 1;
+    },
     setArbiterReadUnavailable: value => { arbiterReadUnavailable = value; },
     publishArbiterRound: (boardCount = 1) => {
       latestArbiterRound += 1;
@@ -499,7 +537,208 @@ async function checkTouchResultEntry() {
   }
 }
 
+async function checkPairingBoundDrafts() {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  try {
+    const { calls, publishArbiterRound, replaceArbiterWhite, recordArbiterResult, finalizeArbiterRound } = await configure(context);
+    publishArbiterRound(3);
+    const page = await context.newPage();
+    await page.goto(`${companion}/?arbiter=${arbiterCode}`);
+    await page.getByRole('textbox', { name: 'Arbiter name' }).fill(arbiterSession.name);
+    await page.getByRole('button', { name: 'Join tournament' }).click();
+
+    const board = number => page.locator('.arbiter-board-card').filter({
+      has: page.getByText(`Board ${number}`, { exact: true })
+    });
+    const score = (number, result) => board(number).getByRole('button', { name: result, exact: true });
+    const send = page.getByRole('button', { name: /Send results/ });
+    await score(1, '1 - 0').click();
+    await score(2, '0 - 1').click();
+    assert.match(await send.innerText(), /\(2\)/);
+
+    replaceArbiterWhite(1, 1, 'replacement');
+    await board(1).locator('.arbiter-player.white').getByText('Replacement Player').waitFor({ timeout: 8000 });
+    assert.equal(await score(1, '1 - 0').getAttribute('aria-pressed'), 'false', 'A draft must never follow a board number to a different pairing.');
+    await page.getByText(/Drafts for changed or unavailable pairings were cleared/).waitFor();
+    assert.match(await send.innerText(), /\(1\)/);
+
+    await score(1, '½ - ½').click();
+    const storageKey = `cp.arbiter.session.${arbiterCode.slice(0, 20)}.drafts`;
+    await page.waitForFunction(key => Object.keys(JSON.parse(sessionStorage.getItem(key) || '{}')).length === 2, storageKey);
+    await page.evaluate(key => {
+      const saved = JSON.parse(sessionStorage.getItem(key));
+      sessionStorage.setItem(key, JSON.stringify({ ...saved, '1:3': '1 - 0' }));
+    }, storageKey);
+    replaceArbiterWhite(1, 1, 'white');
+    await page.reload();
+    await board(1).locator('.arbiter-player.white').getByText('White Player').waitFor();
+    assert.equal(await score(1, '½ - ½').getAttribute('aria-pressed'), 'false', 'Restored drafts also require the original pairing.');
+    assert.equal(await score(3, '1 - 0').getAttribute('aria-pressed'), 'false', 'Legacy drafts without player identity must not be sent.');
+    assert.equal(await score(2, '0 - 1').getAttribute('aria-pressed'), 'true', 'The unchanged pairing keeps its draft across reload.');
+    await send.click();
+    await page.getByText(/1 result change\(s\) synchronized with Cloud/).waitFor();
+    const submitted = () => calls.filter(call => call.path === '/api/v1/arbiter/results').map(call => JSON.parse(call.body));
+    assert.deepEqual(submitted().map(({ board, whiteKey, blackKey, result }) => [board, whiteKey, blackKey, result]), [[2, 'long', 'black', '0 - 1']]);
+
+    await score(3, '½ - ½').click();
+    recordArbiterResult(1, 3, '½ - ½');
+    publishArbiterRound();
+    await page.locator('.arbiter-round-actions option[value="2"]').waitFor({ state: 'attached', timeout: 8000 });
+    await page.waitForFunction(() => document.querySelector('.arbiter-round-actions select').value === '2', null, { timeout: 2000 });
+    assert.equal(await page.evaluate(key => sessionStorage.getItem(key), storageKey), null);
+    assert.equal(submitted().length, 1, 'Matching a recorded result does not write it again.');
+
+    await score(1, '1 - 0').click();
+    assert.ok(await send.isEnabled());
+    recordArbiterResult(2, 1, '0 - 1');
+    finalizeArbiterRound(2);
+    await send.click();
+    await page.getByText('Round 2 is finalized. No result changes were sent.').waitFor();
+    await board(1).getByText('Finalized', { exact: true }).waitFor();
+    await board(1).locator('.arbiter-result-value').getByText('0 - 1', { exact: true }).waitFor();
+    await page.waitForFunction(key => sessionStorage.getItem(key) === null, storageKey);
+    assert.equal(submitted().length, 1, 'Finalization during send preflight must prevent the write.');
+    assert.ok(await send.isDisabled());
+  } finally {
+    await context.close();
+  }
+  console.log('COMPANION_PAIRING_BOUND_DRAFTS=PASS');
+}
+
+async function verifyArbiterConcurrentSubmission() {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  try {
+    const { calls, publishArbiterRound, interleaveArbiterResult, failArbiterWrite, setArbiterReadUnavailable } = await configure(context);
+    publishArbiterRound(5);
+    const page = await context.newPage();
+    await page.goto(`${companion}/?arbiter=${arbiterCode}`);
+    await page.getByRole('textbox', { name: 'Arbiter name' }).fill(arbiterSession.name);
+    await page.getByRole('button', { name: 'Join tournament' }).click();
+
+    const board = number => page.locator('.arbiter-board-card').filter({
+      has: page.getByText(`Board ${number}`, { exact: true })
+    });
+    const score = (number, result) => board(number).getByRole('button', { name: result, exact: true });
+    const send = page.getByRole('button', { name: /Send results/ });
+    const attempts = () => calls.filter(call => call.path === '/api/v1/arbiter/results')
+      .map(call => JSON.parse(call.body));
+
+    await score(1, '1 - 0').click();
+    await score(2, '0 - 1').click();
+    interleaveArbiterResult(1, 1, '1 - 0');
+    await send.click();
+    const outcome = page.locator('.arbiter-message').filter({ hasText: /synchronized with Cloud|confirm before overwriting/ }).first();
+    assert.match(await outcome.innerText(), /2 result change\(s\) synchronized with Cloud/);
+    assert.deepEqual(attempts().map(({ board, baseRevision }) => [board, baseRevision]), [[1, 2], [2, 3]],
+      'A matching concurrent result needs no duplicate write and the next board uses the refreshed revision.');
+    await board(1).getByText('Recorded', { exact: true }).waitFor({ state: 'attached' });
+    await board(2).getByText('Recorded', { exact: true }).waitFor({ state: 'attached' });
+    assert.ok(await send.isDisabled());
+
+    await score(3, '1 - 0').click();
+    interleaveArbiterResult(1, 3, '½ - ½');
+    await send.click();
+    await page.getByRole('status').getByText(/Board 3 result changed.*confirm before overwriting/).waitFor();
+    assert.deepEqual(attempts().map(({ board, baseRevision }) => [board, baseRevision]), [[1, 2], [2, 3], [3, 4]]);
+    await board(3).getByText('Not sent', { exact: true }).waitFor({ state: 'attached' });
+    await send.click();
+    const confirmation = page.getByRole('dialog', { name: 'Confirm result change' });
+    await confirmation.getByText('½ - ½', { exact: true }).waitFor();
+    assert.equal(attempts().length, 3, 'A different concurrent score still requires confirmation.');
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await score(3, '½ - ½').click();
+
+    await score(4, '1 - 0').click();
+    await score(5, '0 - 1').click();
+    failArbiterWrite(1, 5);
+    await send.click();
+    await page.getByText(/Results partially sent · 1 of 2/).waitFor();
+    assert.equal(await board(4).locator('.arbiter-touch-result-status').textContent(), 'Recorded',
+      'A confirmed score must stay visible even when the post-send read fails.');
+    assert.equal(await board(5).locator('.arbiter-touch-result-status').textContent(), 'Not sent');
+    await page.getByText('Reconnecting', { exact: true }).waitFor({ timeout: 2000 });
+    setArbiterReadUnavailable(false);
+    await send.click();
+    await page.getByText(/1 result change\(s\) synchronized with Cloud/).waitFor();
+    assert.deepEqual(attempts().slice(3).map(({ board, baseRevision }) => [board, baseRevision]), [[4, 5], [5, 6], [5, 6]],
+      'Retry only submits the unsent draft.');
+  } finally {
+    await context.close();
+  }
+  console.log('COMPANION_CONCURRENT_RESULT_SUBMISSION=PASS');
+}
+
+async function checkCurrentCloudResultNotices() {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  try {
+    const { calls, publishArbiterRound, recordArbiterResult, replaceArbiterWhite, finalizeArbiterRound } = await configure(context);
+    publishArbiterRound(3);
+    for (const board of [1, 2, 3]) recordArbiterResult(1, board, '1 - 0');
+    const page = await context.newPage();
+    await page.goto(`${companion}/?arbiter=${arbiterCode}`);
+    await page.getByRole('textbox', { name: 'Arbiter name' }).fill(arbiterSession.name);
+    await page.getByRole('button', { name: 'Join tournament' }).click();
+
+    const selection = page.getByRole('dialog', { name: 'Confirm result change' });
+    const notice = page.getByRole('dialog', { name: 'Result updated in Cloud' });
+    const cloudNow = notice.getByLabel('External result change').getByText('Cloud now', { exact: true }).locator('..').locator('strong');
+    const refresh = async revision => {
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await page.locator('.arbiter-topbar').getByText(new RegExp(`Cloud revision ${revision}$`)).waitFor({ timeout: 8000 });
+    };
+
+    for (const board of [1, 2, 3]) {
+      const card = page.locator('.arbiter-board-card').filter({ has: page.getByText(`Board ${board}`, { exact: true }) });
+      await card.getByRole('button', { name: '0 - 1', exact: true }).click();
+      await selection.getByRole('button', { name: 'Change result' }).click();
+    }
+
+    recordArbiterResult(1, 1, '½ - ½');
+    recordArbiterResult(1, 2, '½ - ½');
+    recordArbiterResult(1, 3, '½ - ½');
+    await refresh(8);
+    await notice.getByText(/Board 1 ·/).waitFor();
+    assert.equal(await cloudNow.innerText(), '½ - ½');
+    await notice.getByRole('button', { name: 'Keep my pending change' }).waitFor();
+
+    recordArbiterResult(1, 1, '-');
+    await refresh(9);
+    assert.equal(await cloudNow.innerText(), 'No result', 'An open notice must reflect a newer Cloud correction.');
+    recordArbiterResult(1, 1, '0 - 1');
+    await refresh(10);
+    assert.equal(await cloudNow.innerText(), '0 - 1');
+    await notice.getByRole('button', { name: 'Acknowledge' }).waitFor({ timeout: 3000 });
+    assert.equal(await notice.getByRole('button', { name: 'Use Cloud result' }).count(), 0);
+    await notice.getByRole('button', { name: 'Acknowledge' }).click();
+    await notice.getByText(/Board 2 ·/).waitFor({ timeout: 3000 });
+
+    replaceArbiterWhite(1, 2, 'replacement');
+    await refresh(11);
+    await notice.getByText(/Board 3 ·/).waitFor({ timeout: 3000 });
+    await notice.getByRole('button', { name: 'Keep my pending change' }).waitFor();
+    recordArbiterResult(1, 3, '1 - 0');
+    await refresh(12);
+    await notice.waitFor({ state: 'hidden', timeout: 3000 });
+    assert.ok(await page.getByRole('button', { name: 'Send results (1)' }).isEnabled(), 'Returning to the original score keeps the pending correction.');
+
+    recordArbiterResult(1, 3, '½ - ½');
+    await refresh(13);
+    await notice.getByText(/Board 3 ·/).waitFor();
+    finalizeArbiterRound(1);
+    await refresh(14);
+    await notice.getByRole('button', { name: 'Acknowledge' }).click({ timeout: 3000 });
+    await notice.waitFor({ state: 'hidden', timeout: 3000 });
+    assert.ok(await page.getByRole('button', { name: /Send results/ }).isDisabled());
+    assert.equal(calls.filter(call => call.path === '/api/v1/arbiter/results').length, 0, 'Reviewing notices must not send scores.');
+  } finally {
+    await context.close();
+  }
+  console.log('COMPANION_CURRENT_CLOUD_RESULT_NOTICES=PASS');
+}
+
 try {
+  await checkCurrentCloudResultNotices();
+  await verifyArbiterConcurrentSubmission();
   const guestContext = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   const { calls: guestCalls, publishArbiterRound, renameArbiterWhite, setArbiterReadUnavailable } = await configure(guestContext);
   const guestPage = await guestContext.newPage();
@@ -537,14 +776,14 @@ try {
   await guestPage.locator('.arbiter-player.white').getByText('Black Player').waitFor();
   await guestPage.getByRole('button', { name: '1 - 0', exact: true }).click();
   publishArbiterRound();
-  await guestPage.getByText('Cloud revision 4', { exact: false }).waitFor({ timeout: 8000 });
+  await guestPage.getByText('Cloud revision 5', { exact: false }).waitFor({ timeout: 8000 });
   assert.equal(await guestRound.inputValue(), '2', 'Keep the current round while a result draft awaits submission.');
   await guestSync.click();
   await guestPage.waitForFunction(() => document.querySelector('.arbiter-round-actions select').value === '3');
   assert.ok(guestCalls.some(call => call.path === '/api/v1/arbiter/results' && JSON.parse(call.body).round === 2));
   await guestRound.selectOption('1');
   publishArbiterRound();
-  await guestPage.getByText('Cloud revision 5', { exact: false }).waitFor({ timeout: 8000 });
+  await guestPage.getByText('Cloud revision 7', { exact: false }).waitFor({ timeout: 8000 });
   assert.equal(await guestRound.inputValue(), '1', 'Keep a deliberately selected previous round.');
   await guestRound.selectOption('4');
   await guestPage.locator('.arbiter-player.white').getByText('Black Player').waitFor();
@@ -716,6 +955,7 @@ try {
   assert.equal(await oldToken.evaluate(() => localStorage.getItem('cpstudio.organizerToken.remembered')), null);
   assert.equal(tokenCalls.filter(call => call.origin === companion).length, 0);
   await desktop.close();
+  await checkPairingBoundDrafts();
 } finally {
   await browser.close();
 }
