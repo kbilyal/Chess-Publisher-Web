@@ -1078,7 +1078,7 @@
     }
 
     let manualSyncPromise = null;
-    async function runManualSync() {
+    async function runManualSync({ reviewConflict = false } = {}) {
       if (manualSyncPromise) return manualSyncPromise;
       manualSyncPromise = (async () => {
         if (sessionExpired) {
@@ -1088,7 +1088,14 @@
         }
         try {
           let handled = false;
-          if (typeof window.downloadWebEnteredResults === 'function' && typeof window.cpCloudDownloadWebResults === 'function') {
+          if (reviewConflict) {
+            if (typeof window.cpCloudSyncCurrent !== 'function' || typeof window.cpCloudResolveConflict !== 'function') {
+              throw new Error('Cloud conflict review is not ready yet.');
+            }
+            const result = await window.cpWebRunCloudExclusive(() => window.cpCloudSyncCurrent({ quietConflict: true }));
+            if (result?.conflict) window.cpCloudResolveConflict();
+            handled = true;
+          } else if (typeof window.downloadWebEnteredResults === 'function' && typeof window.cpCloudDownloadWebResults === 'function') {
             const ok = await window.downloadWebEnteredResults();
             handled = true;
             if (!ok && window.cpCloudGetStatus?.()?.state === 'CONFLICT' && typeof window.cpCloudResolveConflict === 'function') {
@@ -1134,7 +1141,7 @@
         if (st === 'expired') {
           void persistLocalUnsavedChangesQuietly().then(() => location.replace('./'));
         } else if (st === 'conflict') {
-          void runManualSync();
+          void runManualSync({ reviewConflict: true });
         }
       });
     }

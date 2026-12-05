@@ -762,7 +762,7 @@ for relative in adapters:
         js = replace_once(
             js,
             'async function commitLocalTournament(oldName,tournament,{baseRevision,baseFingerprint,remoteChecksum',
-            'async function commitLocalTournament(oldName,tournament,{expectedContentFingerprint,baseRevision,baseFingerprint,remoteChecksum',
+            'async function commitLocalTournament(oldName,tournament,{expectedContentFingerprint,rollbackOnSaveFailure,baseRevision,baseFingerprint,remoteChecksum',
         )
         js = replace_once(
             js,
@@ -773,7 +773,7 @@ for relative in adapters:
             '''      if(currentName()!==oldName)throw new Error("The active tournament changed during Cloud reconciliation. No data was overwritten.");
       const originalData=data;
       const beforePull=expectedContentFingerprint?JSON.stringify(data):"";
-      if(beforePull)data=JSON.parse(beforePull);
+      if(beforePull||rollbackOnSaveFailure)data=JSON.parse(beforePull||JSON.stringify(data));
       if(oldName!==newName)delete data.tournaments[oldName];
       data.tournaments[newName]=clean;data.currentTournament=newName;
       if(beforePull){
@@ -799,16 +799,40 @@ for relative in adapters:
             'const clean=await commitLocalTournament(name,imported,{expectedContentFingerprint:remoteHash,baseRevision:remoteRevision,baseFingerprint:remoteHash,',
         )
         js = replace_once(
+            js,
+            '        const saved=await fileSaveTournament(true);if(!saved)throw new Error("Merged/Pulled tournament could not be saved locally.");',
+            '''        const candidate=data;
+        const save=fileSaveTournament(true),revision=cpStateRevision;
+        let saved=false;
+        try{saved=await save;}
+        finally{
+          if(!saved&&rollbackOnSaveFailure&&data===candidate&&cpStateRevision===revision){
+            data=originalData;cpStateRevision++;stateDirty=true;
+            cpResetTournamentDocumentBinding(oldName,"cloud-conflict-rollback");
+            refreshEverything();
+          }
+        }
+        if(!saved)throw new Error("Merged/Pulled tournament could not be saved locally.");''',
+        )
+        js = replace_once(
+            js, 'await commitLocalTournament(p.localName,clone(p.remote),{',
+            'await commitLocalTournament(p.localName,clone(p.remote),{rollbackOnSaveFailure:true,',
+        )
+        js = replace_once(
+            js, 'await commitLocalTournament(p.localName,merged,{baseRevision:p.remoteRevision,',
+            'await commitLocalTournament(p.localName,merged,{rollbackOnSaveFailure:true,baseRevision:p.remoteRevision,',
+        )
+        js = replace_once(
             js, '      const resolve=document.getElementById("cloudResolveConflictBtn");if(resolve)resolve.hidden=state!=="CONFLICT";\n      try{renderSimpleCloudControls();}catch(_){ }\n    }',
             '      const resolve=document.getElementById("cloudResolveConflictBtn");if(resolve)resolve.hidden=state!=="CONFLICT";\n      try{renderSimpleCloudControls();}catch(_){ }\n      try{document.dispatchEvent(new CustomEvent("cp:cloud-status-updated",{detail:{state,message:currentStatus.message,friendlyMessage:simpleCloudMessage(),remoteRevision:currentStatus.remoteRevision}}));}catch(_){ }\n    }',
         )
         js = replace_once(
             js, '          try{await resolveMissingBaseWholeTournament(side);overlay.remove();}',
-            '          try{await (window.cpWebRunCloudExclusive?window.cpWebRunCloudExclusive(()=>resolveMissingBaseWholeTournament(side)):resolveMissingBaseWholeTournament(side));overlay.remove();}',
+            '          try{await window.cpWebResolveCloudConflict(()=>resolveMissingBaseWholeTournament(side));overlay.remove();}',
         )
         js = replace_once(
             js, 'if(btn.dataset.action==="save"){btn.disabled=true;try{await saveResolvedConflict(choices);overlay.remove();}',
-            'if(btn.dataset.action==="save"){btn.disabled=true;try{await (window.cpWebRunCloudExclusive?window.cpWebRunCloudExclusive(()=>saveResolvedConflict(choices)):saveResolvedConflict(choices));overlay.remove();}',
+            'if(btn.dataset.action==="save"){btn.disabled=true;try{await window.cpWebResolveCloudConflict(()=>saveResolvedConflict(choices));overlay.remove();}',
         )
         js = js.replace('Organizer Token is not connected.', 'Sign in with Google to synchronize with Cloud.')
         # Background reception may report a real conflict but must not interrupt
