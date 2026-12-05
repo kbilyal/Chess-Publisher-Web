@@ -36,15 +36,7 @@ type ResultObservation = {
 };
 type ExternalResultNotice = {
   key: string;
-  round: number;
-  board: number;
-  whiteKey: string;
-  blackKey: string;
-  whiteName: string;
-  blackName: string;
   previousResult: string;
-  currentResult: string;
-  pendingDraft?: ArbiterSubmissionResult;
 };
 
 function safeReadStorage(area: Storage | undefined, key: string) {
@@ -146,7 +138,7 @@ function resultLabel(result: string) {
 }
 
 function resultObservationKey(round: number, board: number, whiteKey: string, blackKey: string) {
-  return `${round}:${board}:${whiteKey}:${blackKey}`;
+  return JSON.stringify([round, Number(board), whiteKey, blackKey]);
 }
 
 function snapshotResults(view: ArbiterTournamentView) {
@@ -162,7 +154,7 @@ function snapshotResults(view: ArbiterTournamentView) {
       const blackKey = String(board.blackKey || '');
       const identity = resultObservationKey(round, boardNumber, whiteKey, blackKey);
       snapshot[identity] = {
-        key: `${round}:${boardNumber}`,
+        key: identity,
         round,
         board: boardNumber,
         whiteKey,
@@ -174,6 +166,11 @@ function snapshotResults(view: ArbiterTournamentView) {
   return snapshot;
 }
 
+function currentResultForNotice(notice: ExternalResultNotice, snapshot: Record<string, ResultObservation> | null) {
+  const pairing = snapshot?.[notice.key];
+  return pairing && pairing.result !== notice.previousResult ? pairing : undefined;
+}
+
 export const ArbiterPortal: React.FC = () => {
   const accessCode = useMemo(accessCodeFromUrl, []);
   const storageKey = useMemo(() => sessionStorageKey(accessCode), [accessCode]);
@@ -181,6 +178,7 @@ export const ArbiterPortal: React.FC = () => {
   const [sessionToken, setSessionToken] = useState(() => accessCode ? safeReadStorage(localStorage, storageKey) : '');
   const [name, setName] = useState('');
   const [view, setView] = useState<ArbiterTournamentView | null>(null);
+  const resultSnapshot: Record<string, ResultObservation> | null = useMemo(() => view ? snapshotResults(view) : null, [view]);
   const [sessionName, setSessionName] = useState('');
   const [activeRound, setActiveRound] = useState(0);
   const [followNewestRound, setFollowNewestRound] = useState(true);
@@ -191,6 +189,7 @@ export const ArbiterPortal: React.FC = () => {
   const [externalResultNotices, setExternalResultNotices] = useState<ExternalResultNotice[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [discardedDrafts, setDiscardedDrafts] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
   const [refreshState, setRefreshState] = useState<'loading' | 'live' | 'stale'>('loading');
   const pollRef = useRef<number | null>(null);
@@ -213,7 +212,10 @@ export const ArbiterPortal: React.FC = () => {
       return;
     }
     const hasDrafts = !view?.pairings.finalizedRounds?.[String(activeRound)]
-      && currentBoards.some(board => drafts[`${activeRound}:${board.board}`]);
+      && currentBoards.some(board => {
+        const draft = drafts[resultObservationKey(activeRound, board.board, board.whiteKey, board.blackKey)];
+        return isNormalGame(board) && draft && draft !== recordedResult(board.result);
+      });
     if (followNewestRound && !hasDrafts) setActiveRound(newestRound);
   }, [activeRound, busy, drafts, followNewestRound, newestRound, overwriteConfirmation, view]);
 
@@ -241,6 +243,8 @@ export const ArbiterPortal: React.FC = () => {
         safeRemoveStorage(localStorage, storageKey);
         safeRemoveStorage(typeof sessionStorage !== 'undefined' ? sessionStorage : undefined, draftsStorageKey);
         setDrafts({});
+        setDiscardedDrafts(false);
+        setExternalResultNotices([]);
         setSessionToken('');
         setView(null);
         setMessage('This Arbiter Access session is no longer valid. Ask the organizer for a new QR code.');
@@ -304,20 +308,40 @@ export const ArbiterPortal: React.FC = () => {
   }, [sessionToken]);
 
   useEffect(() => {
-    if (!view) {
+    if (!view || !resultSnapshot) {
       observedResultsRef.current = null;
       return;
     }
 
-    const nextSnapshot = snapshotResults(view);
     const previousSnapshot = observedResultsRef.current;
-    observedResultsRef.current = nextSnapshot;
-    if (!previousSnapshot) return;
+    observedResultsRef.current = resultSnapshot;
+
+    const resolvedDraftKeys: string[] = [];
+    let discarded = false;
+    for (const [key, draft] of Object.entries(drafts)) {
+      const pairing = resultSnapshot[key];
+      // Older drafts also have no matching pairing because their keys lack player identities.
+      if (!pairing || view.pairings.finalizedRounds?.[String(pairing.round)]) {
+        resolvedDraftKeys.push(key);
+        discarded = true;
+      } else if (draft === pairing.result) {
+        resolvedDraftKeys.push(key);
+      }
+    }
+    if (resolvedDraftKeys.length) {
+      setDrafts(current => {
+        const next = { ...current };
+        for (const key of resolvedDraftKeys) delete next[key];
+        return next;
+      });
+      for (const key of resolvedDraftKeys) delete overwriteApprovalsRef.current[key];
+    }
+    if (discarded) setDiscardedDrafts(true);
+    if (!previousSnapshot || previousSnapshot === resultSnapshot) return;
 
     const notices: ExternalResultNotice[] = [];
-    const draftsAlreadyApplied: string[] = [];
 
-    for (const [identity, current] of Object.entries(nextSnapshot)) {
+    for (const [identity, current] of Object.entries(resultSnapshot)) {
       const previous = previousSnapshot[identity];
       if (!previous || previous.result === current.result) continue;
 
@@ -334,39 +358,16 @@ export const ArbiterPortal: React.FC = () => {
       // A correction/clear of an already recorded result requires an explicit warning.
       if (previous.result === CLEAR_RESULT) continue;
 
-      const rawDraft = drafts[current.key];
-      const pendingDraft = rawDraft && isAllowedSubmissionResult(rawDraft) && rawDraft !== current.result
-        ? rawDraft
-        : undefined;
-      if (rawDraft && rawDraft === current.result) draftsAlreadyApplied.push(current.key);
-
-      const white = playerLabel(view, current.whiteKey);
-      const black = playerLabel(view, current.blackKey);
-      notices.push({
-        key: current.key,
-        round: current.round,
-        board: current.board,
-        whiteKey: current.whiteKey,
-        blackKey: current.blackKey,
-        whiteName: white.name,
-        blackName: black.name,
-        previousResult: previous.result,
-        currentResult: current.result,
-        pendingDraft
-      });
+      notices.push({ key: current.key, previousResult: previous.result });
     }
 
-    if (draftsAlreadyApplied.length) {
-      setDrafts(current => {
-        const next = { ...current };
-        for (const key of draftsAlreadyApplied) delete next[key];
-        return next;
-      });
-    }
-    if (notices.length) {
-      setExternalResultNotices(current => [...current, ...notices]);
-    }
-  }, [view, drafts]);
+    setExternalResultNotices(current => {
+      const stillRelevant = current.filter(notice => currentResultForNotice(notice, resultSnapshot));
+      const previouslyQueued = new Set(current.map(notice => notice.key));
+      const newNotices = notices.filter(notice => !previouslyQueued.has(notice.key));
+      return stillRelevant.length === current.length && !newNotices.length ? current : [...stillRelevant, ...newNotices];
+    });
+  }, [view, drafts, resultSnapshot]);
 
   const join = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -418,6 +419,7 @@ export const ArbiterPortal: React.FC = () => {
     currentResult: string,
     nextResult: ArbiterSubmissionResult
   ) => {
+    setDiscardedDrafts(false);
     if (nextResult === currentResult) {
       applyDraftChange(key, currentResult, nextResult);
       return;
@@ -444,7 +446,7 @@ export const ArbiterPortal: React.FC = () => {
     const pending = overwriteConfirmation;
     if (!pending || !view) return;
     const latestBoard = matchingBoard(view, pending.round, pending.board, pending.whiteKey, pending.blackKey);
-    if (!latestBoard) {
+    if (!latestBoard || !isNormalGame(latestBoard) || view.pairings.finalizedRounds?.[String(pending.round)]) {
       setOverwriteConfirmation(null);
       delete overwriteApprovalsRef.current[pending.key];
       setMessage(`Board ${pending.board} changed while confirmation was open. Review the current pairing before trying again.`);
@@ -473,18 +475,20 @@ export const ArbiterPortal: React.FC = () => {
   ) => {
     if (!sessionToken) throw new Error('Arbiter session is not available.');
 
-    const validate = (freshView: ArbiterTournamentView) => {
+    const needsWrite = (freshView: ArbiterTournamentView) => {
       const boardMatch = matchingBoard(freshView, round, board, whiteKey, blackKey);
       if (!boardMatch) throw new Error(`Board ${board} changed after the page was opened. Sending results stopped safely.`);
       if (!isNormalGame(boardMatch)) throw new Error(`Board ${board} is now an administrative pairing. Sending results stopped safely.`);
       if (freshView.pairings?.finalizedRounds?.[String(round)]) throw new Error(`Round ${round} is finalized. Sending results stopped safely.`);
       const liveResult = recordedResult(boardMatch.result);
+      if (liveResult === result) return false;
       if (liveResult !== expectedCurrentResult) {
         throw new Error(`Board ${board} result changed from ${resultLabel(expectedCurrentResult)} to ${resultLabel(liveResult)} while sending results. Review the latest result and confirm before overwriting it.`);
       }
+      return true;
     };
 
-    const resultKey = `${round}:${board}`;
+    const resultKey = resultObservationKey(round, board, whiteKey, blackKey);
     const sendAtRevision = async (baseRevision: number) => {
       ownResultWritesRef.current[resultKey] = result;
       try {
@@ -510,7 +514,7 @@ export const ArbiterPortal: React.FC = () => {
       return next;
     };
 
-    validate(candidateView);
+    if (!needsWrite(candidateView)) return candidateView;
     try {
       const response = await sendAtRevision(candidateView.revision);
       return advanceView(candidateView, response);
@@ -521,7 +525,7 @@ export const ArbiterPortal: React.FC = () => {
       const retryView = synchronized.tournament;
       acceptTournamentView(retryView);
       setSessionName(synchronized.session.name);
-      validate(retryView);
+      if (!needsWrite(retryView)) return retryView;
       const response = await sendAtRevision(retryView.revision);
       return advanceView(retryView, response);
     }
@@ -531,7 +535,7 @@ export const ArbiterPortal: React.FC = () => {
     if (!view || !sessionToken || busy || !navigator.onLine || busyRef.current) return;
     const roundBoards = view.pairings.liveBoards[String(activeRound)] || [];
     const requested = roundBoards.flatMap(board => {
-      const key = `${activeRound}:${board.board}`;
+      const key = resultObservationKey(activeRound, board.board, board.whiteKey, board.blackKey);
       const currentResult = recordedResult(board.result);
       const result = drafts[key];
       if (!isNormalGame(board) || !result || result === currentResult || !isAllowedSubmissionResult(result)) return [];
@@ -550,9 +554,10 @@ export const ArbiterPortal: React.FC = () => {
     setBusy(true);
     setMessage(`Sending results · checking current Cloud revision for ${requested.length} change(s)…`);
     const completedKeys: string[] = [];
+    let workingView = view;
     try {
       const synchronized = await arbiterApi.tournament(sessionToken);
-      let workingView = synchronized.tournament;
+      workingView = synchronized.tournament;
       acceptTournamentView(workingView);
       setSessionName(synchronized.session.name);
 
@@ -594,10 +599,6 @@ export const ArbiterPortal: React.FC = () => {
       }
 
       for (const item of prepared) {
-        if (item.result === item.expectedCurrentResult) {
-          completedKeys.push(item.key);
-          continue;
-        }
         workingView = await sendWithRevisionGuard(
           workingView,
           activeRound,
@@ -610,17 +611,15 @@ export const ArbiterPortal: React.FC = () => {
         completedKeys.push(item.key);
       }
 
-      acceptTournamentView(workingView);
-      setDrafts(current => {
-        const next = { ...current };
-        for (const key of completedKeys) delete next[key];
-        return next;
-      });
-      for (const key of completedKeys) delete overwriteApprovalsRef.current[key];
       setMessage(`Sent · ${completedKeys.length} result change(s) synchronized with Cloud.`);
-      await loadTournament(sessionToken, true).catch(() => undefined);
     } catch (error: any) {
+      const detail = error?.message || 'Results could not be sent.';
+      setMessage(completedKeys.length
+        ? `Results partially sent · ${completedKeys.length} of ${requested.length} change(s) synchronized. Unsent changes remain selected. ${detail}`
+        : detail);
+    } finally {
       if (completedKeys.length) {
+        acceptTournamentView(workingView);
         setDrafts(current => {
           const next = { ...current };
           for (const key of completedKeys) delete next[key];
@@ -628,36 +627,39 @@ export const ArbiterPortal: React.FC = () => {
         });
         for (const key of completedKeys) delete overwriteApprovalsRef.current[key];
       }
-      const detail = error?.message || 'Results could not be sent.';
-      setMessage(completedKeys.length
-        ? `Results partially sent · ${completedKeys.length} of ${requested.length} change(s) synchronized. Unsent changes remain selected. ${detail}`
-        : detail);
-      await loadTournament(sessionToken, true).catch(() => undefined);
-    } finally {
       busyRef.current = false;
       setBusy(false);
     }
+    await loadTournament(sessionToken, true).catch(() => undefined);
   };
 
-  const externalResultNotice = externalResultNotices[0] || null;
+  const externalResultNotice = externalResultNotices.find(notice => currentResultForNotice(notice, resultSnapshot));
+  const externalResult = externalResultNotice && currentResultForNotice(externalResultNotice, resultSnapshot);
+  const rawDraft = externalResult && !view?.pairings.finalizedRounds?.[String(externalResult.round)]
+    ? drafts[externalResult.key]
+    : undefined;
+  const pendingDraft = rawDraft && isAllowedSubmissionResult(rawDraft) && rawDraft !== externalResult?.result
+    ? rawDraft
+    : undefined;
   const dismissExternalResultNotice = () => {
-    setExternalResultNotices(current => current.slice(1));
+    if (!externalResultNotice) return;
+    setExternalResultNotices(current => current.filter(notice => notice.key !== externalResultNotice.key));
   };
   const useCloudResult = () => {
-    if (!externalResultNotice) return;
+    if (!externalResult || !pendingDraft) return;
     setDrafts(current => {
       const next = { ...current };
-      delete next[externalResultNotice.key];
+      delete next[externalResult.key];
       return next;
     });
-    delete overwriteApprovalsRef.current[externalResultNotice.key];
-    setMessage(`Board ${externalResultNotice.board}: current Cloud result ${resultLabel(externalResultNotice.currentResult)} accepted.`);
+    delete overwriteApprovalsRef.current[externalResult.key];
+    setMessage(`Board ${externalResult.board}: current Cloud result ${resultLabel(externalResult.result)} accepted.`);
     dismissExternalResultNotice();
   };
   const keepPendingResult = () => {
-    if (!externalResultNotice) return;
-    delete overwriteApprovalsRef.current[externalResultNotice.key];
-    setMessage(`Board ${externalResultNotice.board}: your pending Web choice is kept. Sending results will require confirmation before changing the current Cloud result.`);
+    if (!externalResult || !pendingDraft) return;
+    delete overwriteApprovalsRef.current[externalResult.key];
+    setMessage(`Board ${externalResult.board}: your pending Web choice is kept. Sending results will require confirmation before changing the current Cloud result.`);
     dismissExternalResultNotice();
   };
 
@@ -718,7 +720,7 @@ export const ArbiterPortal: React.FC = () => {
   const boards = view.pairings.liveBoards[String(activeRound)] || [];
   const finalized = Boolean(view.pairings.finalizedRounds?.[String(activeRound)]);
   const pendingDraftCount = finalized ? 0 : boards.filter(board => {
-    const key = `${activeRound}:${board.board}`;
+    const key = resultObservationKey(activeRound, board.board, board.whiteKey, board.blackKey);
     const currentResult = recordedResult(board.result);
     const result = drafts[key];
     return isNormalGame(board) && Boolean(result) && result !== currentResult && isAllowedSubmissionResult(result);
@@ -726,9 +728,9 @@ export const ArbiterPortal: React.FC = () => {
   const totalNormalGames = boards.filter(isNormalGame).length;
   const enteredCount = boards.filter(board => {
     if (!isNormalGame(board)) return false;
-    const key = `${activeRound}:${board.board}`;
+    const key = resultObservationKey(activeRound, board.board, board.whiteKey, board.blackKey);
     const currentResult = recordedResult(board.result);
-    const selected = drafts[key] || currentResult;
+    const selected = finalized ? currentResult : drafts[key] || currentResult;
     return selected !== CLEAR_RESULT;
   }).length;
   const normalizedBoardQuery = boardQuery.trim().toLowerCase();
@@ -758,6 +760,7 @@ export const ArbiterPortal: React.FC = () => {
       <main className="arbiter-main">
         <div role="status">
           {message && <div className="arbiter-message"><CheckCircle2 size={16} aria-hidden="true" /> {message}</div>}
+          {discardedDrafts && <div className="arbiter-message">Drafts for changed or unavailable pairings were cleared. Review the current boards before entering scores.</div>}
         </div>
 
         <section className="arbiter-round-toolbar">
@@ -816,12 +819,13 @@ export const ArbiterPortal: React.FC = () => {
           {visibleBoards.map(board => {
             const white = playerLabel(view, board.whiteKey);
             const black = playerLabel(view, board.blackKey);
-            const key = `${activeRound}:${board.board}`;
+            const key = resultObservationKey(activeRound, board.board, board.whiteKey, board.blackKey);
             const currentResult = recordedResult(board.result);
-            const selected = drafts[key] || currentResult;
             const canEdit = isNormalGame(board) && !finalized;
+            const draft = canEdit ? drafts[key] : undefined;
+            const selected = draft ?? currentResult;
             const clearSelected = selected === CLEAR_RESULT && currentResult !== CLEAR_RESULT;
-            const isDraft = Boolean(drafts[key]) && drafts[key] !== currentResult;
+            const isDraft = draft !== undefined && draft !== currentResult;
             const extrasOpen = expandedExtras[key] ?? (specialResults.some(result => result === selected) || clearSelected);
             const extrasId = `arbiter-result-extras-${activeRound}-${board.board}`;
             const chooseResult = (result: ArbiterSubmissionResult) => requestResultChange(
@@ -943,23 +947,23 @@ export const ArbiterPortal: React.FC = () => {
         </div>
       )}
 
-      {externalResultNotice && !overwriteConfirmation && (
+      {externalResultNotice && externalResult && !overwriteConfirmation && (
         <div className="arbiter-external-result-backdrop" role="presentation">
           <section className="arbiter-external-result-dialog" role="dialog" aria-modal="true" aria-labelledby="arbiter-external-result-title">
             <span className="arbiter-external-result-eyebrow"><ShieldCheck size={15} /> DESKTOP / CLOUD UPDATE</span>
             <h2 id="arbiter-external-result-title">Result updated in Cloud</h2>
-            <p className="arbiter-confirmation-pairing">Round {externalResultNotice.round} · Board {externalResultNotice.board} · W {externalResultNotice.whiteName} vs B {externalResultNotice.blackName}</p>
+            <p className="arbiter-confirmation-pairing">Round {externalResult.round} · Board {externalResult.board} · W {playerLabel(view, externalResult.whiteKey).name} vs B {playerLabel(view, externalResult.blackKey).name}</p>
             <div className="arbiter-confirmation-change" aria-label="External result change">
               <div><span>Previous</span><strong>{resultLabel(externalResultNotice.previousResult)}</strong></div>
               <b aria-hidden="true">→</b>
-              <div><span>Cloud now</span><strong>{resultLabel(externalResultNotice.currentResult)}</strong></div>
+              <div><span>Cloud now</span><strong>{resultLabel(externalResult.result)}</strong></div>
             </div>
             <p className="arbiter-external-result-warning">
               This result changed outside this Arbiter page. The current Cloud result is already active. This notification does not write or overwrite tournament data.
             </p>
-            {externalResultNotice.pendingDraft ? (
+            {pendingDraft ? (
               <>
-                <p className="arbiter-external-result-pending">Your unsent Web choice is <strong>{resultLabel(externalResultNotice.pendingDraft)}</strong>. Choose whether to discard it or keep it pending for a later protected submission.</p>
+                <p className="arbiter-external-result-pending">Your unsent Web choice is <strong>{resultLabel(pendingDraft)}</strong>. Choose whether to discard it or keep it pending for a later protected submission.</p>
                 <div className="arbiter-external-result-actions two">
                   <button type="button" className="use-cloud" autoFocus onClick={useCloudResult}>Use Cloud result</button>
                   <button type="button" className="keep-pending" onClick={keepPendingResult}>Keep my pending change</button>

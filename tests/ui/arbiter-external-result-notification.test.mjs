@@ -15,8 +15,9 @@ assert.match(portal, /if \(!previous \|\| previous\.result === current\.result\)
 assert.match(portal, /if \(ownExpectedResult === current\.result\) \{[\s\S]*?continue;/, 'A result written by this Arbiter page must not be reported as an external correction.');
 assert.match(portal, /delete overwriteApprovalsRef\.current\[current\.key\]/, 'Any external result change must invalidate prior overwrite approval for that board.');
 assert.match(portal, /if \(previous\.result === CLEAR_RESULT\) continue;/, 'First-time Desktop\/Cloud result entry may synchronize silently; correction of an existing result is the warning boundary.');
-assert.match(portal, /pendingDraft = rawDraft[\s\S]*?rawDraft !== current\.result/, 'A conflicting unsent Web draft must be preserved and surfaced.');
-assert.match(portal, /setExternalResultNotices\(current => \[\.\.\.current, \.\.\.notices\]\)/, 'External corrections must be queued instead of being lost when several boards change.');
+assert.match(portal, /pendingDraft = rawDraft[\s\S]*?rawDraft !== externalResult\?\.result/, 'A conflicting unsent Web draft must be surfaced against the latest Cloud result.');
+assert.match(portal, /setExternalResultNotices\(current => \{[\s\S]*?\.\.\.stillRelevant, \.\.\.newNotices/, 'External corrections must be queued instead of being lost when several boards change.');
+assert.match(portal, /newNotices = notices\.filter\(notice => !previouslyQueued\.has\(notice\.key\)\)/, 'Each pairing must have at most one correction notice awaiting review.');
 
 assert.match(portal, /DESKTOP \/ CLOUD UPDATE/, 'The warning must clearly identify an external Cloud-side update.');
 assert.match(portal, />Previous</, 'Warning must show the result previously seen by the Arbiter page.');

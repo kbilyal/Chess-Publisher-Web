@@ -21,7 +21,7 @@
     "companionWebEntry": "ChessPublisher Web is the organizer sign-in entry. Browser smoke covers the Google session, Organizer Token handoff, Cloud tournament continuation and Companion navigation.",
     "publicAppResponsiveNavigation": "Chromium checks that the classic menu clears the workspace tabs and that all eight tabs and Sign out receive pointer input at five viewport widths (Issue #93).",
     "publicAppTxtExport": "Chromium checks the shared Pairings and Standings TXT dialogs, matches each preview against the download and print output, and verifies the fixed-width print styles.",
-    "publicAppCloudConflictBanner": "Candidate Chromium smoke PASS for convergence, cancellation, checkpoint rollback, and Cloud upload retry. Active SYNC Freeze Guard PASS. Existing real-account and Windows acceptance is documented in PRODUCTION_PARITY.md. Production verification pending.",
+    "publicAppCloudConflictBanner": "Deployed in 60e6c6a. The public-site workflow passed and the six live workspace asset hashes matched the release. Chromium covers convergence, cancellation, checkpoint rollback and Cloud upload retry.",
     "publicAppPairingsSync": "The browser smoke checks that Pairings SYNC waits for Cloud autosave and that the committed snapshot contains the new round.",
     "publicAppPairingsLog": "Browser smoke compares the Round Control Log and Chess-Results console styles, verifies round readiness and result updates, and exercises the relocated resort action and its pairing-time guard.",
     "publicAppPdfExport": "Dedicated Chromium smoke covers Starting List, Pairings and Standings previews, single-page and multipage A4 layout, mobile controls, round summaries, bye rows, recorded and handwritten results, and arbiter sign-off.",
@@ -49,7 +49,11 @@
     "productionWebBeta7": "PASS: canonical shell, token-scoped tournament list, simplified Online & Cloud view, Browser-only access, and no Vite entry",
     "productionWebPersistenceAndSync": "PASS: autosave revision capture, cloud-metadata loop suppression, and current remote-revision reconciliation verified on 2026-09-04.",
     "productionWebFideBrowser": "PASS locally with real 13,119,942-byte Standard FIDE ZIP: 562,890 records parsed, search results rendered, and selected player added without Organizer Token",
-    "companionResultsOnly": "CANDIDATE NOT VERIFIED. Invitation-only runtime, no organizer workspace/sign-in or publication bridge, guest API omits organizer cookies. Regression tests updated for intentional scope change; clean build, browser/API and main Web/Desktop acceptance remain pending."
+    "companionResultsOnly": "CANDIDATE NOT VERIFIED. Invitation-only runtime, no organizer workspace/sign-in or publication bridge, guest API omits organizer cookies. Regression tests updated for intentional scope change; clean build, browser/API and main Web/Desktop acceptance remain pending.",
+    "companionPairingBoundDrafts": "Local Chromium coverage for pairing replacement, draft restoration and legacy draft removal, matching Cloud scores, and finalization during send preflight. Authenticated guest result delivery to the main Web arbiter passed on the live baseline.",
+    "companionConcurrentSubmission": "Local Chromium covers same-score convergence during a revision conflict, confirmation for different scores, and partial submission followed by a failed refresh and safe retry. Authenticated guest result delivery to the main Web arbiter passed on the live baseline.",
+    "companionCloudCorrectionNotices": "Local Chromium covers repeated Cloud corrections in an open notice, matching drafts, preserving notices for other boards, pairing replacement, returning to the original score, finalized rounds, and zero result writes during review. Authenticated guest result delivery to the main Web arbiter passed on the live baseline.",
+    "companionLiveWebDelivery": "Production Companion guest submitted board 1 of the private unrated release QA tournament at Cloud r8. Cloud advanced to r9 and the main Web arbiter received the score automatically. Board 2 was submitted as a draw and reached Web at r11. The organizer displayed two pending results. The owner paused Windows Desktop releases. Native Windows download and acknowledgement are deferred."
   },
   "gates": {
     "pairingCore": "PASS",

@@ -1,5 +1,31 @@
 # Chess-Publisher Web — Project State
 
+## Live Companion-to-Web result delivery (2026-12-05)
+
+The production Companion guest session submitted `1 - 0` on board 1 of `Arbiter Companion Release QA 2026-12-05`, a private unrated test tournament with four fictional players. Cloud advanced from r8 to r9 and the Web main arbiter displayed the score automatically. The guest then submitted a draw on board 2 at Cloud r11. The Web workspace displayed both scores and Guest Arbiter Access reported two pending results. The owner paused Windows Desktop releases. The current release uses the verified Web result handoff, with native Windows download and acknowledgement deferred. The candidate itself has passed the isolated Chromium and Desktop adapter regression. See [production parity](PRODUCTION_PARITY.md).
+
+## Companion Cloud correction notices (2026-12-05)
+
+A Cloud correction notice follows the latest score for its pairing while the arbiter reviews it. Repeated corrections update the same notice. Returning to the original score or replacing the pairing clears the notice. Draft actions are available while an unsent score still differs from Cloud and its round is editable. Notices for other boards stay queued.
+
+Chromium reproduced a notice showing a stale draw after a newer Cloud revision cleared the result. The regression covers a later matching score, pairing replacement, returning to the original score, round finalization, and zero result writes during review. The live Web result handoff passed. Chromium covers the changed behavior in the release candidate.
+
+## Companion concurrent result submission (2026-12-05)
+
+A result batch continues when a Cloud revision conflict resolves to the same score on the same pairing. The Companion uses the refreshed revision for the remaining boards. A different score still requires confirmation. If a batch stops partway through, the Companion shows the scores Cloud already confirmed, refreshes the tournament, and keeps the remaining drafts available to retry.
+
+Chromium reproduced both defects in `tests/ui/companion-web-entry-smoke.mjs`. The regression verifies the write order and revision numbers for matching and differing scores and injects HTTP 503 on a later write and the follow-up read. It checks that retry sends only the remaining draft. The live Web result handoff passed. Chromium covers the changed behavior in the release candidate.
+
+Local lint, build, both Chromium entry points, architecture (34/34), pairing parity (11/11), transactions (14/14), finalization (30/30), FIDE, TRF, Cloud roundtrip, desktop beta.34 parity, and the active SYNC Freeze Guard passed.
+
+## Arbiter Companion result draft fixes (2026-12-05)
+
+Unsent scores and overwrite approvals are tied to the round, board, and ordered White and Black player keys. When a pairing changes, the Companion clears the affected draft and keeps drafts for other games. Old drafts saved by board number alone also require re-entry. A draft matching the score already recorded in Cloud clears automatically, so it cannot block the move to a newly published round. Finalized rounds display the recorded score and clear any local draft for that round.
+
+The Chromium regression in `tests/ui/companion-web-entry-smoke.mjs` covers pairing replacement during a live refresh and across reload, legacy draft cleanup, the same result arriving from another arbiter, and finalization during Send results preflight. The fixture verifies the exact pairing sent and that finalized or already recorded scores produce no additional writes. Live Google and main-arbiter acceptance remain open.
+
+Local lint, production build, Architecture (34/34), Desktop/Web pairing parity (11/11), Cloud roundtrip, and the active SYNC Freeze Guard passed. The historical approved UI v6 layout test also fails on the clean `b03a13d` baseline because it expects `data-active-tab={activeTab}` in the old React shell.
+
 ## Cloud conflict banner release candidate (2026-12-05)
 
 The public Web conflict banner opens the resolver directly. Canceling keeps the warning and preserves both copies. A failed local checkpoint restores the previous tournament and common base. Once the chosen resolution is saved and synchronized, the banner hides. Pending uploads and new conflicts remain visible.

@@ -1,8 +1,10 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
-**Pending results-only Companion candidate (2026-12-03):** verify lint/build, existing restricted guest flow and its API authorization, simultaneous result submissions and finalized rounds, main Web sign-in and account isolation, and real main-arbiter result ingestion on Desktop/Web. The user explicitly retired organizer editing, publication and credential handoff in Companion; the previous organizer Companion UI expectations below are historical. The primary ChessPublisher functionality is not retired. Keep the existing Freeze Guard and no production deployment until all applicable gates pass.
+**Web-only Companion stability release (2026-12-05):** The owner paused Windows Desktop releases. The candidate passed the Chromium and Cloud regressions, the production guest role boundary, and the active SYNC Freeze Guard. An authenticated guest delivered two scores to the main Web arbiter in the isolated release QA tournament. Verify the deployed Companion build identity and repeat the Web guest result smoke on the isolated tournament after deployment.
 
-For the cloud conflict banner release, keep the generated-workspace smoke and verify the live workspace asset hashes against the released candidate. The active beta.96 r4 Freeze Guard passes. Existing two-account and native Windows acceptance evidence is linked from the [production parity matrix](PRODUCTION_PARITY.md).
+When native Windows Desktop work resumes, verify Download Results and acknowledgement using an isolated tournament. The QA event used for the Web check recorded two submissions awaiting Desktop acknowledgement.
+
+The Cloud conflict banner fix is live at `60e6c6a`. The six workspace asset hashes match the released source. The [production parity matrix](PRODUCTION_PARITY.md) records the release evidence and the open Companion acceptance check.
 
 Keep the Companion browser smoke for Web sign-in, continuation of an owned tournament and responsive navigation. It exercises Google session reuse and uses an isolated opener to check compatibility with older Organizer Token handoffs. Keep the separate fresh guest context coverage for homepage invitation routing, name-only entry, result submission, session reuse, and live arrival of new rounds with prior-round selection and draft preservation.
 
