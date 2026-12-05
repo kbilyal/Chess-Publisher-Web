@@ -365,6 +365,31 @@ try {
           const heights = await page.locator('#registration .cp-reg-mobile-pane-btn').evaluateAll(nodes =>
             nodes.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().height));
           assert.ok(heights.length >= 2 && heights.every(h => h >= 44), 'Mobile player pane controls must be at least 44px');
+          const layout = await page.evaluate(() => {
+            const ids = ['#btnAutoUpdateFide', '#btnUpdateRegisteredFromFide', '#btnToggleRatingTools', '.cp-reg-import-players'];
+            return ids.map(sel => {
+              const el = document.querySelector('#registration ' + sel);
+              if (!el || !el.getClientRects().length) return null;
+              const rect = el.getBoundingClientRect();
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              const text = [...range.getClientRects()].filter(r => r.width && r.height);
+              return {
+                id: el.id || el.className,
+                x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+                contained: text.length > 0 && text.every(r =>
+                  r.left >= rect.left - 1 && r.right <= rect.right + 1 &&
+                  r.top >= rect.top - 1 && r.bottom <= rect.bottom + 1)
+              };
+            });
+          });
+          assert.ok(layout.every(b => b && b.height >= 44 && b.contained), `${vp.width}px registration controls clip text or have small touch targets: ${JSON.stringify(layout)}`);
+          const [download, review, library, importButton] = layout;
+          assert.ok(Math.abs(download.y - review.y) <= 1 && Math.abs(download.height - review.height) <= 1 && Math.abs(download.width - review.width) <= 1,
+            `${vp.width}px FIDE action buttons are not aligned`);
+          assert.ok(Math.abs(library.x - importButton.x) <= 1 && Math.abs(library.width - importButton.width) <= 1,
+            `${vp.width}px registration full-width controls do not share gutters`);
+
         }
       }
       if (pageId === 'registration') await snap(page, `registration-visual-${vp.width}`);
