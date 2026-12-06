@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+Keep the generated `/app/` checks for the newer browser recovery copy, an obsolete forced checkpoint, Cloud write confirmation and retry, and edits saved while a conflict review is open.
+
 Keep the generated `/app/` regression that registers a player while a Cloud pull checks its fingerprints. It verifies that the registration survives, the next sync incorporates the independent Cloud edit, and a failed browser checkpoint preserves the previous sync base until a successful retry.
 
 **Companion write confirmation candidate (2026-12-06).** The production baseline delivered board 1 to the main Web arbiter in the private `Companion Write Confirmation QA 2026-12-06` event. Verify the new build identity and submit board 2 of that synthetic event after deployment. Keep the Chromium coverage for an unconfirmed middle board, an unavailable follow-up read, and a retry that skips a score already saved in Cloud.
