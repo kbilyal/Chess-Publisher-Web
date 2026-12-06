@@ -193,6 +193,13 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
         row.tournament = { ...row.tournament, revision: baseRevision + 1, updatedAt: new Date().toISOString() };
         (row.history ||= new Map()).set(row.tournament.revision, structuredClone(snapshot));
         row.revisions.unshift({ revision: row.tournament.revision, createdAt: row.tournament.updatedAt, deviceLabel: 'Browser', reason: 'sync', size: 1024 });
+        if (row.interruptNextWrite) {
+          const interrupt = row.interruptNextWrite;
+          delete row.interruptNextWrite;
+          interrupt.stored();
+          await interrupt.release;
+          return reply({ ok: true });
+        }
         if (row.loseNextAck) {
           row.loseNextAck = false;
           return reply({ ok: true });
@@ -594,6 +601,12 @@ try {
 
   // A new collision brings the banner back. Only the arbiter's confirmed
   // choice may change the score, and the banner hides after Cloud accepts it.
+  // Use outbound autosave for this conflict so inbound polling does not race
+  // the dialog's deliberately interrupted local checkpoint.
+  await page.evaluate(() => {
+    window.cpSmokeProbeRemoteRevision = window.cpWebProbeRemoteRevision;
+    window.cpWebProbeRemoteRevision = undefined;
+  });
   const reviewRevision = inboundRow.tournament.revision + 1;
   inboundRow.snapshot = structuredClone(inboundRow.snapshot);
   inboundRow.snapshot.data.tournaments['Browser workflow test'].pairings.liveBoards['1'][0].result = '1 - 0';
@@ -674,6 +687,10 @@ try {
   assert.equal(await page.evaluate(() => getCurrentTournament().pairings.liveBoards['1'][0].result), '0 - 1');
   assert.equal(savedResult(), '0 - 1');
   assert.equal(inboundRow.tournament.revision, reviewRevision + 1);
+  await page.evaluate(() => {
+    window.cpWebProbeRemoteRevision = window.cpSmokeProbeRemoteRevision;
+    delete window.cpSmokeProbeRemoteRevision;
+  });
 
   // Public Hub relocated controls in Other / Export + Guest Arbiter Access modal
   await page.locator('#tabExport').click();
@@ -856,6 +873,91 @@ try {
   await pendingBadge.waitFor({ state: 'detached' });
   assert.equal(secondRow.tournament.revision, unconfirmedBase + 1, 'Retry after a lost acknowledgement must adopt the saved revision without writing again.');
   assert.deepEqual(secondRow.snapshot.data.tournaments['Org B Event'].players.map(player => player.name), ['Registered During Sync', newRegistration]);
+
+  // Keep editing after Cloud stores the first save, before its reply is lost.
+  const saveCity = city => secondPage.evaluate(city => {
+    setVal('city', city);
+    return fileSaveTournament(true);
+  }, city);
+  async function interruptCityUpload(city, editWhileWaiting) {
+    const baseRevision = secondRow.tournament.revision;
+    const stored = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    secondRow.interruptNextWrite = { stored: stored.resolve, release: release.promise };
+    const request = secondPage.waitForRequest(request => request.method() === 'PUT' &&
+      new URL(request.url()).pathname === `/api/v1/cloud/tournaments/${secondId}/snapshot`);
+    assert.equal(await saveCity(city), true);
+    const upload = secondPage.evaluate(() => window.cpWebFlushAutosave());
+    try {
+      await Promise.all([request, stored.promise]);
+      assert.equal(secondRow.tournament.revision, baseRevision + 1);
+      assert.equal(secondRow.snapshot.data.tournaments['Org B Event'].settings.city, city);
+      await editWhileWaiting();
+    } finally {
+      release.resolve();
+      await upload;
+    }
+    await secondPage.evaluate(() => window.cpWebFlushAutosave());
+    return baseRevision;
+  }
+
+  const interruptedCity = 'City saved before a lost reply';
+  const interruptedBase = await interruptCityUpload(interruptedCity, async () => {
+    const laterPlayer = 'Registered Before Reply Returned';
+    await secondPage.locator('#manualName').fill(laterPlayer);
+    await secondPage.locator('#manualAddPlayerBtn').click();
+    await secondPage.waitForFunction(name => getCurrentTournament().players.some(player => player.name === name), laterPlayer);
+    await secondPage.evaluate(() => {
+      clearTimeout(autosaveTimer);
+      return cpFlushPersistence();
+    });
+    assert.equal(secondRow.snapshot.data.tournaments['Org B Event'].players.length, 2);
+  });
+  assert.equal(secondRow.tournament.revision, interruptedBase + 2, 'The next autosave must use the exact Cloud copy from the interrupted upload as its base.');
+  assert.equal(secondRow.snapshot.data.tournaments['Org B Event'].settings.city, interruptedCity);
+  assert.deepEqual(secondRow.snapshot.data.tournaments['Org B Event'].players.map(player => player.name),
+    ['Registered During Sync', newRegistration, 'Registered Before Reply Returned']);
+  assert.equal(await secondPage.locator('#cpWebCloudSaveStatus').getAttribute('data-cp-cloud-state'), 'ok');
+
+  const confirmedTournament = structuredClone(secondRow.snapshot.data.tournaments['Org B Event']);
+  const revertBase = await interruptCityUpload('Temporary city', async () => {
+    assert.equal(await secondPage.evaluate(async confirmed => {
+      const tournament = getCurrentTournament(), core = window.ChessPublisherCloudSyncInternals;
+      const restored = core.tournamentContentForFingerprint(confirmed);
+      for (const key of Object.keys(core.tournamentContentForFingerprint(tournament))) {
+        if (!Object.hasOwn(restored, key)) delete tournament[key];
+      }
+      Object.assign(tournament, restored);
+      setVal('city', restored.settings.city);
+      saveData();
+      clearTimeout(autosaveTimer);
+      if (!await writePersistentState(false, true)) return false;
+      const hash = await core.tournamentContentHash(data.currentTournament, tournament);
+      return core.storedBaseFingerprint(tournament.cloud) === hash;
+    }, confirmedTournament), true, 'The edit must return to the last confirmed content while a different upload is unconfirmed.');
+  });
+  assert.equal(secondRow.tournament.revision, revertBase + 2, 'An intentional revert must sync after an interrupted upload changes Cloud.');
+  assert.equal(secondRow.snapshot.data.tournaments['Org B Event'].settings.city, interruptedCity);
+
+  // A different snapshot at the expected revision remains a real conflict.
+  const externalBase = secondRow.tournament.revision;
+  secondRow.unconfirmedWrites = 1;
+  await secondPage.evaluate(async () => {
+    setVal('city', 'Pending browser edit');
+    await fileSaveTournament(true);
+    await window.cpWebFlushAutosave();
+  });
+  assert.ok(secondRow.unconfirmedWrites > 1);
+  secondRow.unconfirmedWrites = 0;
+  secondRow.snapshot = structuredClone(secondRow.snapshot);
+  secondRow.snapshot.data.tournaments['Org B Event'].settings.city = 'Cloud edit from another device';
+  secondRow.tournament = { ...secondRow.tournament, revision: externalBase + 1, updatedAt: new Date().toISOString() };
+  secondRow.history.set(externalBase + 1, structuredClone(secondRow.snapshot));
+  await secondPage.evaluate(() => window.cpWebFlushAutosave());
+  assert.equal(await secondPage.locator('#cpWebCloudSaveStatus').getAttribute('data-cp-cloud-state'), 'conflict');
+  assert.equal(await secondPage.evaluate(() => getCurrentTournament().settings.city), 'Pending browser edit');
+  assert.equal(secondRow.snapshot.data.tournaments['Org B Event'].settings.city, 'Cloud edit from another device');
+  assert.equal(secondRow.tournament.revision, externalBase + 1);
   await secondCtx.close();
 
   console.log('Full Google-only Web workspace smoke suite passed.');

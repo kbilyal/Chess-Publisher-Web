@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+Keep the generated `/app/` check that saves a new registration while the previous autosave reply is lost. Confirm that Web resumes from the exact stored revision and preserves both versions when another device made a different edit.
+
 Keep the generated `/app/` checks for the newer browser recovery copy, an obsolete forced checkpoint, Cloud write confirmation and retry, and edits saved while a conflict review is open.
 
 Keep the generated `/app/` regression that registers a player while a Cloud pull checks its fingerprints. It verifies that the registration survives, the next sync incorporates the independent Cloud edit, and a failed browser checkpoint preserves the previous sync base until a successful retry.

@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Continuing Web edits after a lost Cloud reply (2026-12-06)
+
+If Cloud stored an autosave and the reply went missing, the next edit could trigger a conflict with that browser's own earlier save. While the tournament stays open, Web remembers the fingerprints of attempted saves and checks them against the exact successor revision and tournament identity. It saves the proven common base before uploading newer edits. A different Cloud snapshot at that revision still goes through ordinary conflict detection.
+
+The generated Web Chromium regression holds the reply after Cloud stores an edit, registers another player, and verifies that the next autosave uploads both changes at the expected revisions. It also checks an intentional revert during the same interruption and verifies that a different Cloud snapshot leaves both copies available for review.
+
 ## Browser checkpoint and Cloud confirmation follow-up (2026-12-06)
 
 A delayed browser checkpoint could replace a newer recovery copy written on page exit. Web saves now check the tournament and edit revision again before updating browser recovery or queuing a Cloud upload. An obsolete forced checkpoint reports failure when no copy was saved.
