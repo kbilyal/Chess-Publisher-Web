@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Web Files and Pairings menu icons (2026-12-05)
+
+The Web workspace uses SVG icons for the Files and Pairings commands, including My Cloud Tournaments, Guest Arbiter Access, and the export entries. The pinned Windows glyphs produced missing-character boxes on macOS, and some Web commands had empty icon slots. The new icons use the existing menu slots and follow the command text color.
+
+The generated-workspace Chromium regression reproduced a Windows glyph in the previous build. It checks all 25 commands at 390 px and 1440 px, including icon size and SVG decoding. The generated workspace, FIDE cache and PDF/TXT Chromium smokes passed, along with lint, build, architecture (34/34), pairing parity (11/11), transaction and finalization tests, FIDE, Cloud roundtrip, desktop beta.34 parity and the active SYNC Freeze Guard.
+
 ## Live Companion-to-Web result delivery (2026-12-05)
 
 The production Companion guest session submitted `1 - 0` on board 1 of `Arbiter Companion Release QA 2026-12-05`, a private unrated test tournament with four fictional players. Cloud advanced from r8 to r9 and the Web main arbiter displayed the score automatically. The guest then submitted a draw on board 2 at Cloud r11. The Web workspace displayed both scores and Guest Arbiter Access reported two pending results. The owner paused Windows Desktop releases. The current release uses the verified Web result handoff, with native Windows download and acknowledgement deferred. The candidate itself has passed the isolated Chromium and Desktop adapter regression. See [production parity](PRODUCTION_PARITY.md).
