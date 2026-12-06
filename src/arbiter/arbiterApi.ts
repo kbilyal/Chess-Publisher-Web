@@ -180,5 +180,5 @@ export const arbiterApi = {
     method: 'POST',
     token: sessionToken,
     body: input
-  }) as Promise<{ ok: boolean; submission: ArbiterSubmission }>
+  }) as Promise<{ ok: boolean; revision: number; unchanged?: boolean; submission: ArbiterSubmission | null }>
 };

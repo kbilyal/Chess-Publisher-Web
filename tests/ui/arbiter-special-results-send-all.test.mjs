@@ -31,7 +31,8 @@ assert.match(portal, /const synchronized = await arbiterApi\.tournament\(session
 assert.match(portal, /matchingBoard\(freshView, round, board, whiteKey, blackKey\)/, 'Every result send must revalidate board/player identity.');
 assert.match(portal, /completedKeys\.length/, 'Partial unified-SYNC success must be tracked so unsent drafts remain available for retry.');
 assert.match(portal, /const response = await sendAtRevision\(candidateView\.revision\)/, 'Each accepted result must use the current Cloud revision.');
-assert.match(portal, /next\.revision = Number\.isInteger\(revision\)/, 'Accepted result responses must advance the local Arbiter revision before the next bulk item.');
+assert.match(portal, /confirmedRevision !== expectedRevision/, 'Unexpected revisions must not confirm a result.');
+assert.match(portal, /next\.revision = revision;/, 'The verified response revision must advance the local Arbiter view before the next bulk item.');
 
 assert.match(portal, /const CLEAR_RESULT = '-' as const;/, 'Arbiter clear operation must use the canonical no-result value.');
 assert.match(portal, />\s*Clear result\s*</, 'Every editable board must expose Clear result.');
