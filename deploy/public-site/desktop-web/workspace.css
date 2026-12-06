@@ -2072,6 +2072,102 @@ button[onclick*="showFideComplianceLog"],
   background: #fafafa !important;
 }
 
+/* Replace the pinned workspace's Windows icon glyphs in the Web menus. */
+#appWindow #classicMenuBar .file-menu > button::before {
+  content: "";
+  color: inherit;
+  background-color: currentColor;
+  -webkit-mask: var(--cp-menu-icon, linear-gradient(transparent, transparent)) center / contain no-repeat;
+  mask: var(--cp-menu-icon, linear-gradient(transparent, transparent)) center / contain no-repeat;
+}
+
+#fileMenu > button[onclick^="fileNewTournament"] {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 5v14M5 12h14%22/%3E%3C/svg%3E');
+}
+
+#fileMenu > button[onclick^="fileOpenTournament"] {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 19V6h6l2 2h10v3M3 19h15l4-8H7z%22/%3E%3C/svg%3E');
+}
+
+#fileMenu > button[onclick^="fileOpenRecent"] {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228%22/%3E%3Cpath d=%22M12 7v5l3 2%22/%3E%3C/svg%3E');
+}
+
+#cpMenuMyCloudTournaments {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M7 18h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1A3.5 3.5 0 0 0 7 18Z%22/%3E%3C/svg%3E');
+}
+
+#fileMenu > button[onclick^="fileImport"],
+#menuPairingsImport {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 4v11m-4-4 4 4 4-4M5 16v4h14v-4%22/%3E%3C/svg%3E');
+}
+
+#menuExportPlayersXml,
+#menuExportSwissManagerEditableTournament,
+#menuExportSwissManagerFullTournament {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 16V4m-4 4 4-4 4 4M5 16v4h14v-4%22/%3E%3C/svg%3E');
+}
+
+#fileMenu > button[onclick^="fileSaveTournament"] {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 3h12l4 4v14H3V3zm2 0v6h10V3M7 21v-7h10v7%22/%3E%3C/svg%3E');
+}
+
+#fileMenu > button[onclick^="fileSaveAsTournament"] {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M11 21H3V3h14l4 4v4M7 3v6h10V3M7 21v-7h5m2 6 1-4 5-5 3 3-5 5z%22/%3E%3C/svg%3E');
+}
+
+#fileMenu > button[onclick^="fileCloseTournament"] {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m6 6 12 12M18 6 6 18%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsGenerate {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m8 5 12 7-12 7z%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsManual {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m4 20 1-5L16 4l4 4L9 19zm9-13 4 4%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsStandings {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsPlayers {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%228%22 r=%224%22/%3E%3Cpath d=%22M4 21a8 8 0 0 1 16 0%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsResort {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M8 20V4m-4 4 4-4 4 4m4-4v16m-4-4 4 4 4-4%22/%3E%3C/svg%3E');
+}
+
+#cpMenuGuestArbiterAccess {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-4 9 3 3 5-5%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsTxt {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M7 8V3h10v5M7 16H3V8h18v8h-4M7 13h10v8H7zm10-2h1%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsPdf {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h8%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsDgt {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%222%22/%3E%3Cpath d=%22M8.5 8.5a5 5 0 0 0 0 7m7 0a5 5 0 0 0 0-7M6 6a8.5 8.5 0 0 0 0 12m12 0a8.5 8.5 0 0 0 0-12%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsClear {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m3 15 10-11a2 2 0 0 1 3 0l5 4a2 2 0 0 1 0 3l-9 10H8zm4-4 8 7m-3 3h9%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsDelete {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5%22/%3E%3C/svg%3E');
+}
+
+#menuPairingsReset {
+  --cp-menu-icon: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 10a8 8 0 1 1 1 8m-1-8V5m0 5h5%22/%3E%3C/svg%3E');
+}
+
 #appWindow #classicMenuBar .cp-user-menu {
   position: relative;
   z-index: 9150;

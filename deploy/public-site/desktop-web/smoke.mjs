@@ -258,6 +258,39 @@ try {
   assert.equal(await page.locator('#mainTournamentSelect').inputValue(), 'Browser workflow test');
   console.log('Tournament created in the Google-authenticated web workspace.');
 
+  await page.locator('#cpMenuMyCloudTournaments').waitFor({ state: 'attached' });
+  await page.locator('#cpMenuGuestArbiterAccess').waitFor({ state: 'attached' });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 920 });
+    for (const [menuId, commandCount] of [['fileMenu', 12], ['pairingsMenu', 13]]) {
+      const button = page.locator(`#${menuId}Root > .menu-button`);
+      await button.click();
+      const menu = page.locator(`#${menuId}`);
+      await menu.waitFor();
+      const icons = await menu.locator(':scope > button:visible').evaluateAll(commands => Promise.all(commands.map(async command => {
+        const style = getComputedStyle(command, '::before');
+        const source = style.maskImage.match(/^url\("(data:image\/svg\+xml,[^"]+)"\)$/)?.[1];
+        const image = new Image();
+        if (source) image.src = source;
+        return {
+          label: command.querySelector('span')?.textContent,
+          content: style.content,
+          size: [style.width, style.height],
+          decodes: Boolean(source) && await image.decode().then(() => image.naturalWidth > 0, () => false)
+        };
+      })));
+      assert.equal(icons.length, commandCount, `${width}px #${menuId} command count`);
+      for (const icon of icons) {
+        assert.equal(icon.content, '""', `${width}px ${icon.label} must render without a font glyph`);
+        assert.deepEqual(icon.size, ['16px', '16px'], `${width}px ${icon.label} icon size`);
+        assert.ok(icon.decodes, `${width}px ${icon.label} needs a decodable SVG icon`);
+      }
+      await button.click();
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 920 });
+  console.log('Files and Pairings commands render font-independent icons on desktop and mobile.');
+
   const timeControl = page.locator('#timeControl');
   assert.equal(await timeControl.locator('option[value="60+30"]').textContent(), '60+30 (Fast Classical)');
   await timeControl.selectOption('60+30');

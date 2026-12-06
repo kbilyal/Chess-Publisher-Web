@@ -19,6 +19,7 @@
     "guestArbiterTouchResults": "Browser smoke covers 18 px board numbers, touch targets and the SYNC dock at six phone and tablet viewport sizes, plus board search, Missing filtering, batch submission, forfeits and confirmed clearing.",
     "companionOrganizerTouchEditing": "Browser smoke covers organizer roster controls at 320–820 px, FIDE and manual registration, edit validation and cancel, and local persistence of setup fields and public links.",
     "companionWebEntry": "ChessPublisher Web is the organizer sign-in entry. Browser smoke covers the Google session, Organizer Token handoff, Cloud tournament continuation and Companion navigation.",
+    "publicAppMenuIcons": "Generated-workspace Chromium covers font-independent icons on all 25 Files and Pairings commands at desktop and phone widths.",
     "publicAppResponsiveNavigation": "Chromium checks that the classic menu clears the workspace tabs and that all eight tabs and Sign out receive pointer input at five viewport widths (Issue #93).",
     "publicAppTxtExport": "Chromium checks the shared Pairings and Standings TXT dialogs, matches each preview against the download and print output, and verifies the fixed-width print styles.",
     "publicAppCloudConflictBanner": "Deployed in 60e6c6a. The public-site workflow passed and the six live workspace asset hashes matched the release. Chromium covers convergence, cancellation, checkpoint rollback and Cloud upload retry.",

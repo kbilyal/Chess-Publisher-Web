@@ -1,5 +1,10 @@
 # Production Parity Matrix
 
+## Web menu icon release check (2026-12-06)
+
+- The icon candidate is based on public Web main `4b2beb1`. Web Full main is `f7206796`. The live Web workspace matched all six checked assets from `60e6c6a`, including `workspace.css` at SHA-256 `bdeb3614adab0cf2c8520144d00c3c9f9aaeb96805182579f6fedb87d2e08113`. Arbiter Companion reported `4b2beb1`. [Public site baseline](https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/47555589861) · [Companion baseline](https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/47560319712)
+- The generated-workspace smoke verified all 25 menu icons at desktop and phone widths. Lint, build, paired-engine and Cloud regressions, and the active SYNC Freeze Guard passed. The candidate `workspace.css` SHA-256 is `d06719542f62647d3c6fa7b752c18e33b0e50ca54d2d1090829296329e05bb59`.
+
 ## Companion stability release check (2026-12-05)
 
 - The Companion candidate is based on public Web main `95cf890`. Web Full main remains `f7206796`. The Companion release targets GitHub Pages from Chess-Publisher-Web. [Public Web main](https://github.com/kbilyal/Chess-Publisher-Web/commit/95cf8908d266d124318fffec8ed922b2a2a1d747) · [Web Full main](https://github.com/kbilyal/ChessPublisher-Web-Full/commit/f720679652a429a343a4663c5efd06b55c9b6ec4)
