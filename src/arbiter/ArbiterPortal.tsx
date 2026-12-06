@@ -492,7 +492,7 @@ export const ArbiterPortal: React.FC = () => {
     const sendAtRevision = async (baseRevision: number) => {
       ownResultWritesRef.current[resultKey] = result;
       try {
-        return await arbiterApi.submitResult(sessionToken, {
+        const response = await arbiterApi.submitResult(sessionToken, {
           round,
           board,
           whiteKey,
@@ -500,15 +500,24 @@ export const ArbiterPortal: React.FC = () => {
           result,
           baseRevision
         });
+        const confirmation = response?.submission;
+        const confirmedRevision = response?.revision;
+        const expectedRevision = response?.unchanged === true ? baseRevision : baseRevision + 1;
+        if (response?.ok !== true || !Number.isSafeInteger(confirmedRevision) ||
+          confirmedRevision !== expectedRevision || !confirmation?.id ||
+          confirmation.tournamentId !== candidateView.id || confirmation.round !== round || confirmation.board !== board ||
+          confirmation.whiteKey !== whiteKey || confirmation.blackKey !== blackKey || confirmation.result !== result) {
+          throw new Error(`Cloud did not confirm the score for board ${board}. Check that board's status before retrying Send results.`);
+        }
+        return response;
       } catch (error) {
         if (ownResultWritesRef.current[resultKey] === result) delete ownResultWritesRef.current[resultKey];
         throw error;
       }
     };
-    const advanceView = (source: ArbiterTournamentView, response: any) => {
-      const revision = Number(response?.revision ?? source.revision);
+    const advanceView = (source: ArbiterTournamentView, { revision }: { revision: number }) => {
       const next = JSON.parse(JSON.stringify(source)) as ArbiterTournamentView;
-      next.revision = Number.isInteger(revision) && revision >= 0 ? revision : source.revision;
+      next.revision = revision;
       const matched = matchingBoard(next, round, board, whiteKey, blackKey);
       if (matched) matched.result = result;
       return next;

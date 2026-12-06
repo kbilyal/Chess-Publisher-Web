@@ -1,5 +1,15 @@
 # Chess-Publisher Web — Project State
 
+## Companion result write confirmation (2026-12-06)
+
+Companion now verifies the Cloud response against the tournament, round, board, players, selected score and expected revision before marking a submitted score as recorded. If Cloud does not confirm the write, the batch stops at that board and identifies it in the status message. Confirmed scores remain recorded and unconfirmed drafts stay selected. Retry reads the latest Cloud scores before sending, so a score that was saved before its confirmation went missing is skipped.
+
+On Web main `8b9e025`, Chromium reproduced a draft disappearing and showing Recorded after HTTP 200 with `ok: false`. The new regression checks that application errors, incomplete replies, mismatched pairings or scores, and stale revisions preserve drafts when the follow-up read is unavailable. It also checks the exact write order when retrying after an unconfirmed save.
+
+Local lint, production build, Companion Chromium smoke and contract gates, architecture (34/34), pairing parity (11/11), transactions (14/14), finalization (30/30), FIDE, TRF, Cloud roundtrip, desktop beta.34 parity, Chess-Results compatibility and the active SYNC Freeze Guard passed. The live Companion index and six workspace assets matched release `2347d91` and the read-only live role boundary passed. Web Full main was verified at `f7206796`.
+
+On the current production baseline, a guest submitted `1 - 0` on board 1 of the private, unrated `Companion Write Confirmation QA 2026-12-06` event with four fictional players. Cloud advanced from r1 to r2 and the score appeared in the main Web workspace. Board 2 remains open for post-deployment acceptance. No tournament was published.
+
 ## Web Files and Pairings menu icons (2026-12-05)
 
 The Web workspace uses SVG icons for the Files and Pairings commands, including My Cloud Tournaments, Guest Arbiter Access, and the export entries. The pinned Windows glyphs produced missing-character boxes on macOS, and some Web commands had empty icon slots. The new icons use the existing menu slots and follow the command text color.

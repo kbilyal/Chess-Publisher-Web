@@ -38,6 +38,7 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
   let arbiterRevisionChanges = 0;
   let arbiterReadUnavailable = false;
   let arbiterWriteFailure;
+  let arbiterWriteReply;
   const arbiterResults = new Map();
   const arbiterWriteRaces = new Map();
   const arbiterWhiteKeys = new Map();
@@ -173,9 +174,17 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
       if (result.baseRevision !== currentRevision) {
         return reply({ ok: false, error: 'cloud_revision_conflict', currentRevision }, 409);
       }
-      arbiterResults.set(key, result.result);
-      arbiterRevisionChanges += 1;
-      return reply({ ok: true, revision: currentRevision + 1, submission: { id: 'result-1', ...result } });
+      const submission = { id: 'result-1', tournamentId: tournament.id, ...result };
+      const confirmation = { ok: true, revision: currentRevision + 1, submission };
+      const replacementReply = arbiterWriteReply?.board === result.board ? arbiterWriteReply : undefined;
+      if (!replacementReply || replacementReply.save) {
+        arbiterResults.set(key, result.result);
+        arbiterRevisionChanges += 1;
+      }
+      if (!replacementReply) return reply(confirmation);
+      arbiterWriteReply = undefined;
+      arbiterReadUnavailable = true;
+      return reply(replacementReply.respond(confirmation));
     }
     if (!googleSession && bearer !== `Bearer ${token}`) return reply({ error: 'unauthorized' }, 401);
     const organizer = googleSession || user;
@@ -216,6 +225,7 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
       arbiterWriteRaces.set(`${round}:${board}`, result);
     },
     failArbiterWrite: (round, board) => { arbiterWriteFailure = `${round}:${board}`; },
+    replaceArbiterWriteReply: (board, save, respond) => { arbiterWriteReply = { board, save, respond }; },
     finalizeArbiterRound: round => {
       finalizedArbiterRounds[round] = true;
       arbiterRevisionChanges += 1;
@@ -668,6 +678,60 @@ async function verifyArbiterConcurrentSubmission() {
   console.log('COMPANION_CONCURRENT_RESULT_SUBMISSION=PASS');
 }
 
+async function verifyArbiterWriteConfirmation() {
+  const scenarios = [
+    { name: 'application error', save: false, respond: () => ({ ok: false, message: 'Score was not saved' }) },
+    { name: 'empty confirmation', save: false, respond: () => ({ ok: true }) },
+    { name: 'wrong pairing', save: false, respond: reply => ({
+      ...reply, submission: { ...reply.submission, whiteKey: 'replacement' }
+    }) },
+    { name: 'wrong score', save: false, respond: reply => ({
+      ...reply, submission: { ...reply.submission, result: '0 - 1' }
+    }) },
+    { name: 'stale revision', save: false, respond: reply => ({ ...reply, revision: reply.revision - 1 }) },
+    { name: 'missing confirmation after save', save: true, respond: () => null }
+  ];
+  for (const { name, save, respond } of scenarios) {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    try {
+      const { calls, publishArbiterRound, replaceArbiterWriteReply, setArbiterReadUnavailable } = await configure(context);
+      publishArbiterRound(3);
+      const page = await context.newPage();
+      await page.goto(`${companion}/?arbiter=${arbiterCode}`);
+      await page.getByRole('textbox', { name: 'Arbiter name' }).fill(arbiterSession.name);
+      await page.getByRole('button', { name: 'Join tournament' }).click();
+      const board = number => page.locator('.arbiter-board-card').filter({
+        has: page.getByText(`Board ${number}`, { exact: true })
+      });
+      const send = page.getByRole('button', { name: /Send results/ });
+      const attempts = () => calls.filter(call => call.path === '/api/v1/arbiter/results')
+        .map(call => JSON.parse(call.body)).map(({ board, baseRevision }) => [board, baseRevision]);
+
+      for (const number of [1, 2, 3]) {
+        await board(number).getByRole('button', { name: '1 - 0', exact: true }).click();
+      }
+      replaceArbiterWriteReply(2, save, respond);
+      await send.click();
+      await page.getByText('Reconnecting', { exact: true }).waitFor();
+      assert.equal(await board(1).locator('.arbiter-touch-result-status').textContent(), 'Recorded', name);
+      assert.equal(await board(2).locator('.arbiter-touch-result-status').textContent(), 'Not sent', name);
+      assert.equal(await board(3).locator('.arbiter-touch-result-status').textContent(), 'Not sent', name);
+      assert.deepEqual(attempts(), [[1, 2], [2, 3]], name);
+      await page.getByText(/Results partially sent · 1 of 3.*Cloud did not confirm the score for board 2/).waitFor();
+
+      setArbiterReadUnavailable(false);
+      await send.click();
+      await board(3).getByText('Recorded', { exact: true }).waitFor({ state: 'attached' });
+      await board(2).getByText('Recorded', { exact: true }).waitFor({ state: 'attached' });
+      assert.deepEqual(attempts(), save ? [[1, 2], [2, 3], [3, 4]] : [[1, 2], [2, 3], [2, 3], [3, 4]], name);
+      assert.ok(await send.isDisabled(), name);
+    } finally {
+      await context.close();
+    }
+  }
+  console.log('COMPANION_RESULT_WRITE_CONFIRMATION=PASS');
+}
+
 async function checkCurrentCloudResultNotices() {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   try {
@@ -739,6 +803,7 @@ async function checkCurrentCloudResultNotices() {
 try {
   await checkCurrentCloudResultNotices();
   await verifyArbiterConcurrentSubmission();
+  await verifyArbiterWriteConfirmation();
   const guestContext = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   const { calls: guestCalls, publishArbiterRound, renameArbiterWhite, setArbiterReadUnavailable } = await configure(guestContext);
   const guestPage = await guestContext.newPage();

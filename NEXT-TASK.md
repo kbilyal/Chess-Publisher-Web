@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+**Companion write confirmation candidate (2026-12-06).** The production baseline delivered board 1 to the main Web arbiter in the private `Companion Write Confirmation QA 2026-12-06` event. Verify the new build identity and submit board 2 of that synthetic event after deployment. Keep the Chromium coverage for an unconfirmed middle board, an unavailable follow-up read, and a retry that skips a score already saved in Cloud.
+
 **Web-only Companion stability release (2026-12-05):** The owner paused Windows Desktop releases. The candidate passed the Chromium and Cloud regressions, the production guest role boundary, and the active SYNC Freeze Guard. An authenticated guest delivered two scores to the main Web arbiter in the isolated release QA tournament. Verify the deployed Companion build identity and repeat the Web guest result smoke on the isolated tournament after deployment.
 
 When native Windows Desktop work resumes, verify Download Results and acknowledgement using an isolated tournament. The QA event used for the Web check recorded two submissions awaiting Desktop acknowledgement.
