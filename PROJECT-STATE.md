@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Web roster preservation during Cloud sync (2026-12-06)
+
+A Cloud pull could classify a local tournament as unchanged, then overwrite a player registered while the remote fingerprint was being calculated. Web sync now verifies the local tournament and its revision before applying the comparison. A pull or automatic merge also restores the previous local state and sync base if its browser checkpoint fails before any further local edit.
+
+Chromium reproduced the overwritten player on the generated Web baseline, whose sync adapter matched the live `/app/` asset byte for byte. The regression saves a player during a delayed pull, verifies both changes after retry, injects a failed local checkpoint, and checks the roster after reload.
+
 ## Companion result write confirmation (2026-12-06)
 
 Companion now verifies the Cloud response against the tournament, round, board, players, selected score and expected revision before marking a submitted score as recorded. If Cloud does not confirm the write, the batch stops at that board and identifies it in the status message. Confirmed scores remain recorded and unconfirmed drafts stay selected. Retry reads the latest Cloud scores before sending, so a score that was saved before its confirmation went missing is skipped.
