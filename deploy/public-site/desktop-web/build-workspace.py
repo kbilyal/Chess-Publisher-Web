@@ -759,6 +759,51 @@ for relative in adapters:
             js, '    async function getToken(){',
             '    window.cpWebOnAuthCleared?.(()=>{tokenCache="";});\n    async function getToken(){',
         )
+        # A player can be saved while Cloud fingerprints or history are being read.
+        # Apply the decision only to the same tournament revision that was compared.
+        js = replace_once(
+            js, '    async function pullCloudToDesktop(){',
+            '''    function assertWebSyncLocalCurrent(name,tournament,revision){
+      if(currentName()!==name||currentTournament()!==tournament||cpStateRevision!==revision){
+        throw new Error("The local tournament changed during Cloud sync. Your changes were preserved. Run SYNC again.");
+      }
+    }
+
+    async function pullCloudToDesktop(){''',
+        )
+        js = replace_once(
+            js,
+            '''      const rt=remoteTournament(response);
+      const localHash=await localFingerprint(name,t);
+      const remoteHash=await remoteFingerprint(response);
+      const base=await resolvedBase(token,meta,response,remoteRevision,remoteHash,name);''',
+            '''      const rt=remoteTournament(response);
+      const localStateRevision=cpStateRevision;
+      const localHash=await localFingerprint(name,t);
+      const remoteHash=await remoteFingerprint(response);
+      const base=await resolvedBase(token,meta,response,remoteRevision,remoteHash,name);
+      assertWebSyncLocalCurrent(name,t,localStateRevision);''',
+        )
+        js = replace_once(
+            js,
+            '''      const remote=response.tournament||{};
+      const remoteRevision=Math.max(0,Number(remote.revision)||0);
+      const localHash=await localFingerprint(name,t);
+      const remoteHash=await remoteFingerprint(response);
+      const base=await resolvedBase(token,meta,response,remoteRevision,remoteHash,name);''',
+            '''      const remote=response.tournament||{};
+      const remoteRevision=Math.max(0,Number(remote.revision)||0);
+      const localStateRevision=cpStateRevision;
+      const localHash=await localFingerprint(name,t);
+      const remoteHash=await remoteFingerprint(response);
+      const base=await resolvedBase(token,meta,response,remoteRevision,remoteHash,name);
+      assertWebSyncLocalCurrent(name,t,localStateRevision);''',
+        )
+        js = replace_once(
+            js, '      if(merge&&Array.isArray(merge.conflicts)&&merge.conflicts.length===0){',
+            '''      assertWebSyncLocalCurrent(name,t,localStateRevision);
+      if(merge&&Array.isArray(merge.conflicts)&&merge.conflicts.length===0){''',
+        )
         js = replace_once(
             js,
             'async function commitLocalTournament(oldName,tournament,{baseRevision,baseFingerprint,remoteChecksum',
@@ -796,7 +841,11 @@ for relative in adapters:
         js = replace_once(
             js,
             'const clean=await commitLocalTournament(name,imported,{baseRevision:remoteRevision,baseFingerprint:remoteHash,',
-            'const clean=await commitLocalTournament(name,imported,{expectedContentFingerprint:remoteHash,baseRevision:remoteRevision,baseFingerprint:remoteHash,',
+            'const clean=await commitLocalTournament(name,imported,{expectedContentFingerprint:remoteHash,rollbackOnSaveFailure:true,baseRevision:remoteRevision,baseFingerprint:remoteHash,',
+        )
+        js = replace_once(
+            js, 'const clean=await commitLocalTournament(name,merged,{\n          baseRevision:remoteRevision,',
+            'const clean=await commitLocalTournament(name,merged,{\n          rollbackOnSaveFailure:true,\n          baseRevision:remoteRevision,',
         )
         js = replace_once(
             js,

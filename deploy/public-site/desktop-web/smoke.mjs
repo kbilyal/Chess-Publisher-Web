@@ -681,6 +681,90 @@ try {
   await secondPage.locator('#cpNewTournamentCreateBtn').click();
   await secondPage.locator('#main.active').waitFor();
   assert.equal(await secondPage.evaluate(() => Object.keys(data?.tournaments || {}).includes('Browser workflow test')), false);
+
+  // A registration can finish while a Cloud pull is checking its fingerprints.
+  // Hold that exact point so the race is independent of browser timing.
+  const secondId = await secondPage.evaluate(async () => {
+    window.cpWebProbeRemoteRevision = undefined;
+    normalizeData();
+    refreshEverything();
+    await fileSaveTournament(true);
+    await window.cpWebFlushAutosave();
+    return getCurrentTournament().cloud.cloudTournamentId;
+  });
+  const secondRow = rows.get(secondId);
+  const registrationBase = secondRow.tournament.revision;
+  const remoteCity = 'Cloud roster race fixture';
+  secondRow.snapshot = structuredClone(secondRow.snapshot);
+  secondRow.snapshot.data.tournaments['Org B Event'].settings.city = remoteCity;
+  secondRow.tournament = { ...secondRow.tournament, revision: registrationBase + 1, updatedAt: new Date().toISOString() };
+  secondRow.history.set(registrationBase + 1, structuredClone(secondRow.snapshot));
+
+  await secondPage.locator('#tabRegistration').click();
+  const secondManual = secondPage.locator('.cp-reg-manual-collapse-btn');
+  if (await secondManual.getAttribute('aria-expanded') === 'false') await secondManual.click();
+  await secondPage.evaluate(city => {
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    crypto.subtle.digest = async (algorithm, bytes) => {
+      if (new TextDecoder().decode(bytes).includes(city)) {
+        crypto.subtle.digest = digest;
+        await new Promise(resolve => { window.releaseRosterPull = resolve; });
+      }
+      return digest(algorithm, bytes);
+    };
+    window.rosterPull = window.cpWebRunCloudExclusive(() => window.cpCloudPullCloudToDesktop())
+      .then(result => ({ result }), error => ({ error: error.message }));
+  }, remoteCity);
+  await secondPage.waitForFunction(() => !!window.releaseRosterPull);
+  await secondPage.locator('#manualName').fill('Registered During Sync');
+  await secondPage.locator('#manualAddPlayerBtn').click();
+  await secondPage.waitForFunction(() => getCurrentTournament().players.some(player => player.name === 'Registered During Sync'));
+  assert.deepEqual(await secondPage.evaluate(async () => {
+    await cpFlushPersistence();
+    return readCurrentLocalSnapshot().data.tournaments['Org B Event'].players.map(player => player.name);
+  }), ['Registered During Sync'], 'The player must reach browser storage before the Cloud pull resumes.');
+  const interruptedPull = await secondPage.evaluate(async () => {
+    window.releaseRosterPull();
+    return window.rosterPull;
+  });
+  assert.deepEqual(await secondPage.evaluate(() => getCurrentTournament().players.map(player => player.name)),
+    ['Registered During Sync'], 'A Cloud pull must preserve a player saved after its initial local fingerprint.');
+  assert.match(interruptedPull.error, /changed during Cloud sync/);
+  assert.equal(await secondPage.evaluate(() => getCurrentTournament().cloud.baseRevision), registrationBase);
+  assert.equal(secondRow.tournament.revision, registrationBase + 1);
+
+  await secondPage.evaluate(() => window.cpWebRunCloudExclusive(() => window.cpCloudSyncCurrent({ quietConflict: true })));
+  assert.equal(secondRow.snapshot.data.tournaments['Org B Event'].settings.city, remoteCity);
+  assert.deepEqual(secondRow.snapshot.data.tournaments['Org B Event'].players.map(player => player.name), ['Registered During Sync']);
+
+  const mergedRevision = secondRow.tournament.revision;
+  const revisedCity = 'Cloud roster retry fixture';
+  secondRow.snapshot = structuredClone(secondRow.snapshot);
+  secondRow.snapshot.data.tournaments['Org B Event'].settings.city = revisedCity;
+  secondRow.tournament = { ...secondRow.tournament, revision: mergedRevision + 1, updatedAt: new Date().toISOString() };
+  secondRow.history.set(mergedRevision + 1, structuredClone(secondRow.snapshot));
+  const failedPull = await secondPage.evaluate(async () => {
+    const save = window.fileSaveTournament;
+    window.fileSaveTournament = async () => false;
+    try {
+      await window.cpWebRunCloudExclusive(() => window.cpCloudPullCloudToDesktop());
+    } catch (error) {
+      return error.message;
+    } finally {
+      window.fileSaveTournament = save;
+    }
+  });
+  assert.match(failedPull, /could not be saved locally/);
+  assert.deepEqual(await secondPage.evaluate(() => {
+    const tournament = getCurrentTournament();
+    return [tournament.cloud.baseRevision, tournament.settings.city];
+  }), [mergedRevision, remoteCity], 'A failed browser checkpoint must roll back a pull and its sync base.');
+
+  const retriedPull = await secondPage.evaluate(() => window.cpWebRunCloudExclusive(() => window.cpCloudPullCloudToDesktop()));
+  assert.equal(retriedPull.revision, mergedRevision + 1);
+  await secondPage.reload();
+  await secondPage.waitForFunction(city => getCurrentTournament()?.settings.city === city, revisedCity);
+  assert.deepEqual(await secondPage.evaluate(() => getCurrentTournament().players.map(player => player.name)), ['Registered During Sync']);
   await secondCtx.close();
 
   console.log('Full Google-only Web workspace smoke suite passed.');
