@@ -91,7 +91,8 @@
         const hash = await core.tournamentContentHash(name, job.tournament);
         if (!automaticEnabled()) break;
         if (pending.get(name) !== job) continue;
-        if (local.cloud?.cloudTournamentId && core.storedBaseFingerprint(local.cloud) === hash) {
+        if (local.cloud?.cloudTournamentId && core.storedBaseFingerprint(local.cloud) === hash &&
+          !core.hasUnconfirmedWebAutosave?.(local.cloud)) {
           pending.delete(name);
           blocked.delete(name);
           continue;

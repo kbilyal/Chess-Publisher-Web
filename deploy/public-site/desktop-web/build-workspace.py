@@ -739,6 +739,38 @@ for relative in adapters:
             'const contentHash=savedTournament?await snapshotContentHash(snapshot):await tournamentContentHash(name,tournament);',
         )
         js = replace_once(
+            js,
+            '    async function resolveBaseFingerprint(token,meta,{remoteResponse=null,remoteRevision=0,remoteHash="",fallbackName=""}={}){',
+            '''    // A write can reach Cloud even if its reply never reaches this tab.
+    // Keep only fingerprints, tied to the live local tournament and its base.
+    const webAutosaveAttempts=new WeakMap();
+
+    function rememberWebAutosave(meta,baseRevision,fingerprint){
+      const {cloudTournamentId,internalId,baseRevision:localRevision}=meta;
+      const revision=baseRevision+1;
+      const attempt=webAutosaveAttempts.get(meta);
+      if(attempt?.revision===revision&&attempt.localRevision===localRevision&&
+        attempt.cloudTournamentId===cloudTournamentId&&attempt.internalId===internalId){
+        attempt.fingerprints.add(fingerprint);
+      }else{
+        webAutosaveAttempts.set(meta,{cloudTournamentId,internalId,localRevision,revision,fingerprints:new Set([fingerprint])});
+      }
+    }
+
+    function confirmedWebAutosaveBase(meta,remoteResponse,remoteRevision,remoteHash){
+      const attempt=webAutosaveAttempts.get(meta),row=remoteResponse?.tournament;
+      if(remoteResponse?.ok!==true||!remoteResponse.snapshot||!attempt||attempt.revision!==remoteRevision||
+        attempt.localRevision!==meta.baseRevision||attempt.cloudTournamentId!==meta.cloudTournamentId||
+        attempt.internalId!==meta.internalId||text(row?.id)!==attempt.cloudTournamentId||
+        text(row?.localKey)!==attempt.internalId||!attempt.fingerprints.has(remoteHash))return null;
+      return {hash:remoteHash,revision:remoteRevision,source:"confirmed-web-autosave"};
+    }
+
+    async function resolveBaseFingerprint(token,meta,{remoteResponse=null,remoteRevision=0,remoteHash="",fallbackName=""}={}){
+      const confirmed=confirmedWebAutosaveBase(meta,remoteResponse,remoteRevision,remoteHash);
+      if(confirmed)return confirmed;''',
+        )
+        js = replace_once(
             js, '    async function syncTournamentByName(name,{force=false,quiet=false,allowPull=!quiet,savedTournament}={}){',
             '''    async function confirmWebAutosave(token,meta,baseRevision,contentHash,result){
       const error=()=>new apiLib.CloudWorkspaceApiError("Cloud did not confirm the browser save. The local copy is ready to retry.",{code:"cloud_save_unconfirmed"});
@@ -773,7 +805,8 @@ for relative in adapters:
             deviceId:deviceId(),
             deviceLabel:deviceLabel()
           });''',
-            '''          const reply=await api.putSnapshot(token,{
+            '''          if(savedTournament)rememberWebAutosave(meta,baseRevision,contentHash);
+          const reply=await api.putSnapshot(token,{
             tournamentId:meta.cloudTournamentId,
             baseRevision,
             snapshot,
@@ -784,11 +817,24 @@ for relative in adapters:
         )
         js = replace_once(
             js, '              if(name===currentName()){\n                await persistCurrentSyncBaseDurably(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved to the managed tournament file.");\n              }else{\n                persistCloudMeta();\n              }',
-            '              if(savedTournament){\n                await persistWebSyncMeta(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved locally.");\n              }else if(name===currentName()){\n                await persistCurrentSyncBaseDurably(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved to the managed tournament file.");\n              }else{\n                persistCloudMeta();\n              }',
+            '              if(savedTournament){\n                await persistWebSyncMeta(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved locally.");\n                webAutosaveAttempts.delete(meta);\n              }else if(name===currentName()){\n                await persistCurrentSyncBaseDurably(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved to the managed tournament file.");\n              }else{\n                persistCloudMeta();\n              }',
+        )
+        js = replace_once(
+            js, '            baseRevision=remoteRevision;\n          }else if(baseRevision>0){',
+            '''            if(savedTournament&&base.source==="confirmed-web-autosave"){
+              // Save the proven base before sending the newer edit. A second
+              // interrupted response must leave the first confirmation intact.
+              const before=captureCommonBase(meta);
+              updateSyncBase(meta,{revision:remoteRevision,contentHash:remoteHash,checksum:remote.checksum,updatedAt:remote.updatedAt});
+              await persistWebSyncMeta(tournament,before,"The recovered Cloud revision could not be saved locally.");
+              webAutosaveAttempts.delete(meta);
+            }
+            baseRevision=remoteRevision;
+          }else if(baseRevision>0){''',
         )
         js = replace_once(
             js, '          if(name===currentName()){\n            await persistCurrentSyncBaseDurably(\n              tournament,\n              before,\n              `Cloud accepted revision ${acceptedRevision}, but the new common base could not be saved to the managed tournament file. The Cloud revision is preserved; the next SYNC will repair the base from equal schema-7 content.`\n            );\n          }else{\n            persistCloudMeta();\n          }',
-            '          if(savedTournament){\n            await persistWebSyncMeta(\n              tournament,\n              before,\n              `Cloud accepted revision ${acceptedRevision}, but the new common base could not be saved locally.`\n            );\n          }else if(name===currentName()){\n            await persistCurrentSyncBaseDurably(\n              tournament,\n              before,\n              `Cloud accepted revision ${acceptedRevision}, but the new common base could not be saved to the managed tournament file. The Cloud revision is preserved; the next SYNC will repair the base from equal schema-7 content.`\n            );\n          }else{\n            persistCloudMeta();\n          }',
+            '          if(savedTournament){\n            await persistWebSyncMeta(\n              tournament,\n              before,\n              `Cloud accepted revision ${acceptedRevision}, but the new common base could not be saved locally.`\n            );\n            webAutosaveAttempts.delete(meta);\n          }else if(name===currentName()){\n            await persistCurrentSyncBaseDurably(\n              tournament,\n              before,\n              `Cloud accepted revision ${acceptedRevision}, but the new common base could not be saved to the managed tournament file. The Cloud revision is preserved; the next SYNC will repair the base from equal schema-7 content.`\n            );\n          }else{\n            persistCloudMeta();\n          }',
         )
         js = replace_once(
             js, '    async function foreground(label,fn){\n      if(window.__cpOnlineCloudBusy){',
@@ -809,6 +855,10 @@ for relative in adapters:
             '    window.cpWebBackupTournament=(name,savedTournament)=>syncTournamentByName(name,{quiet:true,allowPull:false,savedTournament});\n'
             '    window.cpCloudListRevisions=async id=>{const token=await getOrganizerToken();if(!token)throw new Error("Sign in with Google first.");return api.listRevisions(token,id);};\n'
             '    window.cpCloudRestoreRevision=restoreRevision;',
+        )
+        js = replace_once(
+            js, '    window.ChessPublisherCloudSyncInternals=Object.freeze({',
+            '    window.ChessPublisherCloudSyncInternals=Object.freeze({\n      hasUnconfirmedWebAutosave:meta=>webAutosaveAttempts.has(meta),',
         )
         cwa_inject_start = "    function injectUi(){"
         cwa_inject_end = "    window.ChessPublisherCloudSyncInternals=Object.freeze({"
