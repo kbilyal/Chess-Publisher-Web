@@ -13,6 +13,7 @@
     "requiresFinalReaudit": true
   },
   "regressionStatus": {
+    "publicAppSaveAndConflictConfirmation": "Generated Web Chromium checks a delayed IndexedDB checkpoint against a newer browser recovery copy, an obsolete forced save, Cloud write rejection and lost acknowledgement recovery, and a local edit saved during conflict review.",
     "publicAppRosterSyncRace": "The generated Web baseline reproduced a saved registration disappearing during a Cloud pull. Chromium verifies that the repaired sync preserves the player, applies both changes on retry, rolls back a failed browser checkpoint, and retains the roster after reload.",
     "companionResultWriteConfirmation": "Local Chromium reproduced a false Recorded status on Web main 8b9e025 and verifies that unconfirmed writes retain drafts and stop the batch. Retry skips a score already saved in Cloud. Lint, build, Companion and Cloud regressions, and the active SYNC Freeze Guard passed. The current live baseline delivered a score to the main Web workspace in a private synthetic tournament. Web Full main was checked at f7206796. Acceptance on the new live build is pending.",
     "syncContinuation20261124": "FINAL GATE FAIL. Isolated Chromium and actual Hub handler with SQLite passed against the Desktop Cloud client library, including concurrent writes, restore, account isolation and the sparse-pull guard. Actual Freeze Guard remains FAIL. Real Google acceptance, native Windows runtime, and production Worker source mapping are pending. See docs/FINAL-SYNC-VERIFICATION-2026-11-24.md.",

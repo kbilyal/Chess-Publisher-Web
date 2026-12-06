@@ -1,5 +1,13 @@
 # Chess-Publisher Web — Project State
 
+## Browser checkpoint and Cloud confirmation follow-up (2026-12-06)
+
+A delayed browser checkpoint could replace a newer recovery copy written on page exit. Web saves now check the tournament and edit revision again before updating browser recovery or queuing a Cloud upload. An obsolete forced checkpoint reports failure when no copy was saved.
+
+Cloud autosave requires confirmation of the revision, tournament identity, and content before it advances the sync base. An unsuccessful or incomplete acknowledgement leaves the local copy pending. A retry recognizes an identical Cloud revision if the write succeeded before its acknowledgement went missing.
+
+Conflict choices stay tied to the tournament copy shown when review opened. If another edit is saved during review, the workspace keeps the edit and asks for a fresh SYNC. The generated Web Chromium regression covers all three cases, including recovery after a failed pull checkpoint and roster persistence after reload.
+
 ## Web roster preservation during Cloud sync (2026-12-06)
 
 A Cloud pull could classify a local tournament as unchanged, then overwrite a player registered while the remote fingerprint was being calculated. Web sync now verifies the local tournament and its revision before applying the comparison. A pull or automatic merge also restores the previous local state and sync base if its browser checkpoint fails before any further local edit.

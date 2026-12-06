@@ -174,6 +174,10 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
       if (!row || (method === 'GET' && match[2] && !row.snapshot)) return reply({ error: 'not_found' }, 404);
       if (method === 'GET') return reply({ ok: true, ...row });
       if (method === 'PUT' && match[2]) {
+        if (row.unconfirmedWrites) {
+          row.unconfirmedWrites += 1;
+          return reply({ ok: false, error: 'temporarily_unavailable' });
+        }
         if (failNextUpload) {
           failNextUpload = false;
           failedUploads += 1;
@@ -189,6 +193,10 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
         row.tournament = { ...row.tournament, revision: baseRevision + 1, updatedAt: new Date().toISOString() };
         (row.history ||= new Map()).set(row.tournament.revision, structuredClone(snapshot));
         row.revisions.unshift({ revision: row.tournament.revision, createdAt: row.tournament.updatedAt, deviceLabel: 'Browser', reason: 'sync', size: 1024 });
+        if (row.loseNextAck) {
+          row.loseNextAck = false;
+          return reply({ ok: true });
+        }
         return reply({ ok: true, tournament: row.tournament, revision: row.tournament.revision });
       }
     }
@@ -610,6 +618,28 @@ try {
   assert.equal(await confirmResolution.isDisabled(), true);
   const scoreChoice = resolver.locator('.cloud-field-conflict').filter({ hasText: /liveBoards/ });
   await scoreChoice.getByRole('button', { name: 'Keep Cloud' }).click();
+  // Model an editor completing its save after the review captured its local copy.
+  const reviewCity = 'Saved while reviewing a Cloud conflict';
+  await page.evaluate(async city => {
+    setVal('city', city);
+    saveAll();
+    await fileSaveTournament(true);
+  }, reviewCity);
+  const staleReview = Promise.race([
+    page.waitForEvent('dialog').then(async dialog => {
+      const message = dialog.message();
+      await dialog.accept();
+      return message;
+    }),
+    resolver.waitFor({ state: 'detached' }).then(() => '')
+  ]);
+  await confirmResolution.click();
+  const staleReviewMessage = await staleReview;
+  assert.equal(await page.evaluate(() => getCurrentTournament().settings.city), reviewCity, 'Conflict review must preserve an edit saved after the dialog opened.');
+  assert.match(staleReviewMessage, /changed while you were reviewing/);
+  await resolver.getByRole('button', { name: 'Cancel' }).click();
+  await conflictBadge.click();
+  await scoreChoice.getByRole('button', { name: 'Keep Cloud' }).click();
   const resolutionBase = await page.evaluate(() => getCurrentTournament().cloud.baseRevision);
   await page.evaluate(() => {
     window.cpSmokeFileSave = window.fileSaveTournament;
@@ -765,6 +795,67 @@ try {
   await secondPage.reload();
   await secondPage.waitForFunction(city => getCurrentTournament()?.settings.city === city, revisedCity);
   assert.deepEqual(await secondPage.evaluate(() => getCurrentTournament().players.map(player => player.name)), ['Registered During Sync']);
+
+  // An old IndexedDB checkpoint can finish after the browser has made a newer
+  // synchronous recovery copy at unload. Its completion must leave that copy intact.
+  const recoveredCity = 'Newer browser recovery copy';
+  await secondPage.evaluate(async () => {
+    window.cpWebProbeRemoteRevision = undefined;
+    await cpFlushPersistence();
+    const write = window.idbWriteSnapshot;
+    window.idbWriteSnapshot = async snapshot => {
+      window.idbWriteSnapshot = write;
+      await write(snapshot);
+      await new Promise(resolve => { window.releaseOldCheckpoint = resolve; });
+    };
+    window.oldCheckpoint = writePersistentState(false, true);
+  });
+  await secondPage.waitForFunction(() => !!window.releaseOldCheckpoint);
+  const recoveryCity = await secondPage.evaluate(async city => {
+    const obsoleteSave = writePersistentState(false, true);
+    setVal('city', city);
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    clearTimeout(autosaveTimer);
+    const readCity = () => readCurrentLocalSnapshot().data.tournaments['Org B Event'].settings.city;
+    const before = readCity();
+    window.releaseOldCheckpoint();
+    await window.oldCheckpoint;
+    const oldSaveSucceeded = await obsoleteSave;
+    return { before, after: readCity(), oldSaveSucceeded };
+  }, recoveredCity);
+  assert.deepEqual(recoveryCity, { before: recoveredCity, after: recoveredCity, oldSaveSucceeded: false },
+    'A late save must preserve the newer unload backup, and a skipped forced save cannot report success.');
+
+  // An HTTP success with ok:false does not prove that the private roster was
+  // saved. Keep the Cloud base and retry the durable local registration.
+  const unconfirmedBase = secondRow.tournament.revision;
+  secondRow.unconfirmedWrites = 1;
+  const newRegistration = 'Awaiting Cloud Confirmation';
+  await secondPage.locator('#tabRegistration').click();
+  if (await secondManual.getAttribute('aria-expanded') === 'false') await secondManual.click();
+  await secondPage.locator('#manualName').fill(newRegistration);
+  await secondPage.locator('#manualAddPlayerBtn').click();
+  await secondPage.waitForFunction(name => getCurrentTournament().players.some(player => player.name === name), newRegistration);
+  await secondPage.evaluate(async () => {
+    await cpFlushPersistence();
+    await window.cpWebFlushAutosave();
+  });
+  assert.ok(secondRow.unconfirmedWrites > 1, 'The fixture must exercise the unconfirmed upload.');
+  const pendingBadge = secondPage.locator('#cpWebCloudSaveStatus[data-cp-cloud-state="pending"]');
+  assert.match(await secondPage.locator('#cpWebCloudSaveStatus').textContent(), /Cloud save pending/);
+  assert.equal(await secondPage.evaluate(() => getCurrentTournament().cloud.baseRevision), unconfirmedBase);
+  assert.deepEqual(secondRow.snapshot.data.tournaments['Org B Event'].players.map(player => player.name), ['Registered During Sync']);
+
+  secondRow.unconfirmedWrites = 0;
+  secondRow.loseNextAck = true;
+  await secondPage.evaluate(() => window.cpWebFlushAutosave());
+  assert.equal(secondRow.tournament.revision, unconfirmedBase + 1, 'The fixture must save the roster before losing its acknowledgement.');
+  await secondPage.evaluate(() => window.cpWebFlushAutosave());
+  await secondPage.waitForFunction(revision => getCurrentTournament().cloud.baseRevision === revision,
+    unconfirmedBase + 1, { timeout: 20000 });
+  await pendingBadge.waitFor({ state: 'detached' });
+  assert.equal(secondRow.tournament.revision, unconfirmedBase + 1, 'Retry after a lost acknowledgement must adopt the saved revision without writing again.');
+  assert.deepEqual(secondRow.snapshot.data.tournaments['Org B Event'].players.map(player => player.name), ['Registered During Sync', newRegistration]);
   await secondCtx.close();
 
   console.log('Full Google-only Web workspace smoke suite passed.');

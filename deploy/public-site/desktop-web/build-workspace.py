@@ -200,9 +200,42 @@ html = replace_once(
     capturedAt:new Date().toISOString()""",
 )
 html = replace_once(
+    html,
+    '    const globalSnapshotCurrent=cpIsTournamentContextCurrent(saveContext) && job.revision===cpStateRevision;',
+    '    const globalSnapshotCurrent=()=>cpIsTournamentContextCurrent(saveContext) && job.revision===cpStateRevision;',
+)
+html = replace_once(
+    html,
+    '''    if(globalSnapshotCurrent){
+      try{ await idbWriteSnapshot(snapshot); idbOk=true; }
+      catch(err){ console.warn("IndexedDB recovery shadow update failed:",err); }
+
+      localOk=writeLocalBackup(snapshot);
+      if(!localOk){
+        console.warn("Browser localStorage recovery shadow could not be updated (quota/storage error). Managed tournament file remains the durable checkpoint.");
+      }
+    }else{
+      idbOk=true;
+      localOk=true;
+    }''',
+    '''    if(globalSnapshotCurrent()){
+      try{ await idbWriteSnapshot(snapshot); idbOk=true; }
+      catch(err){ console.warn("IndexedDB recovery shadow update failed:",err); }
+
+      // Another edit may have made a synchronous recovery copy while IndexedDB
+      // was writing. Leave that copy in place and let its own checkpoint sync it.
+      if(globalSnapshotCurrent()) localOk=writeLocalBackup(snapshot);
+    }else if(!force){
+      cpPersistenceCompletedSequence=Math.max(cpPersistenceCompletedSequence,job.sequence);
+      return true;
+    }else if(!managedFileOk){
+      throw new Error("The tournament changed before this save could start. Save it again.");
+    }''',
+)
+html = replace_once(
     html, '    if((!force || window.cpDesktopWebAllowed) && !idbOk && !localOk && !managedFileOk) throw new Error("All available save locations failed.");',
     """    if((!force || window.cpDesktopWebAllowed) && !idbOk && !localOk && !managedFileOk) throw new Error("All available save locations failed.");
-    if(!job.skipCloudAutosave && globalSnapshotCurrent && (idbOk || localOk || managedFileOk)) window.cpWebQueueAutosave?.(snapshot);""",
+    if(!job.skipCloudAutosave && globalSnapshotCurrent() && (idbOk || localOk || managedFileOk)) window.cpWebQueueAutosave?.(snapshot);""",
 )
 # Pairings uses the same Cloud lock as the organizer list to avoid competing PUTs.
 html = replace_once(
@@ -706,6 +739,50 @@ for relative in adapters:
             'const contentHash=savedTournament?await snapshotContentHash(snapshot):await tournamentContentHash(name,tournament);',
         )
         js = replace_once(
+            js, '    async function syncTournamentByName(name,{force=false,quiet=false,allowPull=!quiet,savedTournament}={}){',
+            '''    async function confirmWebAutosave(token,meta,baseRevision,contentHash,result){
+      const error=()=>new apiLib.CloudWorkspaceApiError("Cloud did not confirm the browser save. The local copy is ready to retry.",{code:"cloud_save_unconfirmed"});
+      const id=text(meta.cloudTournamentId),internalId=text(meta.internalId);
+      const revision=Number(result?.revision??result?.tournament?.revision);
+      if(result?.ok!==true||!Number.isSafeInteger(revision)||revision<=baseRevision)throw error();
+      const returnedId=text(result.cloudTournamentId||result.tournamentId||result.tournament?.id);
+      const returnedInternalId=text(result.internalId||result.tournament?.localKey);
+      const returnedHash=text(result.contentFingerprint||result.tournament?.contentFingerprint).toLowerCase();
+      if((returnedId&&returnedId!==id)||(returnedInternalId&&returnedInternalId!==internalId))throw error();
+      if(returnedId&&returnedInternalId&&returnedHash===contentHash)return {...result,cloudTournamentId:id,internalId};
+
+      // Older successful responses may lack a compatible fingerprint. Confirm
+      // the same identity and content by reading the current snapshot.
+      const latest=await api.getCurrentSnapshot(token,id),row=latest?.tournament;
+      const confirmedRevision=Number(row?.revision);
+      if(latest?.ok!==true||text(row?.id)!==id||text(row?.localKey)!==internalId||
+        !Number.isSafeInteger(confirmedRevision)||confirmedRevision<revision||!latest.snapshot||
+        await snapshotContentHash(latest.snapshot)!==contentHash)throw error();
+      return {...result,revision:confirmedRevision,tournament:row,cloudTournamentId:id,internalId,
+        contentFingerprint:contentHash,checksum:row.checksum,updatedAt:row.updatedAt};
+    }
+
+    async function syncTournamentByName(name,{force=false,quiet=false,allowPull=!quiet,savedTournament}={}){''',
+        )
+        js = replace_once(
+            js,
+            '''          const result=await api.putSnapshot(token,{
+            tournamentId:meta.cloudTournamentId,
+            baseRevision,
+            snapshot,
+            deviceId:deviceId(),
+            deviceLabel:deviceLabel()
+          });''',
+            '''          const reply=await api.putSnapshot(token,{
+            tournamentId:meta.cloudTournamentId,
+            baseRevision,
+            snapshot,
+            deviceId:deviceId(),
+            deviceLabel:deviceLabel()
+          });
+          const result=savedTournament?await confirmWebAutosave(token,meta,baseRevision,contentHash,reply):reply;''',
+        )
+        js = replace_once(
             js, '              if(name===currentName()){\n                await persistCurrentSyncBaseDurably(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved to the managed tournament file.");\n              }else{\n                persistCloudMeta();\n              }',
             '              if(savedTournament){\n                await persistWebSyncMeta(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved locally.");\n              }else if(name===currentName()){\n                await persistCurrentSyncBaseDurably(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved to the managed tournament file.");\n              }else{\n                persistCloudMeta();\n              }',
         )
@@ -872,16 +949,57 @@ for relative in adapters:
             'await commitLocalTournament(p.localName,merged,{rollbackOnSaveFailure:true,baseRevision:p.remoteRevision,',
         )
         js = replace_once(
+            js,
+            '    async function resolveMissingBaseWholeTournament(side){\n      const p=pendingConflict;if(!p)throw new Error("No synchronization conflict is pending.");',
+            '''    function webConflictReviewContent(tournament){
+      const content=core.tournamentContentForFingerprint(tournament);
+      // The background checker can refresh its derived report during review.
+      // Its signature is checked against the tournament when the report is used.
+      delete content.pairings?.engine?.lastTieBreakChecker;
+      return content;
+    }
+
+    function assertWebConflictReviewCurrent(conflict){
+      const current=currentTournament(), reviewed=conflict.local;
+      if(pendingConflict?.remoteRevision!==conflict.remoteRevision||pendingConflict?.remoteHash!==conflict.remoteHash||
+        !current||currentName()!==conflict.localName||
+        current.cloud?.internalId!==reviewed?.cloud?.internalId||
+        current.cloud?.cloudTournamentId!==reviewed?.cloud?.cloudTournamentId||
+        current.cloud?.baseRevision!==reviewed?.cloud?.baseRevision||
+        !equal(webConflictReviewContent(current),webConflictReviewContent(reviewed))){
+        throw new Error("The local tournament changed while you were reviewing the conflict. Run SYNC again to review the latest version.");
+      }
+    }
+
+    async function resolveMissingBaseWholeTournament(side,p=pendingConflict){
+      if(!p)throw new Error("No synchronization conflict is pending.");
+      assertWebConflictReviewCurrent(p);''',
+        )
+        js = replace_once(
+            js,
+            '''    async function saveResolvedConflict(choices){
+      if(!pendingConflict)throw new Error("No synchronization conflict is pending.");
+      const p=pendingConflict;if(!p.base)throw new Error("The base revision is unavailable; automatic field-level merge cannot be completed safely.");''',
+            '''    async function saveResolvedConflict(choices,p){
+      assertWebConflictReviewCurrent(p);
+      if(!p.base)throw new Error("The base revision is unavailable; automatic field-level merge cannot be completed safely.");''',
+        )
+        js = replace_once(
+            js,
+            '    function openConflictDialog(){\n      if(!pendingConflict)return;\n      const merge=pendingConflict.merge;',
+            '    function openConflictDialog(){\n      const reviewed=pendingConflict;if(!reviewed)return;\n      const merge=reviewed.merge;',
+        )
+        js = replace_once(
             js, '      const resolve=document.getElementById("cloudResolveConflictBtn");if(resolve)resolve.hidden=state!=="CONFLICT";\n      try{renderSimpleCloudControls();}catch(_){ }\n    }',
             '      const resolve=document.getElementById("cloudResolveConflictBtn");if(resolve)resolve.hidden=state!=="CONFLICT";\n      try{renderSimpleCloudControls();}catch(_){ }\n      try{document.dispatchEvent(new CustomEvent("cp:cloud-status-updated",{detail:{state,message:currentStatus.message,friendlyMessage:simpleCloudMessage(),remoteRevision:currentStatus.remoteRevision}}));}catch(_){ }\n    }',
         )
         js = replace_once(
             js, '          try{await resolveMissingBaseWholeTournament(side);overlay.remove();}',
-            '          try{await window.cpWebResolveCloudConflict(()=>resolveMissingBaseWholeTournament(side));overlay.remove();}',
+            '          try{await window.cpWebResolveCloudConflict(()=>resolveMissingBaseWholeTournament(side,reviewed));overlay.remove();}',
         )
         js = replace_once(
             js, 'if(btn.dataset.action==="save"){btn.disabled=true;try{await saveResolvedConflict(choices);overlay.remove();}',
-            'if(btn.dataset.action==="save"){btn.disabled=true;try{await window.cpWebResolveCloudConflict(()=>saveResolvedConflict(choices));overlay.remove();}',
+            'if(btn.dataset.action==="save"){btn.disabled=true;try{await window.cpWebResolveCloudConflict(()=>saveResolvedConflict(choices,reviewed));overlay.remove();}',
         )
         js = js.replace('Organizer Token is not connected.', 'Sign in with Google to synchronize with Cloud.')
         # Background reception may report a real conflict but must not interrupt
