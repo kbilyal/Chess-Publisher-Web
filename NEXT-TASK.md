@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+Keep the two-device registration check with a delayed IndexedDB checkpoint for the previously confirmed Cloud save. Both registrations must reach Cloud and appear in the second browser after reload. Incoming registrations with a missing number must preserve assigned numbers, and late entrants must leave existing boards and results intact.
+
 Keep the two-device `/app/` regression for automatic refresh, older Cloud snapshot defaults, manual Pull Changes, and preservation of conflicting edits.
 
 Keep the generated `/app/` check that saves a new registration while the previous autosave reply is lost. Confirm that Web resumes from the exact stored revision and preserves both versions when another device made a different edit.
