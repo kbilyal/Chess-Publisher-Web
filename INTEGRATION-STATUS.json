@@ -13,6 +13,7 @@
     "requiresFinalReaudit": true
   },
   "regressionStatus": {
+    "publicAppRetainChessResultsTnr": "Chromium covers TNR reuse after a rating update and round reset, recovery from the Tournament Setup TNR, and rejection of conflicting or previously detached publication links before allocation.",
     "publicAppPlayerUpdateFields": "The Web FIDE smoke covers personal-field subsets, preview invalidation and source consistency, date-effective K-Factor for all lists, effective Standard fallback, verified zero handling, durable changes, and save failure rollback.",
     "publicAppReviewedFideRatings": "The browser FIDE review checks verified Effective Rapid, the Standard fallback, preview and subset selection, the official-only choice, ranking correction flags, pairing number preservation, and a durable Starting List update.",
     "publicAppLiveAutosave": "Independent Web sessions check default-on autosave, focused setup field edits saved before blur, offline edits delivered on reconnect, live roster updates during an open session, preserved FIDE search, metadata-only idle checks, and paused recovery on hide and exit.",
