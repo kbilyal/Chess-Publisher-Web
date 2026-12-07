@@ -1274,6 +1274,60 @@ try {
   }
   assert.equal(savedPublication().chessResults.publishCount, 2, 'The saved receipt must sync on a later retry.');
   assert.equal(publishRequests.length, 3, 'Retrying private Cloud must not upload to Chess-Results a second time.');
+  rejectPublicationReceipt = false;
+
+  await publisher.locator('.autosave-switch').click();
+  await publisher.waitForFunction(() => !window.cpWebAutoSaveSyncEnabled() && !window.__cpOnlineCloudBusy);
+  const savedClientId = savedPublication().chessResults.clientId;
+  await publisher.evaluate(async () => {
+    const t = getCurrentTournament();
+    t.chessResults.key = '';
+    t.players[0].fideId = '3000181';
+    evaluateRegisteredFideUpdate(t, { byId: new Map([['3000181', { rapid: 1825, rapidAvailable: true }]]) },
+      { type: 'rapid', rating: true, startingListRating: true }, true);
+    await publishChessResultsTournament();
+  });
+  assert.equal(publishRequests.length, 4, 'A rating change with the TNR saved only in Tournament Setup must not allocate another TNR.');
+  assert.equal(publishRequests[3].path, '/chessresults/publish');
+  assert.equal(publishRequests[3].key, '123456789');
+  assert.equal(savedPublication().players[0].rating, 1825);
+  assert.equal(savedPublication().chessResults.key, '123456789');
+
+  await publisher.evaluate(() => {
+    const t = getCurrentTournament();
+    t.pairings.liveBoards['1'] = [{ board: 1, whiteKey: playerKey(t.players[0], 0), blackKey: playerKey(t.players[1], 1), result: '1 - 0' }];
+    t.pairings.round = '1';
+    window.resetFixtureRounds = resetTournamentRounds();
+  });
+  await publisher.locator('#appMessageModal').filter({ hasText: 'RESET TOURNAMENT' }).waitFor();
+  await publisher.locator('#appMessageOk').click();
+  await publisher.evaluate(() => window.resetFixtureRounds);
+  assert.deepEqual(await publisher.evaluate(() => {
+    const t = getCurrentTournament();
+    return [getExistingPairingRounds(), t.chessResults.key, t.chessResults.clientId, t.settings.tnr];
+  }), [[], '123456789', savedClientId, '123456789'], 'Resetting the rounds keeps the original publication identity.');
+  await publisher.evaluate(() => publishChessResultsTournament());
+  assert.equal(publishRequests.length, 5, await publisher.locator('#crXmlActionMessage').textContent());
+  assert.equal(publishRequests[4].path, '/chessresults/publish');
+  assert.equal(publishRequests[4].key, '123456789');
+
+  await publisher.evaluate(async () => {
+    setVal('tnr', '987654321');
+    await publishChessResultsTournament();
+  });
+  assert.equal(publishRequests.length, 5, 'Conflicting TNRs must stop before contacting Chess-Results.');
+  assert.match(await publisher.locator('#crXmlActionMessage').textContent(), /TNR.*disagree/);
+  await publisher.evaluate(async () => {
+    const t = getCurrentTournament();
+    Object.assign(t.chessResults, { key: '', createdAt: '', lastUpload: '', publishCount: 0, freshTnrRequired: true });
+    t.chessResults.activityLog.push({ type: 'warn', message: 'Reset Tournament detached local Chess-Results TNR 123456789.' });
+    t.settings.tnr = '';
+    setVal('tnr', '');
+    setVal('pairingsTnr', '');
+    await publishChessResultsTournament();
+  });
+  assert.equal(publishRequests.length, 5, 'A former round reset with a missing link must require recovery of the original TNR.');
+  assert.match(await publisher.locator('#crXmlActionMessage').textContent(), /already had a Chess-Results link/);
   await publisher.close();
 
   // The pinned loader clears old presence bookkeeping on paired events.

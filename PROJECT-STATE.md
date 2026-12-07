@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Keep the existing Chess-Results TNR when republishing (2026-12-07)
+
+Web Publish reuses the existing TNR even when the number is saved only in Tournament Setup. Conflicting TNRs stop before Chess-Results is contacted. Reset Tournament clears rounds and results while retaining the publication identity. When an older reset detached the link, the next Publish requires recovery of the original TNR before proceeding.
+
+The Chromium regression reproduces an extra key request after a rating edit on the previous build. The candidate reuses the TNR after both a rating update and a round reset and verifies the conflicting and missing-link cases.
+
 ## Verify and apply selected player updates (2026-12-07)
 
 The Web dialog previews individual changes for Name, Title, Federation, Date or Year of Birth, Gender, K-Factor, and ratings. Apply uses the same verified source values and player selection as the preview. Changing the options, roster, or tournament dates requires a new preview. A failed save restores the last checkpoint.

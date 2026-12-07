@@ -846,6 +846,77 @@ html = replace_once(
 )
 html = replace_once(
     html,
+    r'''  if(!existing.length && !linkedCrKey){
+    appAlert(getLanguage()==="bg"
+      ? "Турнирът няма генерирани кръгове или Chess-Results TNR за reset."
+      : "The tournament has no generated rounds or Chess-Results TNR to reset.");''',
+    r'''  if(!existing.length){
+    appAlert(getLanguage()==="bg"
+      ? "Турнирът няма генерирани кръгове за reset."
+      : "The tournament has no generated rounds to reset.");''',
+)
+html = replace_once(
+    html,
+    r'''        ? `\n\nChess-Results: локалната връзка към TNR ${linkedCrKey} също ще бъде reset-ната. Следващият Publish ще заяви НОВ TNR. Старият турнир в Chess-Results НЯМА да бъде изтрит автоматично.`
+        : `\n\nChess-Results: the local link to TNR ${linkedCrKey} will also be reset. The next Publish will request a NEW TNR. The old tournament on Chess-Results will NOT be deleted automatically.`)''',
+    r'''        ? `\n\nChess-Results: следващият Publish ще обнови същия турнир с TNR ${linkedCrKey}.`
+        : `\n\nChess-Results: the next Publish will update the same tournament at TNR ${linkedCrKey}.`)''',
+)
+html = replace_once(html, '  let resetCrTnr="";\n', '')
+html = replace_once(html, '    resetCrTnr=resetChessResultsPublicationAfterTournamentReset(t);\n', '')
+html = replace_once(
+    html, '''    const resetCrState=chessResultsState(t);
+    if(String(resetCrState.key||"").trim() || String(resetCrState.mode||"").trim() || String(t.settings.tnr||"").trim()){
+      throw new Error("Reset Tournament could not clear the local Chess-Results identity.");
+    }
+''',
+    '',
+)
+html = replace_once(
+    html, '${resetCrTnr?` Chess-Results TNR ${resetCrTnr} е откачен; следващият Publish ще заяви нов TNR.`:""}',
+    '${linkedCrKey?` Chess-Results TNR ${linkedCrKey} е запазен.`:""}',
+)
+html = replace_once(
+    html, '${resetCrTnr?` Chess-Results TNR ${resetCrTnr} was detached; the next Publish will request a new TNR.`:""}',
+    '${linkedCrKey?` Chess-Results TNR ${linkedCrKey} was retained.`:""}',
+)
+reset_tnr = re.search(r'(?m)^function resetChessResultsPublicationAfterTournamentReset\([^\n]*\n[\s\S]*?^}\n\n', html)
+if not reset_tnr:
+    raise SystemExit("Unable to locate the Desktop round-reset TNR helper.")
+html = replace_once(html, reset_tnr.group(), '')
+html = replace_once(
+    html, 'async function createChessResultsTournament(){',
+    '''function cpWebResolveChessResultsTnr(t,cr){
+  const keys=[cr.key,t.settings.tnr,val("tnr")].map(value=>String(value||"").trim()).filter(Boolean);
+  const key=keys[0]||"";
+  if(keys.some(value=>!/^\\d+$/.test(value)||value!==key)){
+    throw new Error("The saved Chess-Results TNR and Tournament Setup TNR disagree or are invalid. Verify the existing TNR before publishing.");
+  }
+  if(!key){
+    const lastLinkChange=[...(cr.activityLog||[])].reverse().find(entry=>
+      /^(?:Reset Tournament detached local Chess-Results TNR |Chess-Results TNR \\d+ permanently deleted|TNR \\d+ safely unlinked)/.test(entry.message));
+    if(cr.lastUpload||Number(cr.publishCount)>0||cr.createdAt||lastLinkChange?.message.startsWith("Reset Tournament detached")){
+      throw new Error("This tournament already had a Chess-Results link. Enter the existing TNR in Tournament Setup before publishing.");
+    }
+    return false;
+  }
+  const restored=cr.key!==key||cr.freshTnrRequired;
+  cr.key=key;
+  cr.freshTnrRequired=false;
+  t.settings.tnr=key;
+  setVal("tnr",key);
+  setVal("pairingsTnr",key);
+  return restored;
+}
+
+async function createChessResultsTournament(){''',
+)
+html = replace_once(
+    html, '  try{\n    saveAll();\n    if(cr.key) throw new Error(`This tournament already has Chess-Results key',
+    '  try{\n    cpWebResolveChessResultsTnr(t,cr);\n    saveAll();\n    if(cr.key) throw new Error(`This tournament already has Chess-Results key',
+)
+html = replace_once(
+    html,
     'function prepareNewPlayerForTournament(player){\n  const t=getCurrentTournament();',
     '''function prepareNewPlayerForTournament(player){
   if(player && typeof player==="object"){
@@ -864,8 +935,12 @@ html = replace_once(
 )
 html = replace_once(
     html,
-    '    if(cr.freshTnrRequired){\n      cr.key="";',
-    '    if(cr.freshTnrRequired){\n      cpWebCrIdentityUpdated=true;\n      cr.key="";',
+    '''    // v1.03.22 reset barrier: a full Reset Tournament is an explicit request
+    // for a NEW Chess-Results identity. Clear every stale local TNR field before
+    // saveAll()/identity checks so an old Test/Real binding cannot be resurrected.
+    if(cr.freshTnrRequired){''',
+    '''    cpWebCrIdentityUpdated=cpWebResolveChessResultsTnr(t,cr);
+    if(cr.freshTnrRequired){''',
 )
 html = replace_once(
     html,
