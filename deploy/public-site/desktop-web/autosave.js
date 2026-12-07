@@ -222,6 +222,37 @@
       }
     }
   };
+  window.cpWebSyncPublicationCheckpoint = async tournament => {
+    const name = data?.currentTournament;
+    const core = window.ChessPublisherCloudSyncInternals;
+    if (!name || getCurrentTournament() !== tournament || !core || !window.cpWebBackupTournament) {
+      throw new Error('The active tournament or Cloud workspace is unavailable.');
+    }
+
+    // Capture the exact model used to build the publication, without reading
+    // form fields again after the XML has already been generated.
+    const snapshot = core.cloudScopedSnapshot(name, tournament).data.tournaments[name];
+    if (!await writePersistentState(false, true)) {
+      throw new Error('The tournament could not be saved in this browser.');
+    }
+    const queued = pending.get(name);
+    const hash = await core.tournamentContentHash(name, snapshot);
+    const result = await window.cpWebBackupTournament(name, snapshot);
+    if (result?.updateAvailable || result?.error?.code === 'cloud_true_conflict') {
+      throw new Error('Cloud has changes to review. Run SYNC before publishing again.');
+    }
+    if (result?.ok !== true || result.skipped || !Number.isSafeInteger(result.revision) ||
+      result.revision < 1 || result.contentHash !== hash) {
+      throw new Error(result?.error?.message || 'Private Cloud could not confirm this tournament version.');
+    }
+    if (data?.currentTournament !== name || getCurrentTournament() !== tournament ||
+      await core.tournamentContentHash(name, tournament) !== hash || getCurrentTournament() !== tournament) {
+      throw new Error('The tournament changed during Cloud confirmation. Review the latest version and try again.');
+    }
+    if (pending.get(name) === queued) pending.delete(name);
+    blocked.delete(name);
+    return result.revision;
+  };
   window.cpWebResolveCloudConflict = resolve => window.cpWebRunCloudExclusive(async () => {
     const name = data?.currentTournament;
     const conflict = blocked.get(name);

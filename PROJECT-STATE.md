@@ -1,5 +1,13 @@
 # Chess-Publisher Web — Project State
 
+## Confirm private Cloud before Chess-Results publication (2026-12-07)
+
+The public Web workspace could upload players to Chess-Results while private Cloud still held an older roster. Publish now saves and confirms the tournament in private Cloud before requesting a new TNR. It confirms the exact roster and TNR again before uploading the XML. After Chess-Results confirms the upload, Web saves the publication details and confirms the resulting Cloud revision. These checks are part of the explicit Publish action, including when AutoSave & Sync is paused.
+
+An unconfirmed pre-publication save stops the public request. A failed Cloud confirmation after Chess-Results accepts the upload leaves the receipt saved locally and reports that it is pending sync. The two-session regression covers the failed save, the exact roster sent to both services, the TNR, and recovery of a pending receipt through Cloud sync alone.
+
+Opening a direct Cloud tournament link now waits for local startup to finish, dismisses the new tournament chooser after the Cloud copy is saved, and binds the workspace controls. A receiving browser can then pick up later revisions automatically while the tournament stays open.
+
 ## Queue roster edits during a Cloud checkpoint (2026-12-07)
 
 Registering a player while a confirmed Cloud revision was being saved to IndexedDB could save the player only on the current device. The metadata checkpoint now skips its own upload. A registration captured during that checkpoint keeps its normal place in the Cloud save queue, and capturing it again for autosave preserves the registration's pending local checkpoint.
