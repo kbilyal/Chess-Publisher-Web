@@ -45,6 +45,9 @@ try {
       }
       return route.fulfill({ headers, json: { ok: true, tournaments: tournament ? [tournament] : [] } });
     }
+    if (path.endsWith('/cloud-fide-test')) {
+      return route.fulfill({ headers, json: { ok: true, tournament } });
+    }
     if (path.endsWith('/cloud-fide-test/snapshot')) {
       return route.fulfill({ headers, json: { ok: true, tournament, snapshot: history.get(tournament?.revision) } });
     }

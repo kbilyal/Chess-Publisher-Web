@@ -335,13 +335,22 @@
       !window.__cpOnlineCloudBusy && !cpTournamentScopedOperationBusy && !chessResultsActionBusy;
   }
 
-  async function cycle({ exact = false } = {}) {
+  async function cycle({ exact = false, forceRefresh = false } = {}) {
     if (!navigator.onLine) throw new Error('You are offline.');
     const revisionAtStart = active?.revision;
     const draftBefore = drafts.get(active?.internalId);
     capture();
     const result = await drain();
     const info = active;
+    if (info?.id && !exact && !forceRefresh && !result && acknowledged && !storageError) {
+      const metadata = await request(path + '/' + encodeURIComponent(info.id));
+      const row = metadata.tournament;
+      if (row?.id === info.id && row.localKey === info.internalId && row.revision === info.revision) {
+        const pending = jobs();
+        status(pending.length ? 'saving' : 'saved');
+        return info.revision;
+      }
+    }
     const latest = info?.id && (exact ? await fetchHead(info.id) : (result || await fetchHead(info.id)));
     if (!info && bootPendingId) {
       await open(bootPendingId);
@@ -378,7 +387,7 @@
   }
 
   let refreshing;
-  function refresh() {
+  function refresh(forceRefresh = false) {
     if (refreshing) return refreshing;
     refreshing = serial(async () => {
       if (window.__cpOnlineCloudBusy) return;
@@ -389,7 +398,7 @@
       }
       try {
         if (jobs().length) status('saving');
-        await cycle();
+        await cycle({ forceRefresh });
         retries = 0;
       } catch (error) {
         status('retry', drafts.get(active?.internalId) || error.message);
@@ -489,7 +498,7 @@
   };
   window.cpWebFlushAutosave = () => serial(async () => {
     capture();
-    return cycle();
+    return cycle({ forceRefresh: true });
   });
   window.cpWebFlushPairingNow = () => window.cpWebFlushAutosave();
   window.cpWebConfirmPublication = tournament => serial(async () => {
@@ -527,13 +536,13 @@
     clearTimeout(timer);
     clearInterval(poll);
   });
-  window.addEventListener('focus', () => void refresh());
-  window.addEventListener('pageshow', () => void refresh());
-  window.addEventListener('online', () => void refresh());
+  window.addEventListener('focus', () => void refresh(true));
+  window.addEventListener('pageshow', () => void refresh(true));
+  window.addEventListener('online', () => void refresh(true));
   window.addEventListener('offline', () => status('offline'));
   window.addEventListener('pagehide', () => { if (ready && !closed) capture(); });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void refresh();
+    if (document.visibilityState === 'visible') void refresh(true);
     else if (ready && !closed) capture();
   });
   document.addEventListener('focusout', () => schedule(0));

@@ -762,6 +762,25 @@ html = replace_once(
     html, '  cpResetTournamentDocumentBinding("","close-tournament");',
     '  cpResetTournamentDocumentBinding("","close-tournament");\n  window.cpWebCloseTournament();',
 )
+# Recent Tournaments keeps its menu and dialog but lists account cloud IDs.
+html = replace_once(
+    html, '    const items=await listServerTournaments();\n    const list=document.getElementById("tournamentFileList");',
+    '''    const catalog=await window.cpCloudRefreshList();
+    const items=catalog.filter(tournament=>Number(tournament.revision)>0)
+      .map(tournament=>({id:tournament.id,name:tournament.name,modified:tournament.updatedAt}));
+    const list=document.getElementById("tournamentFileList");''',
+)
+recent_open_start = html.index("async function confirmTournamentFileOpen(){")
+recent_open_end = html.index("async function fileCloseTournament", recent_open_start)
+html = html[:recent_open_start] + '''async function confirmTournamentFileOpen(){
+  if(!tournamentFileSelectionId || blockTournamentChangeDuringChessResultsAction()) return;
+  const id=tournamentFileSelectionId;
+  closeTournamentFileModal();
+  try{await window.cpCloudOpenTournament(id);}
+  catch(error){await appAlert(error.message,"Open Tournament","warning");}
+}
+
+''' + html[recent_open_end:]
 # Companion scores are received from the authoritative revision automatically.
 html, removed = re.subn(r'(?m)^ +<button id="pairingsDownloadWebResultsBtn"[^\n]*\n', '', html)
 if removed != 1:

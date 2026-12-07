@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { applyTournamentOperations } from '../../../src/cloud/workspaceMutations.js';
@@ -20,6 +21,11 @@ await Promise.all(['.', 'workspace.html'].map(async pagePath => {
   }));
 }));
 const browser = await chromium.launch({ executablePath });
+const desktopProfile = mkdtempSync(join(tmpdir(), 'cp-workspace-profile-'));
+const launchDesktop = () => chromium.launchPersistentContext(desktopProfile, {
+  executablePath, viewport: { width: 1440, height: 920 }
+});
+let desktop;
 const screenshotDir = process.env.CP_AUDIT_SCREENSHOT_DIR || '';
 if (screenshotDir) mkdirSync(screenshotDir, { recursive: true });
 async function snap(page, name) {
@@ -168,9 +174,14 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
     if (match) {
       const row = rows.get(match[1]);
       if (!row || row.owner !== expectedOrg || (method === 'GET' && match[2] && !row.snapshot)) return reply({ error: 'not_found' }, 404);
-      if (method === 'GET') return match[2]
-        ? reply({ ok: true, snapshot: row.snapshot, tournament: row.tournament })
-        : reply({ ok: true, tournament: row.tournament });
+      if (method === 'GET') {
+        if (match[2]) {
+          row.snapshotReads = (row.snapshotReads || 0) + 1;
+          return reply({ ok: true, snapshot: row.snapshot, tournament: row.tournament });
+        }
+        row.metadataReads = (row.metadataReads || 0) + 1;
+        return reply({ ok: true, tournament: row.tournament });
+      }
       if (method === 'PUT') throw new Error('The Web client attempted a complete snapshot upload.');
     }
 
@@ -215,8 +226,8 @@ try {
   await unauthPage.close();
 
   // 2. Boot Google-authenticated workspace
-  const desktop = await browser.newContext({ viewport: { width: 1440, height: 920 } });
-  let page = await desktop.newPage();
+  desktop = await launchDesktop();
+  let page = desktop.pages()[0];
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await installCloudFixture(page, userA);
@@ -521,11 +532,11 @@ try {
 
   await page.context().setOffline(true);
   await register(page, 'Restart Pending', false);
-  const reopened = await page.context().newPage();
+  await desktop.close();
+  desktop = await launchDesktop();
+  const reopened = desktop.pages()[0];
   await installCloudFixture(reopened, userA);
   await seedGoogleCookieSession(reopened, userA);
-  await page.close();
-  await reopened.context().setOffline(false);
   await reopened.goto(new URL(`workspace.html?cloudTournamentId=${id}`, url).href);
   await reopened.bringToFront();
   await expectPlayer(reopened, 'Restart Pending');
@@ -612,6 +623,42 @@ try {
   await page.locator('#cpArbiterAccessModal button').filter({ hasText: 'Revoke Access' }).click();
   await page.locator('#cpArbiterAccessModal .cp-modal-close').click();
 
+  // Recent Tournaments must retrieve the account's latest revision by
+  // cloud ID, even when a browser has previously displayed the tournament.
+  const secondId = 'cloud_second_synthetic_event';
+  const secondName = 'Second synthetic workspace event';
+  const secondModel = structuredClone(tournament(original.snapshot));
+  secondModel.name = secondName;
+  secondModel.cloud = { internalId: 'second-synthetic-id' };
+  const secondSnapshot = {
+    currentTournament: secondName,
+    cloudWorkspace: { internalId: 'second-synthetic-id' },
+    data: { currentTournament: secondName, tournaments: { [secondName]: secondModel } }
+  };
+  rows.set(secondId, {
+    owner: userA.organizerId, snapshot: secondSnapshot, revisions: [], history: new Map([[1, secondSnapshot]]),
+    tournament: { id: secondId, name: secondName, localKey: 'second-synthetic-id', revision: 1 }
+  });
+  async function openRecent(name, expectedId) {
+    await page.evaluate(() => fileOpenRecent());
+    await page.locator('.tournament-file-row').filter({ hasText: name }).dblclick();
+    await page.waitForFunction(expected => getCurrentTournament()?.cloud?.cloudTournamentId === expected, expectedId);
+  }
+  await openRecent(secondName, secondId);
+  const updatedFirst = structuredClone(original.snapshot);
+  tournament(updatedFirst).settings.city = 'Changed outside this tab';
+  const newer = advanceCloudFixture(original, updatedFirst);
+  await openRecent(original.tournament.name, id);
+  assert.equal(await page.evaluate(() => getCurrentTournament().cloud.baseRevision), newer);
+  assert.equal(await page.evaluate(() => getCurrentTournament().settings.city), 'Changed outside this tab');
+
+  await page.evaluate(() => window.cpWebFlushAutosave());
+  await page.waitForTimeout(600);
+  const reads = [original.snapshotReads, original.metadataReads];
+  await page.waitForTimeout(3200);
+  assert.equal(original.snapshotReads, reads[0], 'An unchanged workspace needs only revision metadata.');
+  assert.ok(original.metadataReads > (reads[1] || 0));
+
   // Sign out
   await page.locator('#cpDesktopWebUserBtn').click();
   await page.locator('#cpDesktopWebSignOut').click();
@@ -632,5 +679,7 @@ try {
   await signedInAgain.close();
   console.log('Google-session fixtures passed sign-out, sign-in and account isolation.');
 } finally {
+  await desktop?.close();
   await browser.close();
+  rmSync(desktopProfile, { recursive: true, force: true });
 }
