@@ -19,11 +19,18 @@ The public reference for TNR 1560723 reported 42 players, 21 rated and 21 unrate
 1. While authenticated as the owner, identify the existing U18 private tournament by its cloud ID and TNR. Export the entire revision inventory and download every revision and the current snapshot before cutover. Verify the exported revision numbers and bytes against the inventory and keep a protected copy outside the browser. Download recovery copies from each device separately. Avoid any archive, restore, registration or publication during the audit.
 2. Build a local reference JSON object with `tnr` and `players`, where each row has `name`, `fideId`, `fed` and `rating`. Compare it using `node scripts/audit-private-roster.mjs reference.json private-head.json`. Store the output privately. It lists missing rows, ambiguous identity matches, duplicates, field discrepancies and unmatched private IDs. Verify name matches manually. Investigate unmatched private rows as potential later registrations.
 3. For each verified missing registration, prefer the existing internal player ID and richer record from the private history or a browser recovery copy. Verify birth date, rating, federation, attendance and other private fields against that source. Review an additions-only preview against the most recent cloud revision. Preserve unresolved records for owner review. Keep the tournament ID, publication TNR and original roster IDs. Run the comparison again after any separately authorized recovery.
-4. The dry run in `tests/cloud/web-workspace-mutations.test.mjs` uses 42 invented players. It checks a missing registration, an ambiguous duplicate, a rating discrepancy and a newer private registration.
+4. The dry run in `tests/cloud/web-workspace-mutations.test.mjs` uses 42 invented players. It checks a missing registration, an ambiguous duplicate, a rating discrepancy and a newer private registration. A separate local comparison used the 42 public reference rows against a simulated private roster and identified the one deliberately missing row and one deliberately added later registration.
+
+## Synthetic acceptance evidence
+
+- Generated `/app/` on Chromium 156 used separate desktop and mobile-sized browser contexts. Automatic registration in both directions, a stale cached revision, simultaneous registrations and distinct board results, a same-board recovery draft, offline replay, a lost write acknowledgement and reopening with a journal all passed.
+- A service-worker update and reload preserved the workspace. Intercepted Chess-Results Test-mode requests verified the private checkpoint, receipt and TNR reuse. No request reached Chess-Results. Synthetic Google sign-out, sign-in and account isolation passed.
+- Architecture 34/34, pairing parity 11/11, transactions 14/14, finalization 30/30, tie-breaks 40/40, checker 13/13, TRF, FIDE, browser export, Companion and frozen compatibility checks passed. The Worker harness ran real SQLite batches with isolated object storage and covered concurrent writes, lost acknowledgement and transaction rollback.
+- This evidence covers synthetic browser and storage behavior. Physical Android, Chrome and Safari account acceptance, an installed-device PWA and Cloudflare's deployed D1/B2 configuration remain release gates.
 
 ## Production gate
 
-Use an isolated Hub deployment for authenticated fixture work. Verify the actual installed Worker source and active deployment ID before staging the patch. The checked-in transformer is compatible with the inspected Web Full Hub source. Production Cloudflare source access and staging credentials were unavailable for the synthetic-only run.
+Use an isolated Hub deployment for authenticated fixture work. Verify the actual installed Worker source and active deployment ID before staging the patch. The checked-in transformer was syntax-checked against the Web Full Hub source at `f720679652a429a343a4663c5efd06b55c9b6ec4`. Production Cloudflare source access and staging credentials were unavailable for the synthetic-only run.
 
 After the roster backup and authenticated acceptance gate:
 

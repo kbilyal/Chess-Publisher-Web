@@ -207,6 +207,7 @@
       data.tournaments[name] = model;
       data.currentTournament = name;
       normalizeData();
+      cpStateRevision++;
       if (!same || previousName !== name) cpResetTournamentDocumentBinding(name, 'web-workspace');
       stateDirty = false;
       active = { id: row.id, internalId: row.localKey, revision: row.revision, guard: clone(tournament), projected: model };
@@ -347,7 +348,10 @@
       bootPendingId = undefined;
     }
     if (storageError) throw storageError;
-    if (latest && !jobs().some(job => job.internalId === info.internalId)) {
+    const pending = jobs();
+    const activePending = pending.some(job => job.internalId === info?.internalId);
+    if (exact && activePending) throw new Error('Tournament edits are still being saved. Wait for confirmation before publishing.');
+    if (latest && !activePending) {
       if (!exact && canRender() && (!acknowledged || latest.tournament.revision !== revisionAtStart)) {
         const server = source(latest).tournament;
         if (core.tournamentOperations(info.guard, server).length) adopt(latest);
@@ -367,7 +371,7 @@
       }
       if (exact || canRender() || latest.tournament.revision === revisionAtStart) {
         acknowledged = true;
-        status('saved');
+        status(pending.length ? 'saving' : 'saved');
       }
     }
     return latest?.tournament.revision;
@@ -458,7 +462,7 @@
     schedule(0);
   };
   window.cpWebCaptureTournament = () => capture();
-  window.cpWebQueueAutosave = snapshot => capture(snapshot.data.tournaments[snapshot.data.currentTournament], snapshot.data.currentTournament);
+  window.cpWebQueueAutosave = () => capture();
   window.cpCloudRefreshList = async () => (await request(path)).tournaments;
   window.cpCloudListRevisions = id => request(path + '/' + encodeURIComponent(id) + '/revisions');
   window.cpCloudRestoreRevision = (id, revision) => serial(async () => {

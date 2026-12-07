@@ -193,3 +193,24 @@ test('Worker commits SQLite revision and receipt atomically through a concurrent
   await assert.rejects(send(a, 'org-b'), { status: 404 });
   await assert.rejects(send({ ...a, operations: b.operations }), { code: 'mutation_id_reused' });
 });
+
+test('a failed receipt insert rolls back the revision and the same job can be retried', async () => {
+  const { send, sqlite } = workerHarness();
+  const first = { mutationId: crypto.randomUUID(), baseRevision: 0, initialSnapshot: snapshot(fixture) };
+  assert.equal((await send(first)).status, 201);
+  const edit = {
+    mutationId: crypto.randomUUID(), baseRevision: 1,
+    operations: operations(t => { t.settings.city = 'New venue'; })
+  };
+  sqlite.exec(`
+    CREATE TRIGGER injected_failure BEFORE INSERT ON cloud_web_mutation_receipts
+    BEGIN SELECT RAISE(ABORT, 'fixture receipt failure'); END;
+  `);
+  await assert.rejects(send(edit), /fixture receipt failure/);
+  assert.equal(sqlite.prepare('SELECT current_revision FROM cloud_tournaments').get().current_revision, 1);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM cloud_revisions').get().n, 1);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM cloud_web_mutation_receipts').get().n, 1);
+  sqlite.exec('DROP TRIGGER injected_failure;');
+  assert.equal((await send(edit)).status, 201);
+  assert.equal(sqlite.prepare('SELECT current_revision FROM cloud_tournaments').get().current_revision, 2);
+});

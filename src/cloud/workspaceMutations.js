@@ -52,13 +52,23 @@ export function tournamentOperations(before, after, guard = before) {
   const players = after.players || [];
   const added = new Set(players.map(cpMutationPlayer));
   for (const player of before.players || []) added.delete(cpMutationPlayer(player));
+  const retained = new Set(players.map(cpMutationPlayer));
+  const removed = new Set((before.players || []).map(cpMutationPlayer).filter(id => !retained.has(id)));
+  const roundsRemoved = Object.keys(before.pairings?.liveBoards || {})
+    .some(round => !Object.hasOwn(after.pairings?.liveBoards || {}, round));
   const numbers = players.map(player => Number(player.pairingNumber));
   const validStartingNumbers = numbers.every(number => Number.isSafeInteger(number) && number > 0) &&
     new Set(numbers).size === numbers.length;
   function visit(a, b, path) {
     if (cpMutationEqual(a, b)) return;
     if (path[0] === 'players' && path.length === 3 && path[2] === 'pairingNumber' && (added.size || !validStartingNumbers || !(Number(a) > 0))) return;
-    if (path.length === 2 && path[0] === 'pairings' && path[1] === 'standingsLots' && !a && cpMutationObject(b)) a = {};
+    if (path[0] === 'pairings' && path[1] === 'standingsLots') {
+      if (path.length === 2) {
+        if (!a && cpMutationObject(b)) a = {};
+        if (!b && cpMutationObject(a)) b = {};
+      }
+      if (path.length === 3 && b === undefined && !roundsRemoved && !removed.has(path[2])) return;
+    }
     const identify = cpMutationCollection(path);
     if (identify && Array.isArray(a) && Array.isArray(b)) {
       const first = cpMutationIndex(a, identify);

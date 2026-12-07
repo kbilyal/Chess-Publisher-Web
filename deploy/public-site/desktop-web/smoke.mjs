@@ -121,7 +121,6 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
         const base = row.history.get(body.baseRevision);
         if (!base) return reply({ error: 'invalid_mutation_base' }, 409);
         const result = applyTournamentOperations(tournament(row.snapshot), tournament(base), body.operations);
-        if (!result.tournament) console.error('Rejected synthetic operation', result, body.operations.map(op => op.path));
         if (!result.tournament) return reply({
           error: result.code, path: result.path, message: `Edit could not be applied. Field: ${result.path}`
         }, 409);
@@ -441,12 +440,12 @@ try {
     if (await disclosure.count() && await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
     await target.locator('#manualName').fill(name);
     await target.locator('#manualAddPlayerBtn').click();
-    await target.waitForFunction(name => getCurrentTournament().players.some(player => player.name === name), name, { timeout: 12000 }).catch(async error => {
+    await target.waitForFunction(expected => window.getCurrentTournament?.()?.players?.some(player => player.name === expected), name, { timeout: 12000 }).catch(async error => {
       console.error('Roster did not reach browser', name, await target.evaluate(() => ({
         visible: document.visibilityState,
         focus: document.activeElement?.id,
-        revision: getCurrentTournament()?.cloud?.baseRevision,
-        players: getCurrentTournament()?.players.map(player => player.name),
+        revision: window.getCurrentTournament?.()?.cloud?.baseRevision,
+        players: window.getCurrentTournament?.()?.players.map(player => player.name),
         recovery: document.getElementById('cpWebRecoveryStatus').textContent,
         jobs: cpWebStorage.keys('workspace-mutation:')
       })), tournament(original.snapshot).players.map(player => player.name));
@@ -462,12 +461,12 @@ try {
   const phone = await openDevice(userA, { mobile: true, stale: outdated });
   const expectPlayer = async (target, name) => {
     await target.bringToFront();
-    await target.waitForFunction(name => getCurrentTournament().players.some(player => player.name === name), name, { timeout: 12000 }).catch(async error => {
+    await target.waitForFunction(expected => window.getCurrentTournament?.()?.players?.some(player => player.name === expected), name, { timeout: 12000 }).catch(async error => {
       console.error('Roster did not reach browser', name, await target.evaluate(() => ({
         visible: document.visibilityState,
         focus: document.activeElement?.id,
-        revision: getCurrentTournament()?.cloud?.baseRevision,
-        players: getCurrentTournament()?.players.map(player => player.name),
+        revision: window.getCurrentTournament?.()?.cloud?.baseRevision,
+        players: window.getCurrentTournament?.()?.players.map(player => player.name),
         recovery: document.getElementById('cpWebRecoveryStatus').textContent,
         jobs: cpWebStorage.keys('workspace-mutation:')
       })), tournament(original.snapshot).players.map(player => player.name));
