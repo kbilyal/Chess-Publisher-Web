@@ -791,14 +791,14 @@ try {
   secondRow.tournament = { ...secondRow.tournament, revision: mergedRevision + 1, updatedAt: new Date().toISOString() };
   secondRow.history.set(mergedRevision + 1, structuredClone(secondRow.snapshot));
   const failedPull = await secondPage.evaluate(async () => {
-    const save = window.fileSaveTournament;
-    window.fileSaveTournament = async () => false;
+    const save = window.writePersistentState;
+    window.writePersistentState = async () => false;
     try {
       await window.cpWebRunCloudExclusive(() => window.cpCloudPullCloudToDesktop());
     } catch (error) {
       return error.message;
     } finally {
-      window.fileSaveTournament = save;
+      window.writePersistentState = save;
     }
   });
   assert.match(failedPull, /could not be saved locally/);
@@ -959,6 +959,103 @@ try {
   assert.equal(secondRow.snapshot.data.tournaments['Org B Event'].settings.city, 'Cloud edit from another device');
   assert.equal(secondRow.tournament.revision, externalBase + 1);
   await secondCtx.close();
+
+  // Two independent browser stores on the same organizer account. The first
+  // device supplies a newer complete snapshot with the older default fields omitted.
+  async function openRefreshDevice(id) {
+    const newPage = await browser.newPage();
+    await installCloudFixture(newPage, userB);
+    await seedGoogleCookieSession(newPage, userB);
+    await newPage.goto(new URL(id ? `workspace.html?cloudTournamentId=${id}` : 'workspace.html', url).href);
+    return newPage;
+  }
+  async function addRefreshPlayer(target, name) {
+    await target.locator('#tabRegistration').click();
+    const disclosure = target.locator('.cp-reg-manual-collapse-btn');
+    if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+    await target.locator('#manualName').fill(name);
+    await target.locator('#manualAddPlayerBtn').click();
+    await target.waitForFunction(name => getCurrentTournament().players.some(player => player.name === name), name);
+    await target.evaluate(async () => { await cpFlushPersistence(); await window.cpWebFlushAutosave(); });
+  }
+  const writer = await openRefreshDevice();
+  await writer.locator('#firstTournamentName').fill('Two Device Refresh');
+  await writer.locator('#cpNewTournamentCreateBtn').click();
+  await writer.locator('#main.active').waitFor();
+  await addRefreshPlayer(writer, 'First Fixture Player');
+  const refreshId = await writer.evaluate(() => getCurrentTournament().cloud.cloudTournamentId);
+  const sharedRow = rows.get(refreshId);
+  const reader = await openRefreshDevice(refreshId);
+  await reader.waitForFunction(() => getCurrentTournament()?.players.some(player => player.name === 'First Fixture Player'));
+  // Keep the second device on its original revision until the page reloads.
+  await reader.evaluate(() => { window.cpWebProbeRemoteRevision = undefined; window.cpWebQueueAutosave = undefined; });
+  await writer.evaluate(() => { window.cpWebProbeRemoteRevision = undefined; window.cpWebQueueAutosave = undefined; });
+  await addRefreshPlayer(writer, 'Second Fixture Player');
+  const olderSnapshot = await writer.evaluate(() => window.ChessPublisherCloudSyncInternals.cloudScopedSnapshot(data.currentTournament, getCurrentTournament()));
+  const olderTournament = olderSnapshot.data.tournaments['Two Device Refresh'];
+  delete olderTournament.playerKeySchema;
+  delete olderTournament.pairings.showScheduleOnPrint;
+  delete olderTournament.pairings.engine.rankCorrectionNeedsResort;
+  function advanceRefreshRevision(snapshot) {
+    sharedRow.snapshot = snapshot;
+    const revision = sharedRow.tournament.revision + 1;
+    sharedRow.tournament = { ...sharedRow.tournament, revision, updatedAt: new Date().toISOString() };
+    sharedRow.history.set(revision, structuredClone(snapshot));
+    return revision;
+  }
+  const refreshedRevision = advanceRefreshRevision(olderSnapshot);
+  const refreshConflicts = [];
+  reader.on('console', message => { if (/changed both on this PC/.test(message.text())) refreshConflicts.push(message.text()); });
+  await reader.reload();
+  await reader.bringToFront();
+  await reader.waitForFunction(revision => {
+    const tournament = getCurrentTournament();
+    return tournament?.cloud?.baseRevision === revision && tournament.players.some(player => player.name === 'Second Fixture Player');
+  }, refreshedRevision, { timeout: 20000 });
+  await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
+  await reader.evaluate(() => window.cpWebFlushAutosave());
+  assert.equal(sharedRow.tournament.revision, refreshedRevision, 'Refreshing a second device must not upload its browser defaults.');
+  assert.equal(sharedRow.snapshot.data.tournaments['Two Device Refresh'].players.length, 2);
+  assert.deepEqual(refreshConflicts, [], 'Browser defaults must not cause a Cloud conflict on reload.');
+
+  const liveSnapshot = structuredClone(sharedRow.snapshot);
+  liveSnapshot.data.tournaments['Two Device Refresh'].settings.city = 'Cloud update while open';
+  const liveRevision = advanceRefreshRevision(liveSnapshot);
+  await reader.waitForFunction(revision => getCurrentTournament().cloud.baseRevision === revision,
+    liveRevision, { timeout: 20000 });
+  await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
+  await reader.evaluate(() => window.cpWebFlushAutosave());
+  assert.equal(await reader.evaluate(() => getCurrentTournament().settings.city), 'Cloud update while open');
+  assert.equal(sharedRow.tournament.revision, liveRevision);
+  assert.deepEqual(refreshConflicts, []);
+
+  // A deliberate pull is available even with automatic synchronization off.
+  await reader.locator('.autosave-switch').click();
+  await reader.waitForFunction(() => !window.cpWebAutoSaveSyncEnabled());
+  const nextSnapshot = structuredClone(sharedRow.snapshot);
+  nextSnapshot.data.tournaments['Two Device Refresh'].settings.city = 'Cloud update while paused';
+  const manualRevision = advanceRefreshRevision(nextSnapshot);
+  await reader.locator('#cpDesktopWebUserBtn').click();
+  await reader.getByRole('button', { name: 'Pull Changes', exact: true }).click();
+  await reader.waitForFunction(revision => getCurrentTournament().cloud.baseRevision === revision, manualRevision);
+  assert.equal(await reader.evaluate(() => getCurrentTournament().settings.city), 'Cloud update while paused');
+  assert.equal(sharedRow.tournament.revision, manualRevision);
+
+  await reader.evaluate(async () => {
+    setVal('city', 'Unsynced local city');
+    await fileSaveTournament(true);
+  });
+  const conflictSnapshot = structuredClone(sharedRow.snapshot);
+  conflictSnapshot.data.tournaments['Two Device Refresh'].settings.city = 'Different Cloud city';
+  const differentRevision = advanceRefreshRevision(conflictSnapshot);
+  await reader.locator('#cpDesktopWebUserBtn').click();
+  await reader.getByRole('button', { name: 'Pull Changes', exact: true }).click();
+  await reader.locator('#cloudConflictResolverDialog').waitFor();
+  assert.equal(await reader.evaluate(() => getCurrentTournament().settings.city), 'Unsynced local city');
+  assert.equal(sharedRow.snapshot.data.tournaments['Two Device Refresh'].settings.city, 'Different Cloud city');
+  assert.equal(sharedRow.tournament.revision, differentRevision);
+  await writer.close();
+  await reader.close();
 
   console.log('Full Google-only Web workspace smoke suite passed.');
 } finally {
