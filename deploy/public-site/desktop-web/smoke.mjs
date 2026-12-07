@@ -6,7 +6,11 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 
 const [url, modules, executablePath] = process.argv.slice(2);
-const { chromium } = createRequire(`${modules}/package.json`)('playwright-core');
+const playwright = createRequire(`${modules}/package.json`)('playwright-core');
+const browserName = process.env.CP_SAVE_BROWSER || 'chromium';
+const saveOnly = Boolean(process.env.CP_SAVE_BROWSER);
+assert.ok(['chromium', 'firefox', 'webkit'].includes(browserName));
+const browserType = playwright[browserName];
 await Promise.all(['.', 'workspace.html'].map(async pagePath => {
   const markup = await (await fetch(new URL(pagePath, url))).text();
   const assets = [...markup.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="(\.\/[^"?]+\.(?:js|mjs|css))(?:\?v=([a-f0-9]+))?"/g)];
@@ -19,7 +23,7 @@ await Promise.all(['.', 'workspace.html'].map(async pagePath => {
     assert.equal(version, digest.slice(0, 10), `${path} must match the release referenced by the HTML.`);
   }));
 }));
-const browser = await chromium.launch({ executablePath });
+const browser = await browserType.launch(executablePath ? { executablePath } : {});
 const screenshotDir = process.env.CP_AUDIT_SCREENSHOT_DIR || '';
 if (screenshotDir) mkdirSync(screenshotDir, { recursive: true });
 async function snap(page, name) {
@@ -265,7 +269,68 @@ async function waitForCloudSave() {
   throw new Error(`Cloud autosave did not upload the result (records: ${rows.size}, interrupted uploads: ${failedUploads}).`);
 }
 
+async function crossBrowserSaveOnly() {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, acceptDownloads: true });
+  await installCloudFixture(page, userA);
+  await seedGoogleCookieSession(page, userA);
+  await page.goto(new URL('workspace.html', url).href);
+  await page.locator('#firstTournamentName').waitFor();
+  await page.locator('#firstTournamentName').fill('Browser workflow test');
+  await page.locator('#cpNewTournamentCreateBtn').click();
+  await page.locator('#main').waitFor();
+  assert.equal(await page.locator('#mainTournamentSelect').inputValue(), 'Browser workflow test');
+  await page.locator('#tabRegistration').click();
+  const disclosure = page.locator('.cp-reg-manual-collapse-btn');
+  if (await disclosure.count() && await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+  await page.locator('#manualName').waitFor();
+  for (const name of ['Alpha One', 'Beta Two', 'Gamma Three', 'Delta Four']) {
+    await page.locator('#manualName').fill(name);
+    await page.locator('#manualAddPlayerBtn').click();
+    await page.waitForFunction(expected => getCurrentTournament().players.some(p => p.name === expected), name);
+    await page.evaluate(() => cpFlushPersistence());
+  }
+  assert.equal(await page.evaluate(() => typeof window.showSaveFilePicker), 'undefined',
+    'This gate must exercise the browser without a native save picker.');
+  await page.locator('#fileMenuRoot > .menu-button').click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#fileMenu button[onclick^="fileSaveAsTournament"]').click()
+  ]);
+  assert.equal(download.suggestedFilename(), 'Browser workflow test.json');
+  const file = await download.path();
+  const backup = JSON.parse(readFileSync(file, 'utf8'));
+  const names = ['Alpha One', 'Beta Two', 'Gamma Three', 'Delta Four'].sort();
+  assert.equal(backup.currentTournament, 'Browser workflow test');
+  assert.deepEqual(backup.data.tournaments[backup.currentTournament].players.map(p => p.name).sort(), names);
+  assert.equal(backup.telegramGlobal?.token, undefined);
+  await page.waitForFunction(() => !cpTournamentScopedOperationBusy);
+  assert.equal(await page.evaluate(() => cpNativeTournamentFileHandle), null);
+  await page.evaluate(() => cpFlushPersistence());
+  assert.deepEqual(await page.evaluate(() => {
+    const data = JSON.parse(window.cpWebStorage.getItem('ChessPublisherProfessionalData'));
+    return data.tournaments[data.currentTournament].players.map(p => p.name).sort();
+  }), names);
+  await page.reload();
+  await page.waitForFunction(() => getCurrentTournament()?.players?.length === 4);
+  assert.deepEqual(await page.evaluate(() => getCurrentTournament().players.map(p => p.name).sort()), names);
+  // Open the downloaded bytes via the ordinary file input. The original remains read-only.
+  await page.locator('#fileMenuRoot > .menu-button').click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator('#fileMenu button[onclick^="fileOpenTournament"]').click()
+  ]);
+  await chooser.setFiles({ name: download.suggestedFilename(), mimeType: 'application/json', buffer: readFileSync(file) });
+  await page.waitForFunction(() => !cpTournamentScopedOperationBusy && cpNativeTournamentFileName === 'Browser workflow test.json');
+  assert.deepEqual(await page.evaluate(() => getCurrentTournament().players.map(p => p.name).sort()), names);
+  assert.equal(await page.evaluate(() => cpNativeTournamentFileHandle), null);
+  await page.close();
+  console.log(browserName + ': Save As, JSON download, workspace persistence, reload and file open passed.');
+}
+
 try {
+  if (saveOnly) {
+    await crossBrowserSaveOnly();
+  } else {
   // 1. Verify login page has no manual token entry and unauthenticated workspace redirects to ./
   const unauthPage = await browser.newPage();
   await installCloudFixture(unauthPage, userA, { authenticated: false });
@@ -1395,6 +1460,7 @@ try {
   await lateReader.close();
 
   console.log('Full Google-only Web workspace smoke suite passed.');
+  }
 } finally {
   await browser.close();
 }
