@@ -1,5 +1,15 @@
 # Chess-Publisher Web — Project State
 
+## TEC tie-break menu and calculation review (2026-12-07)
+
+The public Web menu must follow the Swiss and round-robin lists in questions 199 and 104 of TEC VCL4THP.13. The checklist sequence governs discovery. Standings use the tournament's saved priority as specified by FIDE C.07 Article 4. Round-robin criteria must survive save and reload and count scheduled forfeits as required by Article 15.2. Sonneborn-Berger cuts remove the contribution associated with the lowest opponent score, with the contribution as the second key. Koya uses the scheduled maximum possible score and applies half-point limits. Fore Buchholz projects final-round pairings as draws in both contributions and adjusted scores. Historical rating policies must use each registered player's saved rating periods when calculating standings.
+
+Chromium reproduced the incorrect Swiss menu grouping, dropped round-robin selections, an uncut round-robin Sonneborn-Berger value, and stale Fore Buchholz totals. The generated Web workspace now uses the same catalogue for display and selection. Its browser regression exercises 39 Swiss entries and 24 round-robin entries, including the 18 round-robin checklist entries. It also exercises the settings, a canceled mid-event rating-policy change, add and priority behavior, the six-criterion limit, and save and reload.
+
+The pinned browser Gacrux checker independently compares 35 Swiss and 17 round-robin selections on the five-round fixture. The checker identifies unsupported comparisons, including rating policies that require historical periods and mixed substitute ratings. The dedicated suites run 40 tie-break and 13 checker assertions. The local candidate is based on GitHub Web main `27983cc`. The live workspace matched the generated `430e31f` Web baseline after excluding the Cloudflare-injected script. The SYNC Freeze Guard passed for the local candidate.
+
+The public Web deployment workflow runs the tie-break regression against both the generated candidate and the deployed workspace. The live test uses an isolated browser tournament and permits only read requests to the site.
+
 ## Keep the existing Chess-Results TNR when republishing (2026-12-07)
 
 Web Publish reuses the existing TNR even when the number is saved only in Tournament Setup. Conflicting TNRs stop before Chess-Results is contacted. Reset Tournament clears rounds and results while retaining the publication identity. When an older reset detached the link, the next Publish requires recovery of the original TNR before proceeding.

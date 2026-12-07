@@ -2157,6 +2157,370 @@ html = replace_once(html, "  window.tieBreakCheckerAction=function()", """
     return "pending";
   };
   window.tieBreakCheckerAction=function()""")
+
+# The pinned catalogues already follow TEC VCL4THP.13 Q199 (Swiss) and Q104
+# (Round Robin). Use both for selection and validation, preserving stored names.
+html = replace_once(
+    html,
+    """const originalPopulateTB=window.populateTieBreakMenus;if(typeof originalPopulateTB==='function')window.populateTieBreakMenus=function(){originalPopulateTB();if(!isRoundRobinTournament(t()))return;for(const id of ['tieBreakAddSelect','standingsTieBreakSelect']){const sel=document.getElementById(id);if(!sel)continue;const have=new Set([...sel.options].map(o=>o.value));for(const name of RR_TB){if(have.has(name))continue;const o=document.createElement('option');o.value=name;o.textContent=name;sel.appendChild(o);}}};""",
+    """const originalCatalog=window.getTieBreakCatalogForTournament;
+window.getTieBreakCatalogForTournament=function(tournament=getCurrentTournament()){
+  const existing=originalCatalog(tournament);
+  if(!isRoundRobinTournament(tournament)) return existing;
+  const allowed=existing.filter(tie=>!/(?:Buchholz|\\b(?:BH|FB|AOB)\\b)/i.test(tie));
+  return [...new Set([...RR_TB,...allowed])];
+};""",
+)
+html = replace_once(
+    html,
+    """    // Group base FIDE criteria, FIDE modifier variants and additional criteria.
+    // Repeated bracketed numbers are compatibility/reference numbers, not unique
+    // formula IDs. The option value stays the existing internal canonical name.
+    const groups=new Map();
+    for(const v of available){
+      const family=tieBreakFamilyLabel(v);""",
+    """    const checklist=isRoundRobinTournament()?window.cpBeta44?.RR_TB:window.cpBeta46?.catalog;
+    const groups=new Map();
+    for(const v of available){
+      const family=checklist?.includes(v)?"TEC verification checklist":"Additional criteria";""",
+)
+html = replace_once(
+    html,
+    """  if(help){
+    help.innerHTML=isRoundRobinFormat()
+      ? "<b>Round Robin:</b> supported FIDE criteria are shown in the Article 5 alphabetical order. The number in [brackets] is a compatibility/reference number used by tournament-file and Chess-Results mappings, not a unique formula ID. Buchholz/AOB are hidden. Forfeits follow FIDE Article 15.2; Koya is RR-only."
+      : "<b>Swiss / FIDE Dutch:</b> supported FIDE criteria are shown in the Article 5 alphabetical order, with modifier variants under Article 14 and non-Article-5 entries under Additional criteria. The number in [brackets] is a compatibility/reference number used by tournament-file and Chess-Results mappings, not a unique formula ID. Buchholz/SB use Articles 14–16; Koya is not offered in Swiss.";
+  }""",
+    """  if(help){
+    const question=isRoundRobinTournament()?"Q104":"Q199";
+    help.textContent="The menu follows TEC verification checklist "+question+". Set the tournament's ranking order in the priority list.";
+  }""",
+)
+
+# Apply the Round Robin Article 15.2 encounter rules once, using the same
+# standings rows for standard and modified Sonneborn-Berger and Koya.
+html = replace_once(
+    html,
+    """  const cycles=Math.max(1,Math.round((Number(totalRounds)||roundsPerCycle)/roundsPerCycle));
+  const gamesPerPlayer=(playerCount-1)*cycles;
+  const koyaOpt=getTieBreakOptions("Koya System (KS) [87]");
+  const koyaThreshold=gamesPerPlayer*(Number(koyaOpt.koyaLimitPercent)||50)/100;""",
+    """  const announcedRounds=Number(getCurrentTournament()?.settings?.rounds)||roundsPerCycle;
+  const cycles=Math.max(1,Math.round(announcedRounds/roundsPerCycle));
+  const gamesPerPlayer=(playerCount-1)*cycles;
+  const koyaOpt=getTieBreakOptions("Koya System (KS) [87]");
+  const koyaThreshold=gamesPerPlayer*koyaOpt.koyaLimitPercent/100;""",
+)
+html = replace_once(
+    html,
+    """    p.sonneborn=regularEncounters.reduce((sum,g)=>{
+      const opponent=byId.get(g.opp);
+      return sum+(Number(opponent?.score)||0)*fidePointsFromRound(g);
+    },0);
+    p.sonnebornCut1=p.sonneborn; // RR menu exposes standard SB only.
+
+    // Rating-based ARO/TPR/PTP/APRO/APPO are calculated centrally by
+    // calculateNumberedTieBreakData() using the FIDE 2026 performance rules.
+
+    p.koya=regularEncounters.reduce((sum,g)=>{
+      const opponent=byId.get(g.opp);
+      if(!opponent || (Number(opponent.score)||0)+1e-9<koyaThreshold) return sum;
+      return sum+fidePointsFromRound(g);
+    },0);""",
+    """    const sbElements=regularEncounters.map(game=>{
+      const opponentScore=Number(byId.get(game.opp).score)||0;
+      return {sb:opponentScore*fidePointsFromRound(game),sbSignificanceScore:opponentScore,vur:false};
+    });
+    p.sonneborn=sonnebornVariable2026(sbElements);
+    p.sonnebornCut1=sonnebornVariable2026(sbElements,0,1);
+    p.sonnebornCut2=sonnebornVariable2026(sbElements,0,2);
+    p.roundRobinSonnebornElements=sbElements;
+
+    const koyaAt=threshold=>regularEncounters.reduce((sum,game)=>{
+      return Number(byId.get(game.opp).score)+1e-9>=threshold?sum+fidePointsFromRound(game):sum;
+    },0);
+    p.koya=koyaAt(koyaThreshold);
+    p.koyaByLimit=Object.fromEntries([1,2,-1,-2].map(limit=>[limit,koyaAt(gamesPerPlayer/2+limit/2)]));
+    p.standardPoints=cpStandardTieBreakPoints(p,byId,totalRounds);""",
+)
+html = replace_once(
+    html,
+    '    let rrBlackGames=(p.colors||[]).filter(c=>c==="b").length;',
+    '    let rrBlackGames=otbGames.filter(game=>game.color==="b").length;',
+)
+html = replace_once(
+    html,
+    """function rrState(){const state=originalTournamentState?originalTournamentState():tournamentState();return {state,byId:new Map((state.rows||[]).map(x=>[Number(x.id),x]))};}
+function rrSbContrib(player){const {byId}=rrState();const vals=[];for(const g of player?.rounds||[]){if(!g||!g.played||!g.opp)continue;const opp=byId.get(Number(g.opp));if(!opp)continue;vals.push((Number(fidePointsFromRound(g))||0)*(Number(opp.score)||0));}return vals;}
+function rrKoya(player,delta){const {byId}=rrState();const max=Number(getCurrentTournament()?.settings?.rounds)||1;const threshold=(max/2)+delta;let score=0;for(const g of player?.rounds||[]){if(!g||!g.played||!g.opp)continue;const opp=byId.get(Number(g.opp));if(opp&&Number(opp.score)>=threshold)score+=Number(fidePointsFromRound(g))||0;}return score;}
+const originalStandingValue=window.standingTieBreakValue;if(typeof originalStandingValue==='function')window.standingTieBreakValue=function(player,tie){const s=String(tie||'');if(!isRoundRobinTournament(t()))return originalStandingValue(player,tie);if(s==='Standard Points (STD)')return Number(player.score)||0;if(s==='Rating (RTNG)')return Number(player.rating)||0;if(s==='Reverse Rating (RTNG/R)')return -(Number(player.rating)||0);if(s==='Tournament Pairing Number (TPN)')return -(Number(player.id)||0);if(s==='Reverse Tournament Pairing Number (TPN/R)')return Number(player.id)||0;if(s.includes('Sonneborn-Berger Cut-2')){const a=rrSbContrib(player).sort((x,y)=>x-y);return a.slice(Math.min(2,a.length)).reduce((x,y)=>x+y,0);}if(s.includes('Koya System (KS/L1)'))return rrKoya(player,.5);if(s.includes('Koya System (KS/L2)'))return rrKoya(player,1);if(s.includes('Koya System (KS/L-1)'))return rrKoya(player,-.5);if(s.includes('Koya System (KS/L-2)'))return rrKoya(player,-1);return originalStandingValue(player,tie);};""",
+    r"""const originalStandingValue=window.standingTieBreakValue;
+window.standingTieBreakValue=function(player,tie){
+  if(isRoundRobinTournament(t())){
+    const text=String(tie||"");
+    const limit=text.match(/^Koya System \(KS\/L(-?[12])\)$/);
+    if(limit) return player.koyaByLimit?.[limit[1]]??0;
+    if(text==="Standard Points (STD)") return player.standardPoints??0;
+    if(text==="Tournament Pairing Number (TPN)") return -player.id;
+    if(text==="Reverse Tournament Pairing Number (TPN/R)") return player.id;
+    if(text==="Sonneborn-Berger Cut-2 (SB-C2) [85]") return player.sonnebornCut2??0;
+  }
+  return originalStandingValue(player,tie);
+};""",
+)
+html = replace_once(
+    html,
+    '    const elements=opt.countForfeits?(player.fide2026ElementsForfeits||[]):(player.fide2026ElementsStandard||player.fide2026Elements||[]);\n    return sonnebornVariable2026(elements,mod.strongest,mod.weakest);',
+    '    const elements=player.roundRobinSonnebornElements||(opt.countForfeits?(player.fide2026ElementsForfeits||[]):(player.fide2026ElementsStandard||player.fide2026Elements||[]));\n    return sonnebornVariable2026(elements,mod.strongest,mod.weakest);',
+)
+
+html = replace_once(
+    html,
+    'function calculateRoundRobinTieBreakOverrides(players,byId,totalRounds){',
+    """function cpStandardTieBreakPoints(player,byId,totalRounds){
+  return (player.rounds||[]).slice(0,totalRounds).reduce((sum,game,index)=>{
+    if(!game) return sum;
+    const points=fidePointsFromRound(game);
+    const opponent=byId.get(game.opp)?.rounds?.[index];
+    const benchmark=opponent&&!isForfeitLossRound(game)?fidePointsFromRound(opponent):0.5;
+    return sum+(points>benchmark?1:points===benchmark?0.5:0);
+  },0);
+}
+
+function calculateRoundRobinTieBreakOverrides(players,byId,totalRounds){""",
+)
+html = replace_once(
+    html,
+    """function standardPoints(p,byId,totalRounds){let s=0;for(let i=0;i<Math.min(Number(totalRounds)||0,p.rounds?.length||0);i++){const g=p.rounds?.[i];if(!g)continue;const mine=pts(g);let theirs=.5;if(g.opp&&byId.has(g.opp)){const og=byId.get(g.opp)?.rounds?.[i];theirs=og?pts(og):.5;}s+=mine>theirs+1e-9?1:mine<theirs-1e-9?0:.5;}return s;}""",
+    "const standardPoints=cpStandardTieBreakPoints;",
+)
+html = replace_once(html, "const pr=progressiveValues(p,totalRounds);", "const pr=progressiveValues(p,Math.min(totalRounds,getCompletedRounds()));")
+html = replace_once(html, "if(d==='PS')return Number(player.cp46Ps)||Number(player.progressive)||0;", "if(d==='PS')return player.cp46Ps??player.progressive??0;")
+html = replace_once(
+    html,
+    "if(d==='SB/C2')return Number(player.cp46SbC2)||0;",
+    """if(d==='SB/C2'&&isSwiss(getCurrentTournament())){
+  const elements=getTieBreakOptions(tie).countForfeits?player.fide2026ElementsForfeits:player.fide2026ElementsStandard;
+  return sonnebornVariable2026(elements||[],0,2);
+}""",
+)
+html = replace_once(
+    html,
+    "p.cp46SbC2=typeof sonnebornVariable2026==='function'?sonnebornVariable2026(p.fide2026ElementsStandard||p.fide2026Elements||[],0,2):0;",
+    "",
+)
+
+html = replace_once(
+    html,
+    """ const clone=JSON.parse(JSON.stringify(players||[])); const last=Math.max(0,(Number(totalRounds)||1)-1);
+ for(const p of clone){const g=p.rounds?.[last];if(g&&g.opp){g.points=.5;g.result='=';g.played=true;g.kind='played';}}""",
+    """ const clone=structuredClone(players);
+ const tournament=getCurrentTournament();
+ const finalRound=Number(tournament?.settings?.rounds);
+ if(finalRound>0&&finalRound<=totalRounds){
+   const maps={byKey:new Map(),byNumber:new Map(clone.map(player=>[player.id,player]))};
+   for(const player of clone){
+     if(player.key) maps.byKey.set(player.key,player);
+     if(player.sourcePlayer){
+       for(const alias of cpTRFPlayerKeyAliases(player.sourcePlayer,player.sourceIndex)) maps.byKey.set(String(alias),player);
+     }
+   }
+   const draw=(player,opponent,color)=>{
+     const last=finalRound-1;
+     player.score+=0.5-pts(player.rounds[last]);
+     player.rounds[last]={opp:opponent.id,color,points:0.5,result:"=",played:true,kind:"played"};
+   };
+   for(const board of tournament.pairings?.liveBoards?.[String(finalRound)]||[]){
+     const white=cpTRFResolveBoardPlayer(board.whiteKey,maps);
+     const black=cpTRFResolveBoardPlayer(board.blackKey,maps);
+     if(!white||!black) continue;
+     draw(white,black,"w");
+     draw(black,white,"b");
+   }
+ }""",
+)
+html = replace_once(
+    html,
+    "p.cp46Fb=Number(fp.buchholz)||0;p.cp46FbC1=Number(fp.buchholzCut1)||0;p.cp46FbC2=Number(fp.buchholzCut2)||0;p.cp46FbM1=Number(fp.buchholzMedian1)||0;p.cp46FbM2=Number(fp.buchholzMedian2)||0;",
+    "p.foreBuchholzElements=fp.fide2026ElementsStandard||[];p.foreBuchholzForfeitElements=fp.fide2026ElementsForfeits||[];",
+)
+html = replace_once(
+    html,
+    "opponents.map(o=>Number(fore.get(o.id)?.buchholz)||0)",
+    "opponents.map(o=>buchholzVariable2026(fore.get(o.id)?.fide2026ElementsStandard||[]))",
+)
+html = replace_once(
+    html,
+    "if(d==='FB')return Number(player.cp46Fb)||0;if(d==='FB/C1')return Number(player.cp46FbC1)||0;if(d==='FB/C2')return Number(player.cp46FbC2)||0;if(d==='FB/M1')return Number(player.cp46FbM1)||0;if(d==='FB/M2')return Number(player.cp46FbM2)||0;",
+    """if(d==='FB'||d.startsWith('FB/')){
+  const mod=tieBreakModifierInfo(tie);
+  const elements=getTieBreakOptions(tie).countForfeits?player.foreBuchholzForfeitElements:player.foreBuchholzElements;
+  return buchholzVariable2026(elements||[],mod.strongest,mod.weakest);
+}""",
+)
+
+html = replace_once(
+    html,
+    '  else if(text.includes("SB-C1")) weakest=1;',
+    r"""  else {
+    const fixed=text.match(/\((?:SB[-/]|FB\/|ARO\/|PS\/)([CM])([12])\)/);
+    if(fixed){
+      weakest=Number(fixed[2]);
+      if(fixed[1]==="M") strongest=weakest;
+    }
+  }""",
+)
+html = replace_once(
+    html,
+    '  return [11,68,76,80,81,84,85,87,88].includes(tieBreakId(tie));',
+    r'  return /\(RTNG(?:\/R)?\)/.test(tie)||[11,68,76,80,81,84,85,87,88].includes(tieBreakId(tie));',
+)
+html = replace_once(html, "  if(save) save.disabled=false;\n\n  if(id===68){", "  if(save) save.disabled=false;\n  body.innerHTML='';\n\n  if(id===68){")
+html = replace_once(html, "  }else if(id===80){\n    const hasCustomCuts", "  }else if(id===80 && !/\\(RTNG(?:\\/R)?\\)/.test(tie)){\n    const hasCustomCuts")
+html = replace_once(
+    html,
+    '        <b>Modifier</b><span>None</span>\n        <b>Unrated opponent</b>',
+    '        <b>Modifier</b><span>${mod.strongest?\x60Median-${mod.weakest}\x60:mod.weakest?\x60Cut-${mod.weakest}\x60:"None"}</span>\n        <b>Unrated opponent</b>',
+)
+html = replace_once(
+    html,
+    '      <details style="margin-top:10px" ${hasCustomCuts?"open":""}>',
+    '      <details style="margin-top:10px" ${mod.weakest?"hidden":hasCustomCuts?"open":""}>',
+)
+html = replace_once(html, '    const forced=rr;\n    body.innerHTML=', r'    const forced=rr||/\(DE\/P\)/.test(tie);' + "\n    body.innerHTML=")
+
+# Standings rows carry their registered player in sourcePlayer.
+html = replace_once(
+    html,
+    "function playerKey(p){return String(p?.fideId??p?.fideID??p?.localKey??p?.id??'').trim();}",
+    """function playerKey(p){
+  const player=p?.sourcePlayer||p;
+  return [player?.fideId,player?.fideID,player?.localKey,player?.id].map(value=>String(value??"").trim()).find(Boolean)||"";
+}""",
+)
+html = replace_once(html, "function historyOf(p){return (Array.isArray(p?.longEventRatingHistory)", "function historyOf(p){p=p?.sourcePlayer||p;return (Array.isArray(p?.longEventRatingHistory)")
+html = replace_once(html, "window.cpBeta70.ratingForRound(p,round)", "window.cpBeta70.ratingForRound(p?.sourcePlayer||p,round)")
+html = replace_once(
+    html,
+    "function currentStandingRound(totalRounds){const n=Math.floor(Number(totalRounds)||0);if(n>0)return n;try{return Math.max(1,Number(getCompletedRounds?.())||1);}catch(_){return 1;}}",
+    """function currentStandingRound(totalRounds){
+  const completed=Math.max(1,Number(getCompletedRounds())||1);
+  const limit=Number(totalRounds);
+  return limit>0?Math.min(limit,completed):completed;
+}""",
+)
+html, policy_hook_count = re.subn(
+    r"^ const oldSave=window\.saveTieBreakSettingsModal;.*?return oldSave\.apply\(this,arguments\);\};\n",
+    "",
+    html,
+    flags=re.M,
+)
+if policy_hook_count != 1:
+    raise SystemExit("Expected one Desktop rating policy save wrapper")
+html = replace_once(
+    html,
+    "  setTieBreakOptions(tie,next);\n  saveData();",
+    """  const ratingPolicy=window.cpBeta73?.readPolicyEditor();
+  if(ratingPolicy){
+    const tournament=getCurrentTournament();
+    const validation=window.cpBeta73.validateConfig({...tournament,tieBreakRatingPolicy:ratingPolicy});
+    if(!validation.ok){
+      const names=validation.errors.slice(0,5).map(error=>error.name||error.playerKey||"player").join(", ");
+      await appAlert("Select a valid rating period for every multi-rating player before saving.\\n\\nMissing: "+names,
+        "Tie-Break Rating Policy","warning");
+      return false;
+    }
+    window.cpBeta73.setPolicy(ratingPolicy);
+  }
+  setTieBreakOptions(tie,next);
+  saveData();""",
+)
+html = replace_once(
+    html,
+    "settingsBefore=deep(t()?.regulations?.tieBreakOptions||{})",
+    "settingsBefore=JSON.stringify([t()?.regulations?.tieBreakOptions,t()?.tieBreakRatingPolicy])",
+)
+html = replace_once(
+    html,
+    "JSON.stringify(settingsBefore)!==JSON.stringify(t()?.regulations?.tieBreakOptions||{})",
+    "settingsBefore!==JSON.stringify([t()?.regulations?.tieBreakOptions,t()?.tieBreakRatingPolicy])",
+)
+
+# Use exact descriptors that the Web's pinned Gacrux build can verify.
+html = replace_once(
+    html,
+    '    if(["WIN","WON","BPG","BWG","REP","AOB"].includes(base)) return mods.length===0;',
+    """    if(["WIN","WON","BPG","BWG","REP","STD"].includes(base)) return mods.length===0;
+    if(base==="AOB") return mods.length===0||(mods.length===1&&mods[0]==="F");""",
+)
+html = replace_once(html, '    if(base==="BH"){', '    if(base==="BH"||base==="FB"){')
+html = replace_once(
+    html,
+    '    if(id===1 || /^\\s*POINTS\\b/i.test(text)) return "PTS";',
+    r"""    if(/\(STD\)/.test(text)) return "STD";
+    if(/\(RTNG(?:\/R)?\)/.test(text)) return "";
+    if(id===1 || /^\s*POINTS\b/i.test(text)) return "PTS";
+
+    const fixed=window.cpBeta46?.descriptors.get(text);
+    if(fixed==="AOB/F") return fixed;
+    if(fixed==="FB"||fixed?.startsWith("FB/")) return getTieBreakOptions(text).countForfeits?fixed+"/P":fixed;
+    if(/^(?:ARO\/[CM]|PS\/C)[12]$/.test(fixed||"")) return fixed;
+    const koyaLimit=text.match(/\(KS\/L([+-]?[12])\)/);
+    if(koyaLimit) return "KS/L"+(Number(koyaLimit[1])>0?"+":"")+koyaLimit[1].replace(/^\+/,"");""",
+)
+html = replace_once(
+    html,
+    """    if(!checkerHasUnratedPlayers()) return {needed:false,value:null,source:"all-rated"};""",
+    """    const players=getCurrentTournament()?.players||[];
+    if(players.some(player=>window.cpBeta73?.historyOf(player)?.length)){
+      return {error:"The checker input contains one rating per player and cannot verify stored historical rating periods."};
+    }
+    if(!checkerHasUnratedPlayers()) return {needed:false,value:null,source:"all-rated"};""",
+)
+html = replace_once(
+    html,
+    """        if(descriptor!=="PTS"){
+          supported.push(descriptor);
+          supportedPairs.push({tie:String(tie),descriptor});
+        }
+        if(/^(?:ARO|TPR|PTP|APRO|APPO)(?:\\/|$)/.test(descriptor)){
+          const sub=checkerRatingSubstitute(tie);
+          if(sub.error) unsupported.push({tie:String(tie),descriptor:String(descriptor),reason:sub.error});
+          else if(sub.needed) ratingRequests.push({tie:String(tie),descriptor:String(descriptor),value:sub.value});
+        }""",
+    r"""        if(/^(?:ARO|TPR|PTP|APRO|APPO)(?:\/|$)/.test(descriptor)){
+          const sub=checkerRatingSubstitute(tie);
+          if(sub.error){
+            unsupported.push({tie:String(tie),descriptor,reason:sub.error});
+            continue;
+          }
+          if(sub.needed) ratingRequests.push({tie:String(tie),descriptor,value:sub.value});
+        }
+        if(descriptor!=="PTS") supportedPairs.push({tie:String(tie),descriptor});""",
+)
+html = replace_once(
+    html,
+    "    const supported=[],supportedPairs=[],unsupported=[],ratingRequests=[];",
+    "    const supportedPairs=[],unsupported=[],ratingRequests=[];",
+)
+html = replace_once(
+    html,
+    """    return {ties,descriptors:["PTS",...supported],supported,supportedPairs,unsupported,unratedRating,ratingRequests};""",
+    """    const conflictingRatings=new Set(distinct.length>1?ratingRequests.map(item=>item.tie):[]);
+    const comparablePairs=supportedPairs.filter(item=>!conflictingRatings.has(item.tie));
+    const supported=comparablePairs.map(item=>item.descriptor);
+    return {ties,descriptors:["PTS",...supported],supported,supportedPairs:comparablePairs,unsupported,unratedRating,ratingRequests};""",
+)
+html = replace_once(
+    html,
+    "      p.rating,p.fed,p.joinedFromRound\n",
+    "      p.rating,p.fed,p.joinedFromRound,p.longEventRatingHistory\n",
+)
+html = replace_once(
+    html,
+    "      ties:plan.ties,descriptors:plan.descriptors,options,players,boards,",
+    "      ties:plan.ties,descriptors:plan.descriptors,options,players,boards,ratingPolicy:t.tieBreakRatingPolicy,",
+)
 html = replace_once(html, '      try{\n        if(runtime.state!=="ready"||runtime.busy)return;',
     '      runtime.autoTimer=null;\n      try{\n        if(runtime.state!=="ready"||runtime.busy)return;')
 html = replace_once(html, '    }finally{runtime.busy=false;renderStatus();}\n  }\n\n  function scheduleAutoCheck',

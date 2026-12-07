@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+Keep the generated and live Web tie-break smoke checks in the public workspace deployment. They verify TEC checklist order for Swiss and round-robin, exact Gacrux mappings, settings and mid-event confirmation, and criterion persistence after reload. Keep the fixture isolated from production tournament data.
+
 Keep the Web Chess-Results regression that republishes on the original TNR after rating changes and round reset, including a TNR saved only in Tournament Setup and an older detached link.
 
 Keep the Web player update checks for personal-field subsets, frozen preview values, date-effective K-Factor, verified zero handling, and rollback after a failed save.

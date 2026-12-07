@@ -190,6 +190,7 @@ jobs:
           curl --fail --silent --show-error --retry 6 --retry-connrefused http://127.0.0.1:8793/app/ >/dev/null
           node "$web_app/fide-cache-smoke.mjs" http://127.0.0.1:8793/app/ "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"
           node "$web_app/pdf-export-smoke.mjs" http://127.0.0.1:8793/app/ "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"
+          node "$web_app/tiebreak-smoke.mjs" http://127.0.0.1:8793/app/ "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"
           node "$web_app/smoke.mjs" http://127.0.0.1:8793/app/ "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"
 
       - name: Archive screenshot of compact registration for PR review
@@ -371,6 +372,19 @@ jobs:
           done
           for attempt in 1 2 3; do
             if node deploy/public-site/desktop-web/smoke.mjs "$PUBLIC_ORIGIN/app/?build=$GITHUB_SHA-$attempt" "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then sleep 10; fi
+          done
+          exit 1
+
+      - name: Verify live Swiss and round-robin tie-breaks
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cf.outputs.configured == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if node deploy/public-site/desktop-web/tiebreak-smoke.mjs "$PUBLIC_ORIGIN/app/" "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"; then
               exit 0
             fi
             if [[ "$attempt" -lt 3 ]]; then sleep 10; fi

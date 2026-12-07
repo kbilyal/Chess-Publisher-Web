@@ -53,6 +53,8 @@
     "fideSync": "20/20 PASS reported",
     "fideTieBreak2026": "40/40 PASS reported (Cases A-L + Art. 16)",
     "tieBreakChecker": "13/13 PASS reported",
+    "webTecTieBreakMenuAndOptions": "Local Chromium candidate on 27983cc: 39 Swiss and 24 round-robin menu calculations, options and reload. The bundled Gacrux worker corroborated 35 Swiss and 17 round-robin fixture selections. The Article 16 suite ran 40/40 assertions from the checkout path containing spaces.",
+    "webTecTieBreakReleaseGate": "Deploy Public Website runs the isolated tie-break regression before deployment and against the live Web workspace. The pre-release workspace matched the 430e31f deployment and reproduced the Swiss menu order defect.",
     "playerParity": "12/12 PASS reported",
     "chessResultsBridge": "PASS: desktop-workspace Chromium retry/Admin/Upload Data smoke, Companion and Worker contracts, workerd SQLite durability, and live official GETSID comparison. Official Test TNR 1548947 successfully created, published and updated. Admin and Upload Data verified.",
     "chessResultsAutomaticCreatorId": "Worker fixture coverage for automatic assignment, concurrent registration, stable retries, publication and organizer isolation. Live Chess-Results test acceptance pending.",

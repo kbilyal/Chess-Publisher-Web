@@ -1,5 +1,10 @@
 # Production Parity Matrix
 
+## TEC tie-break Web release check (2026-12-07)
+
+- The candidate starts from public Web main `27983cc`. Web Full main is `f7206796`. Before release, the live Web workspace matched the generated `430e31f` document after removing the Cloudflare-injected script. All 13 referenced asset versions matched their contents. The fallback Worker version is `1f26d185-26f8-46ff-80d3-ce432cd2d50a`. [Previous public deployment](https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/47830325470)
+- The Swiss menu-order regression failed on the live baseline and passed on the candidate. Verify the deployed menu and standings in Chromium using the isolated tournament fixture and the live Gacrux runtime. The fixture blocks production writes.
+
 ## Web menu icon release check (2026-12-06)
 
 - The icon candidate is based on public Web main `4b2beb1`. Web Full main is `f7206796`. The live Web workspace matched all six checked assets from `60e6c6a`, including `workspace.css` at SHA-256 `bdeb3614adab0cf2c8520144d00c3c9f9aaeb96805182579f6fedb87d2e08113`. Arbiter Companion reported `4b2beb1`. [Public site baseline](https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/47555589861) · [Companion baseline](https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/47560319712)
