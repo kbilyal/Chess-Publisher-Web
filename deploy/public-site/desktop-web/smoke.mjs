@@ -184,7 +184,9 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
     if (match) {
       const row = rows.get(match[1]);
       if (!row || (method === 'GET' && match[2] && !row.snapshot)) return reply({ error: 'not_found' }, 404);
-      if (method === 'GET') return reply({ ok: true, ...row });
+      if (method === 'GET') return match[2]
+        ? reply({ ok: true, snapshot: row.snapshot, tournament: row.tournament })
+        : reply({ ok: true, tournament: row.tournament });
       if (method === 'PUT' && match[2]) {
         if (row.unconfirmedWrites) {
           row.unconfirmedWrites += 1;
@@ -1007,6 +1009,47 @@ try {
   const sharedRow = rows.get(refreshId);
   const reader = await openRefreshDevice(refreshId);
   await reader.waitForFunction(() => getCurrentTournament()?.players.some(player => player.name === 'First Fixture Player'));
+  assert.equal(await writer.locator('#autosaveToggle').isChecked(), true);
+  assert.equal(await reader.locator('#autosaveToggle').isChecked(), true);
+
+  // An offline change is saved locally, then uploaded automatically when the
+  // connection returns. An already open device keeps its player search intact.
+  const offlineCity = 'City saved while offline';
+  const priorLiveRevision = sharedRow.tournament.revision;
+  await writer.context().setOffline(true);
+  await writer.locator('#tabMain').click();
+  await writer.locator('#city').fill(offlineCity);
+  await writer.waitForFunction(city => getCurrentTournament()?.settings.city === city, offlineCity);
+  assert.equal(await writer.evaluate(() => document.activeElement?.id), 'city', 'Typing must autosave without leaving the field.');
+  await writer.locator('#cpWebCloudSaveStatus[data-cp-cloud-state="offline"]').waitFor({ state: 'attached' });
+  assert.equal(sharedRow.tournament.revision, priorLiveRevision);
+  await reader.bringToFront();
+  await reader.locator('#tabRegistration').click();
+  const currentSearch = reader.locator('#fideSearch');
+  await currentSearch.fill('Keep the current player search');
+  await writer.context().setOffline(false);
+  await reader.waitForFunction(city => getCurrentTournament()?.settings.city === city,
+    offlineCity, { timeout: 10000 });
+  assert.equal(await currentSearch.inputValue(), 'Keep the current player search');
+  assert.equal(await reader.evaluate(() => document.activeElement?.id), 'fideSearch');
+  assert.equal(sharedRow.tournament.revision, priorLiveRevision + 1);
+
+  // Idle checks read metadata, not the full tournament document on every tick.
+  await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
+  const readsFor = suffix => request => request.method() === 'GET' &&
+    new URL(request.url()).pathname === `/api/v1/cloud/tournaments/${refreshId}${suffix}`;
+  const isMetadataResponse = response => readsFor('')(response.request()) && response.ok();
+  // Let any checkpoint from the just-applied update finish before measuring
+  // the next idle check.
+  await reader.waitForResponse(isMetadataResponse);
+  let idleSnapshotReads = 0;
+  const countSnapshotReads = request => { if (readsFor('/snapshot')(request)) idleSnapshotReads++; };
+  reader.on('request', countSnapshotReads);
+  await reader.waitForResponse(isMetadataResponse);
+  reader.off('request', countSnapshotReads);
+  assert.equal(idleSnapshotReads, 0, 'An unchanged revision should not require a snapshot read.');
+  await currentSearch.clear();
+  await currentSearch.blur();
 
   // Hold the local write that saves a confirmed Cloud revision, then add a
   // player and let both the registration checkpoint and the debounce capture.
@@ -1044,7 +1087,6 @@ try {
   assert.deepEqual(sharedRow.snapshot.data.tournaments['Two Device Refresh'].players.map(player => player.name),
     ['First Fixture Player', firstDuringSave, secondDuringSave], 'A registration during a slow sync checkpoint must reach Cloud.');
   await reader.bringToFront();
-  await reader.reload();
   await reader.waitForFunction(playerName => getCurrentTournament()?.players.some(player => player.name === playerName),
     secondDuringSave, { timeout: 20000 });
   // Keep the second device on its original revision until the page reloads.
@@ -1114,6 +1156,17 @@ try {
 
   await reader.evaluate(async () => {
     setVal('city', 'Unsynced local city');
+    saveAll();
+    const stored = () => JSON.parse(window.cpWebStorage.getItem('ChessPublisherProfessionalData'));
+    const savedCity = stored().tournaments[data.currentTournament].settings.city;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    try { document.dispatchEvent(new Event('visibilitychange')); }
+    finally { delete document.visibilityState; }
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    if (!leaving.defaultPrevented || stored().tournaments[data.currentTournament].settings.city !== savedCity) {
+      throw new Error('Pausing autosave must preserve the previous checkpoint when the page is hidden or closed.');
+    }
     await fileSaveTournament(true);
   });
   const conflictSnapshot = structuredClone(sharedRow.snapshot);

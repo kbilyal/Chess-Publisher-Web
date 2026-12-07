@@ -3,16 +3,21 @@
 
   const pending = new Map();
   const blocked = new Map();
+  const receiveInterval = 2000;
+  const editableField = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([readonly]):not(#fideSearch), textarea:not([readonly]), [contenteditable="true"]';
   let timer;
   let running;
   let retryDelay = 2500;
   let authBlocked = false;
   let exclusivePending = 0;
   let inboundRunning = false;
+  let nextReceiveAttempt = 0;
+  let receiveRetryDelay = receiveInterval;
   let refreshOnLoadPending = false;
   let showedConflict = false;
   let statusState = 'ok';
   const automaticEnabled = () => window.cpWebAutoSaveSyncEnabled?.() !== false;
+  window.cpWebHasFocusedTournamentEdit = () => !!document.activeElement?.matches?.(editableField);
 
   function setCloudStatus(value, state = statusState) {
     if (blocked.size && state !== 'expired') {
@@ -36,7 +41,7 @@
     }
   }
 
-  function schedule(delay = 1250) {
+  function schedule(delay = 500) {
     if (!pending.size || authBlocked || !automaticEnabled()) return;
     clearTimeout(timer);
     timer = setTimeout(flush, delay);
@@ -300,11 +305,13 @@
   // same exclusive, revision-guarded Cloud pipeline used by the chief arbiter.
   async function receiveRemoteChanges({ onLoad = refreshOnLoadPending } = {}) {
     const allowed = () => !authBlocked && (onLoad || automaticEnabled()) && navigator.onLine;
-    if (inboundRunning || !allowed() || !data?.tournaments?.[data.currentTournament]?.cloud?.cloudTournamentId
+    if (inboundRunning || !allowed() || Date.now() < nextReceiveAttempt
+      || !data?.tournaments?.[data.currentTournament]?.cloud?.cloudTournamentId
       || document.visibilityState === 'hidden' || running || exclusivePending > 0
       || window.__cpOnlineCloudBusy || !window.cpWebProbeRemoteRevision || !window.cpWebReceiveRemoteRevision) return;
-    if (document.activeElement?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]')) return;
+    if (window.cpWebHasFocusedTournamentEdit()) return;
     inboundRunning = true;
+    const recovering = receiveRetryDelay !== receiveInterval;
     if (onLoad) refreshOnLoadPending = false;
     const check = async () => {
       const ticket = await window.cpWebProbeRemoteRevision({ allowPaused: onLoad });
@@ -349,12 +356,18 @@
     try {
       if (onLoad) await window.cpWebRunCloudExclusive(check);
       else await check();
+      nextReceiveAttempt = 0;
+      receiveRetryDelay = receiveInterval;
+      if (recovering) await reconcileBlockedAndStatus();
     } catch (error) {
       if (authBlocked) return;
       if (Number(error?.status) === 401 || Number(error?.status) === 403) {
         authBlocked = true;
         setCloudStatus('Session expired · Sign in again', 'expired');
       } else {
+        if (onLoad) refreshOnLoadPending = true;
+        nextReceiveAttempt = Date.now() + receiveRetryDelay;
+        receiveRetryDelay = Math.min(30000, receiveRetryDelay * 2);
         console.warn('Automatic Cloud receive:', error);
         if (!running && statusState !== 'conflict') {
           setCloudStatus(automaticEnabled() ? 'Cloud refresh pending · Retrying automatically' : 'Cloud refresh unavailable · Try again', 'pending');
@@ -368,6 +381,7 @@
   };
   window.addEventListener('online', () => {
     retryDelay = 2500;
+    nextReceiveAttempt = 0;
     schedule(0);
     void receiveRemoteChanges();
   });
@@ -377,14 +391,21 @@
     if (event.persisted) void window.cpWebRefreshOpenTournament();
     else void receiveRemoteChanges();
   });
-  const inboundTimer = window.setInterval(() => void receiveRemoteChanges(), 5000);
+  const inboundTimer = window.setInterval(() => void receiveRemoteChanges(), receiveInterval);
   window.cpWebOnAuthCleared?.(() => window.clearInterval(inboundTimer));
   window.addEventListener('pagehide', () => {
     if (pending.size && !authBlocked && automaticEnabled() && navigator.onLine) flush();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { schedule(0); void receiveRemoteChanges(); }
+    if (document.visibilityState === 'visible') {
+      nextReceiveAttempt = 0;
+      schedule(0);
+      void receiveRemoteChanges();
+    }
     else if (document.visibilityState === 'hidden' && pending.size && !authBlocked && automaticEnabled() && navigator.onLine) flush();
+  });
+  document.addEventListener('focusout', event => {
+    if (event.target?.matches?.(editableField)) setTimeout(() => void receiveRemoteChanges(), 0);
   });
   document.addEventListener('DOMContentLoaded', () => {
     const toggle = document.getElementById('autosaveToggle');
