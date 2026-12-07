@@ -7,10 +7,13 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { createShield } from './server.mjs';
 import { digest, manifestName } from './release.mjs';
+import {fixture} from './fide-fixture.mjs';
+const fixtureId='f'.repeat(64);
+const fideStore={status:()=>({id:fixtureId,period:'2026-12'}),archive:async(id,type)=>id===fixtureId?fixture({std:2823,rapid:2801,blitz:2860}[type],true):null};
 
 const [root, modules, executablePath] = process.argv.slice(2);
 if (!root || !modules) throw Error('Usage: generated-smoke.mjs APP_DIRECTORY PLAYWRIGHT_MODULE_DIRECTORY [CHROME]');
-const server = await createShield({root,manifestHash:digest(await readFile(join(root,manifestName))),port:0,qa:true});
+const server = await createShield({root,manifestHash:digest(await readFile(join(root,manifestName))),port:0,qa:true,fideStore});
 const origin='http://127.0.0.1:'+server.address().port;
 const {chromium}=createRequire(join(modules,'package.json'))('playwright-core');
 let browser;
@@ -37,6 +40,14 @@ try {
   await page.locator('#cpNewTournamentCreateBtn').click();
   await page.locator('#main').waitFor();
   await page.locator('#tabRegistration').click();
+  await page.evaluate(async()=>{document.activeElement?.blur();await window.cpShieldFideRefresh();});
+  await page.waitForFunction(()=>window.cpBeta72RatingLists?.activeGeneration&&window.cpBeta72RatingLists?.searchLocal('1503014').length===1,undefined,{timeout:60000});
+  const cached=await page.evaluate(()=>window.cpBeta72RatingLists.searchLocal('1503014')[0]);
+  assert.equal(Number(cached.std),2823);
+  assert.equal(Number(cached.rapid),2801);
+  assert.equal(Number(cached.blitz),2860);
+  assert.equal(await page.evaluate(()=>window.cpBeta72RatingLists.searchLocal('Magnus Carlsen')[0]?.fideId),'1503014');
+  console.log('Offline Shield FIDE cache: all three ratings indexed and searchable with network blocked.');
   const disclosure=page.locator('.cp-reg-manual-collapse-btn');
   if(await disclosure.count() && await disclosure.getAttribute('aria-expanded')==='false') await disclosure.click();
   for(const name of ['Alpha One','Beta Two','Gamma Three','Delta Four']){
@@ -74,6 +85,8 @@ try {
   await reopened.goto(origin+'/app/workspace.html');
   await reopened.waitForFunction(()=>getCurrentTournament()?.players?.length===4&&getCurrentTournament()?.pairings?.liveBoards?.['1']?.length===2);
   assert.deepEqual(await reopened.evaluate(()=>getCurrentTournament().pairings.liveBoards['1'].map(b=>b.result)),result.results);
+  await reopened.waitForFunction(()=>window.cpBeta72RatingLists?.searchLocal('1503014').length===1);
+  assert.equal(Number(await reopened.evaluate(()=>window.cpBeta72RatingLists.searchLocal('1503014')[0].std)),2823);
   console.log('Packaged isolated QA workspace smoke PASS: four players, real Gacrux pairing, two results, reload; blocked external requests:',blocked);
 } finally {
   await browser?.close();

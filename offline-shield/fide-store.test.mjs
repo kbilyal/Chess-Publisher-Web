@@ -3,21 +3,9 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {crc32,deflateRawSync} from 'node:zlib';
+import {fixture} from './fide-fixture.mjs';
 import {createFideStore,validateArchive,publishedPeriod} from './fide-store.mjs';
 
-function fixture(rating=1700) {
-  const name=Buffer.from('list.txt');
-  const raw=Buffer.from('ID Name Rating\n'+Array.from({length:80},(_,i)=>String(100000+i)+' Test Player '+rating+'\n').join(''));
-  const packed=deflateRawSync(raw), local=Buffer.alloc(30), central=Buffer.alloc(46), end=Buffer.alloc(22);
-  local.writeUInt32LE(0x04034b50,0);local.writeUInt16LE(20,4);local.writeUInt16LE(8,8);
-  local.writeUInt32LE(crc32(raw),14);local.writeUInt32LE(packed.length,18);local.writeUInt32LE(raw.length,22);local.writeUInt16LE(name.length,26);
-  central.writeUInt32LE(0x02014b50,0);central.writeUInt16LE(20,4);central.writeUInt16LE(20,6);central.writeUInt16LE(8,10);
-  central.writeUInt32LE(crc32(raw),16);central.writeUInt32LE(packed.length,20);central.writeUInt32LE(raw.length,24);central.writeUInt16LE(name.length,28);
-  end.writeUInt32LE(0x06054b50,0);end.writeUInt16LE(1,8);end.writeUInt16LE(1,10);
-  end.writeUInt32LE(central.length+name.length,12);end.writeUInt32LE(local.length+name.length+packed.length,16);
-  return Buffer.concat([local,name,packed,central,name,end]);
-}
 test('official month and ZIP structural integrity',()=>{
   assert.equal(publishedPeriod('<h1>Download December 2026 FRL</h1>'),'2026-12');
   assert.throws(()=>publishedPeriod('unavailable'),/publication month/);

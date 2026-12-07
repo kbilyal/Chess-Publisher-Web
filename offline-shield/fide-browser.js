@@ -31,6 +31,7 @@
     }catch(e){console.debug('Shield FIDE import deferred:',e.message);}
     finally{busy=false;}
   }
+  window.cpShieldFideRefresh=check;
   window.addEventListener('load',()=>setTimeout(check,8000),{once:true});
   setInterval(check,60000);
 })();
