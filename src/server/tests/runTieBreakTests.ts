@@ -5,6 +5,7 @@
  * Matrix: Cases A through L + Full Article 16 Verification
  */
 
+import { pathToFileURL } from 'node:url';
 import {
   calculateTournamentStandings,
   calculateAllTieBreaks,
@@ -438,7 +439,7 @@ export async function runAllTieBreakTests() {
   }
 }
 
-if (import.meta.url.endsWith(process.argv[1])) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runAllTieBreakTests().catch(err => {
     console.error('Test runner failed:', err);
     process.exit(1);
