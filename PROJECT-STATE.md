@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Fetch the current Web release and Cloud revision on reload (2026-12-07)
+
+The public Web sign-in and workspace pages request a fresh document on navigation. Their script and stylesheet URLs identify the released contents. The deployed workspace check verifies the response cache policy and compares the referenced assets with the hashes in the document.
+
+Reloading a Cloud-linked tournament checks the latest revision even when AutoSave & Sync is paused. That refresh can save the incoming version locally. Conflicting edits remain available for review. Automatic synchronization still follows the saved preference. Chromium reproduced a stale roster after a reload while paused and verifies the new roster, manual pull, and conflict preservation.
+
 ## Confirm private Cloud before Chess-Results publication (2026-12-07)
 
 The public Web workspace could upload players to Chess-Results while private Cloud still held an older roster. Publish now saves and confirms the tournament in private Cloud before requesting a new TNR. It confirms the exact roster and TNR again before uploading the XML. After Chess-Results confirms the upload, Web saves the publication details and confirms the resulting Cloud revision. These checks are part of the explicit Publish action, including when AutoSave & Sync is paused.

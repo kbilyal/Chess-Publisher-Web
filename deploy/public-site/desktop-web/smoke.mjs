@@ -7,6 +7,18 @@ import { runInNewContext } from 'node:vm';
 
 const [url, modules, executablePath] = process.argv.slice(2);
 const { chromium } = createRequire(`${modules}/package.json`)('playwright-core');
+await Promise.all(['.', 'workspace.html'].map(async pagePath => {
+  const markup = await (await fetch(new URL(pagePath, url))).text();
+  const assets = [...markup.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="(\.\/[^"?]+\.(?:js|mjs|css))(?:\?v=([a-f0-9]+))?"/g)];
+  assert.ok(assets.length >= 2, 'The release HTML must reference its bundled assets.');
+  await Promise.all(assets.map(async ([, path, version]) => {
+    assert.ok(version, `The release HTML must use a versioned URL for ${path}.`);
+    const response = await fetch(new URL(`${path}?v=${version}`, url));
+    assert.ok(response.ok, `Could not load deployed asset ${path}.`);
+    const digest = createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex');
+    assert.equal(version, digest.slice(0, 10), `${path} must match the release referenced by the HTML.`);
+  }));
+}));
 const browser = await chromium.launch({ executablePath });
 const screenshotDir = process.env.CP_AUDIT_SCREENSHOT_DIR || '';
 if (screenshotDir) mkdirSync(screenshotDir, { recursive: true });
@@ -1079,6 +1091,18 @@ try {
   // A deliberate pull is available even with automatic synchronization off.
   await reader.locator('.autosave-switch').click();
   await reader.waitForFunction(() => !window.cpWebAutoSaveSyncEnabled());
+  const reloadSnapshot = structuredClone(sharedRow.snapshot);
+  const reloadTournament = reloadSnapshot.data.tournaments['Two Device Refresh'];
+  reloadTournament.players.push({ ...reloadTournament.players[0],
+    name: 'Cloud Registered While Paused', localKey: 'local:cloud-paused-player', pairingNumber: 5 });
+  const pausedReloadRevision = advanceCloudFixture(sharedRow, reloadSnapshot);
+  await reader.reload();
+  await reader.waitForFunction(revision => getCurrentTournament()?.cloud?.baseRevision === revision &&
+    getCurrentTournament().players.some(player => player.name === 'Cloud Registered While Paused'),
+    pausedReloadRevision, { timeout: 12000 });
+  assert.equal(await reader.evaluate(() => window.cpWebAutoSaveSyncEnabled()), false);
+  assert.equal(sharedRow.tournament.revision, pausedReloadRevision, 'A paused browser reload must pull without uploading.');
+
   const nextSnapshot = structuredClone(sharedRow.snapshot);
   nextSnapshot.data.tournaments['Two Device Refresh'].settings.city = 'Cloud update while paused';
   const manualRevision = advanceCloudFixture(sharedRow, nextSnapshot);
@@ -1095,6 +1119,10 @@ try {
   const conflictSnapshot = structuredClone(sharedRow.snapshot);
   conflictSnapshot.data.tournaments['Two Device Refresh'].settings.city = 'Different Cloud city';
   const differentRevision = advanceCloudFixture(sharedRow, conflictSnapshot);
+  await reader.reload();
+  await reader.locator('#cpWebCloudSaveStatus[data-cp-cloud-state="conflict"]').waitFor({ state: 'attached' });
+  assert.equal(await reader.evaluate(() => getCurrentTournament().settings.city), 'Unsynced local city');
+  assert.equal(sharedRow.tournament.revision, differentRevision, 'Reload must leave valid edits from another session available for review.');
   await reader.locator('#cpDesktopWebUserBtn').click();
   await reader.getByRole('button', { name: 'Pull Changes', exact: true }).click();
   await reader.locator('#cloudConflictResolverDialog').waitFor();

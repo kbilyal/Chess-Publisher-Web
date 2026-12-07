@@ -1,0 +1,8 @@
+/app/
+  Cache-Control: no-store
+/app/index.html
+  Cache-Control: no-store
+/app/workspace
+  Cache-Control: no-store
+/app/workspace.html
+  Cache-Control: no-store
