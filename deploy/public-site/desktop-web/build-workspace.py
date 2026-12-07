@@ -115,6 +115,350 @@ html = replace_once(
       if(result.startingListRatingsChanged) cpMarkStartingListRankingChanged();
       // Player-data changes invalidate the stored Round-1 signature naturally.''',
 )
+# The Web dialog applies the exact fields and source records shown in its preview.
+html = replace_once(
+    html, '''        <div style="display:grid;grid-template-columns:repeat(3,minmax(180px,1fr));gap:9px 18px">
+          <label><input id="registeredFideFieldName"''',
+    '''        <div class="cp-player-update-fields">
+          <label><input id="registeredFideFieldName"''',
+)
+html = html.replace('Press Start test to preview changes.', 'Press Preview Changes to review the update.')
+html = replace_once(
+    html, '  if(modal){ cpMarkTournamentScopedModal(modal); modal.style.display="flex"; }\n}\n\nfunction closeRegisteredPlayersFideUpdateDialog()',
+    '''  window.cpBeta89?.invalidateSelection('',false);
+  if(modal){ cpMarkTournamentScopedModal(modal); modal.style.display="flex"; }
+}
+
+function closeRegisteredPlayersFideUpdateDialog()''',
+)
+html = replace_once(
+    html, '  cpClearTournamentScopedModal(modal);\n}\n\nfunction getRegisteredFideUpdateOptions()',
+    '''  cpClearTournamentScopedModal(modal);
+  window.cpBeta89?.invalidateSelection('',false);
+}
+
+function getRegisteredFideUpdateOptions()''',
+)
+html = replace_once(
+    html, 'function tournamentKey(){return text(window.data?.currentTournament||\'\').trim();}',
+    '''function tournamentKey(){
+  const t=getCurrentTournament();
+  return JSON.stringify([data.currentTournament,t?.settings?.startDate,t?.settings?.endDate,t?.players]);
+}''',
+)
+html = replace_once(
+    html, '''function capturePreview(result,options){
+  const changes=Array.isArray(result?.changes)?result.changes:[];
+  const ratingSelected=!!options?.rating;
+  if(!ratingSelected){
+    selectionSession=null;
+    renderMessage('Player subset selection is available when Rating international is included in Start test.',true);
+    return;
+  }''',
+    '''function capturePreview(result,options,lookup){
+  const changes=Array.isArray(result?.changes)?result.changes:[];''',
+)
+html = replace_once(
+    html, '    optionsSignature:optionsSignature(options),\n    detectedIds:',
+    '''    optionsSignature:optionsSignature(options),
+    context:cpCaptureTournamentContext(),
+    lookup:structuredClone(lookup),
+    detectedIds:''',
+)
+html = replace_once(
+    html, "if(manualRunMode==='test'&&!applyChanges)capturePreview(result,options);",
+    "if(manualRunMode==='test'&&!applyChanges)capturePreview(result,options,lookup);",
+)
+html = replace_once(
+    html, 'function invalidateSelection(message){selectionSession=null;activeApplySelection=null;renderMessage(message,true);}',
+    'function invalidateSelection(message,show=true){selectionSession=null;activeApplySelection=null;renderMessage(message,show);}',
+)
+html = replace_once(
+    html, '  if(!selectionSession)return null; // Existing all-player update remains available without a preview.',
+    "  if(!selectionSession)return {error:'Use Preview Changes before applying player updates.'};",
+)
+html = replace_once(
+    html, '  if(tournamentKey()!==selectionSession.tournamentKey){',
+    '  if(!cpIsTournamentContextCurrent(selectionSession.context)||tournamentKey()!==selectionSession.tournamentKey){',
+)
+html = html.replace(
+    'Start test again', 'Preview Changes again',
+).replace('since Start test', 'since the preview')
+html = replace_once(
+    html, '    const lookup=await lookupRegisteredPlayersInFideDirectory(registeredIds);\n    if(window.cpBeta53) await window.cpBeta53.applyDateEffectiveRatings(t,lookup,options,registeredIds,new Date());',
+    '''    const lookup=applyChanges
+      ?window.cpBeta89.session.lookup
+      :await lookupRegisteredPlayersInFideDirectory(registeredIds,options);
+    if(!applyChanges&&window.cpBeta53) await window.cpBeta53.applyDateEffectiveRatings(t,lookup,options,registeredIds,new Date());''',
+)
+html = replace_once(
+    html, '    if(window.cpBeta54) await window.cpBeta54.verifyBeforeRequestedConsistency(t,options,registeredIds,new Date());',
+    '    if(!applyChanges&&window.cpBeta54) await window.cpBeta54.verifyBeforeRequestedConsistency(t,options,registeredIds,new Date());',
+)
+html = replace_once(
+    html, '    const result=evaluateRegisteredFideUpdate(t,lookup,options,applyChanges);',
+    '''    const checkpoint=applyChanges?await cpBeginCriticalMutationCheckpoint("Update Registered Players"):null;
+    if(applyChanges&&!checkpoint) return;
+    if(!cpIsTournamentContextCurrent(operationContext))throw new Error("Tournament changed before the player update could be saved.");
+    let result;
+    try{
+      result=evaluateRegisteredFideUpdate(t,lookup,options,applyChanges);
+      if(applyChanges){
+        if(result.rankingDataChanged) cpMarkStartingListRankingChanged();
+        // The commit writes recovery and queues Cloud only after saving succeeds.
+        cpStateRevision++;
+        stateDirty=true;
+      }
+    }catch(error){
+      if(checkpoint)await cpRestoreCriticalMutationCheckpoint(checkpoint,{showAlert:false,reason:"player-update-failed"});
+      throw error;
+    }
+    if(applyChanges&&!await cpCommitCriticalMutationCheckpoint(checkpoint)){
+      setRegisteredFideUpdateResult("The update could not be saved. The previous tournament was restored.",true);
+      return;
+    }''',
+)
+html = replace_once(
+    html, '''      if(result.startingListRatingsChanged) cpMarkStartingListRankingChanged();
+      // Player-data changes invalidate the stored Round-1 signature naturally.
+      // Swiss requires Resort; Round Robin requires roster re-finalization first. Resort remains a
+      // separate manual action exactly as in v1.63.
+      saveData();
+      if(!await cpPersistCriticalMutation("Update Registered Players")){
+        throw new Error("Updated player data could not be saved to the managed tournament file.");
+      }
+''',
+    '',
+)
+html = replace_once(
+    html, 'async function lookupRegisteredPlayersInFideDirectory(registeredIds){',
+    'async function lookupRegisteredPlayersInFideDirectory(registeredIds,options={}){',
+)
+html = replace_once(
+    html, '''  if(fideMainDb.size){
+    const byId=new Map();
+    for(const id of registeredIds){
+      const ref=fideMainDb.get(id);
+      if(ref) byId.set(id,ref);
+    }
+    return {byId,source:"browser FIDE cache",requested:registeredIds.length};
+  }
+  throw new Error("FIDE data is not available. Start Chess-Publisher with the supplied launcher (ChessPublisher.bat) and run Download and update FIDE Databases first.");''',
+    '''  const byId=new Map();
+  for(const id of registeredIds){
+    const ref=fideMainDb.get(id);
+    if(ref) byId.set(id,ref);
+  }
+  const needsIdentity=options.name||options.title||options.birth||options.sex||options.fed||options.setZero;
+  if(needsIdentity&&window.cpBeta72RatingLists?.searchDirectory){
+    const missing=registeredIds.filter(id=>!byId.has(id));
+    for(let i=0;i<missing.length;i+=6){
+      await Promise.all(missing.slice(i,i+6).map(async id=>{
+        const rows=await window.cpBeta72RatingLists.searchDirectory(id,1);
+        const ref=rows.find(row=>String(row.fideId)===id&&String(row.name||'').trim());
+        if(ref)byId.set(id,ref);
+      }));
+    }
+  }
+  return {byId,source:"FIDE browser lists and directory",requested:registeredIds.length};''',
+)
+html = replace_once(
+    html, '  let startingListRatingsChanged=0;',
+    '''  let rankingDataChanged=false;
+  const updatedOfficialIds=new Set();
+  const seenIds=new Set(),duplicates=new Set();
+  for(const p of t?.players||[]){
+    const id=String(p?.fideId||'').trim();
+    if(seenIds.has(id))duplicates.add(id);
+    seenIds.add(id);
+  }
+  let duplicateIds=0;''',
+)
+html = replace_once(
+    html, "    const ref=lookup?.byId?.get?.(fideId);\n    if(!ref){notFound++;continue;}",
+    "    if(duplicates.has(fideId)){duplicateIds++;continue;}\n    const ref=lookup?.byId?.get?.(fideId);\n    if(!ref||ref.fideUpdateMatched===false){notFound++;continue;}",
+)
+html = replace_once(
+    html, '''        addChange(bg?'Официален рейтинг':'Official Rating',oldValue,newValue,()=>assignOfficialRating(p,newValue,{sourceType:window.cpBeta53?.provenanceSource?.(type)||type,reason:'consistency-update'}));''',
+    '''        addChange(bg?'Официален рейтинг':'Official Rating',oldValue,newValue,()=>{
+          assignOfficialRating(p,newValue,{sourceType:lookup.ratingPeriodKey?`FIDE ${typeLabel} ${lookup.ratingPeriodKey}`:type,reason:'consistency-update'});
+          p.officialRatingSource=type;
+          p.officialRatingUpdatedAt=new Date().toISOString();
+          updatedOfficialIds.add(fideId);
+        });''',
+)
+html = replace_once(html, '            startingListRatingsChanged++;', '            rankingDataChanged=true;')
+html = replace_once(
+    html, "if(newValue)addChange(bg?'Име':'Name',oldValue,newValue,()=>{p.name=newValue;});",
+    "if(newValue)addChange(bg?'Име':'Name',oldValue,newValue,()=>{p.name=newValue;rankingDataChanged=true;});",
+)
+html = replace_once(
+    html, "const oldValue=String(p.title||'').trim().toUpperCase(),newValue=String(ref.title||ref.wTitle||'').trim().toUpperCase();if(newValue)addChange(bg?'Титла':'Title',oldValue||'-',newValue,()=>{p.title=newValue;});",
+    "const oldValue=normalizePlayerTitle(p.title),newValue=normalizePlayerTitle(ref.title)||normalizePlayerTitle(ref.wTitle);if(newValue)addChange(bg?'Титла':'Title',oldValue||'-',newValue,()=>{p.title=newValue;rankingDataChanged=true;});",
+)
+html = replace_once(
+    html, "if(newValue&&newValue!=='FIDE')addChange('FED'",
+    "if(/^[A-Z]{3}$/.test(newValue))addChange('FED'",
+)
+html = replace_once(
+    html, "    if(options?.birth){const oldValue=String(p.birth||'-').trim()||'-',newValue=String(ref.birth||'-').trim()||'-';if(/^(?:19\\d{2}|20[0-3]\\d)$/.test(newValue))addChange(bg?'Рожд.':'Birth',oldValue,newValue,()=>{p.birth=newValue;});else birthUnavailable++;}",
+    '''    if(options?.birth){
+      const oldValue=normalizeImportedBirth(p.birth).value;
+      const newValue=normalizeImportedBirth(ref.birth).value;
+      if(newValue==='-')birthUnavailable++;
+      else{
+        const [year,month,day]=newValue.split('/');
+        const [oldYear,oldMonth]=oldValue.split('/');
+        const lessSpecific=year===oldYear&&(month==='00'||(month===oldMonth&&day==='00'));
+        if(!lessSpecific)addChange(bg?'Рожд.':'Birth',oldValue,newValue,()=>{p.birth=newValue;});
+      }
+    }''',
+)
+html = replace_once(
+    html, "    if(applyChanges&&options?.rating){p.officialRatingSource=type;p.officialRatingUpdatedAt=new Date().toISOString();}\n    if(applyChanges) syncTournamentProvenance(p);",
+    '    if(applyChanges&&playerChanges.length) syncTournamentProvenance(p);',
+)
+html = replace_once(
+    html, 'kUnavailable,startingListRatingsChanged};',
+    'kUnavailable,rankingDataChanged,updatedOfficialIds,duplicateIds};',
+)
+html = replace_once(
+    html, '  // Finish with the same quick counters',
+    '''  if(result.duplicateIds) report+=`\\n${bg?"Пропуснати с дублиран FIDE ID":"Skipped with duplicate FIDE ID"}: ${result.duplicateIds}\\n`;
+  // Finish with the same quick counters''',
+)
+html = replace_once(
+    html, '    setRegisteredFideUpdateResult(summary);',
+    '''    setRegisteredFideUpdateResult(summary
+      +(options.k?`\\n${bg?"Без публикуван K-Factor":"K-Factor unavailable"}: ${result.kUnavailable}`:'')
+      +(result.duplicateIds?`\\n${bg?"Пропуснати с дублиран FIDE ID":"Skipped with duplicate FIDE ID"}: ${result.duplicateIds}`:''));''',
+)
+html = replace_once(
+    html, "if(e.available||options.setZero) annotateOfficialPlayer(p,e,periodKey);",
+    "if(result.updatedOfficialIds?.has(id)) annotateOfficialPlayer(p,e,periodKey);",
+)
+html = replace_once(
+    html, 'function parseTargetRatings(text,ids){',
+    'function parseTargetRatings(text,ids,{type,kFactors}={}){',
+)
+html = replace_once(
+    html, '    if(row&&String(row.fideId)===id) result.set(id,Number(row.rating)||0);',
+    '''    if(row&&String(row.fideId)===id){
+      result.set(id,Number(row.rating)||0);
+      if(kFactors){
+        const verifiedRow=window.cpBeta72RatingLists?.parseFixedWidthLine(line,type,'');
+        if(verifiedRow?.fideId===id&&verifiedRow.rating===row.rating&&verifiedRow.k>0)kFactors.set(id,verifiedRow.k);
+      }
+    }''',
+)
+html = replace_once(
+    html, 'async function historyCachePut(type,periodKey,ratings,ids,sourceUrl){',
+    'async function historyCachePut(type,periodKey,ratings,ids,sourceUrl,kFactors){',
+)
+html = replace_once(
+    html, '    queriedIds:normalizeIds(ids),ratings:obj,',
+    '    queriedIds:normalizeIds(ids),ratings:obj,kFactors:Object.fromEntries(kFactors||[]),',
+)
+html = replace_once(
+    html, 'async function loadRatings(type,periodKey,ids){',
+    'async function loadRatings(type,periodKey,ids,{needK=false}={}){',
+)
+html = replace_once(
+    html, "    if(current) return {ratings:current,sourceUrl:'current FIDE cache',from:'current-cache'};",
+    '''    if(current){
+      const kFactors=new Map();
+      for(const id of current.keys()){
+        const row=fideMainDb.get(id);
+        if(row?.[`${type}Period`]===periodKey&&Number(row[`${type}K`])>0)kFactors.set(id,Number(row[`${type}K`]));
+      }
+      return {ratings:current,kFactors,sourceUrl:'current FIDE cache',from:'current-cache'};
+    }''',
+)
+html = replace_once(
+    html, '''  try{
+    const cached=await historyCacheGet(type,periodKey);
+    if(cacheCovers(cached,ids)) return {ratings:mapFromSnapshot(cached,ids),sourceUrl:String(cached.sourceUrl||''),from:'historical-cache'};
+  }catch(err){ console.warn('Historical FIDE cache read warning:',err); }''',
+    '''  let cachedList=null;
+  try{
+    const cached=await historyCacheGet(type,periodKey);
+    if(cacheCovers(cached,ids)){
+      const kFactors=new Map(Object.entries(cached.kFactors||{}));
+      cachedList={ratings:mapFromSnapshot(cached,ids),kFactors,sourceUrl:String(cached.sourceUrl||''),from:'historical-cache'};
+      if(!needK||cached.kFactors) return cachedList;
+    }
+  }catch(err){ console.warn('Historical FIDE cache read warning:',err); }''',
+)
+html = replace_once(
+    html, '''  }catch(err){
+    throw new Error(`The required FIDE ${LABELS[type]} list for ${periodLabel(periodKey)} could not be downloaded. The consistency check was not run with a different list.`);
+  }
+  if(!response.ok) throw new Error(`The required FIDE ${LABELS[type]} list for ${periodLabel(periodKey)} is unavailable (HTTP ${response.status}). The consistency check was not run with a different list.`);''',
+    '''  }catch(err){
+    if(cachedList) return cachedList;
+    throw new Error(`The required FIDE ${LABELS[type]} list for ${periodLabel(periodKey)} could not be downloaded. The consistency check was not run with a different list.`);
+  }
+  if(!response.ok){
+    if(cachedList) return cachedList;
+    throw new Error(`The required FIDE ${LABELS[type]} list for ${periodLabel(periodKey)} is unavailable (HTTP ${response.status}). The consistency check was not run with a different list.`);
+  }''',
+)
+html = replace_once(
+    html, '''  const ratings=parseTargetRatings(text,ids);
+  try{ await historyCachePut(type,periodKey,ratings,ids,url); }catch(err){ console.warn('Historical FIDE cache save warning:',err); }
+  return {ratings,sourceUrl:url,from:'official-archive'};''',
+    '''  const kFactors=new Map();
+  const ratings=parseTargetRatings(text,ids,{type,kFactors});
+  try{ await historyCachePut(type,periodKey,ratings,ids,url,kFactors); }catch(err){ console.warn('Historical FIDE cache save warning:',err); }
+  return {ratings,kFactors,sourceUrl:url,from:'official-archive'};''',
+)
+html = replace_once(
+    html, '''async function applyDateEffectiveRatings(t,lookup,options,ids,checkDate=new Date()){
+  if(!options?.rating) return lookup;''',
+    '''async function applyDateEffectiveRatings(t,lookup,options,ids,checkDate=new Date()){
+  if(!options?.rating&&!options?.k) return lookup;''',
+)
+html = replace_once(
+    html, 'const loaded=await loadRatings(type,target.periodKey,ids);',
+    'const loaded=await loadRatings(type,target.periodKey,ids,{needK:!!options.k});',
+)
+html = replace_once(
+    html, '    ref[availableField]=rating>0;\n    byId.set(id,ref);',
+    '''    ref[availableField]=rating>0;
+    ref[`${type}K`]=Number(loaded.kFactors?.get(id))||0;
+    ref.fideUpdateMatched=original.has(id)||rating>0;
+    byId.set(id,ref);''',
+)
+html = replace_once(
+    html, '''async function verifyBeforeRequestedConsistency(t,options,ids,checkDate=new Date()){
+  if(!options?.rating){''',
+    '''async function verifyBeforeRequestedConsistency(t,options,ids,checkDate=new Date()){
+  if(!options?.rating&&!options?.k){''',
+)
+html = replace_once(
+    html, 'async function applyEffectiveLookup(lookup,type,periodKey,ids){',
+    'async function applyEffectiveLookup(lookup,type,periodKey,ids,needK=false){',
+)
+html = replace_once(
+    html, '''  const standard=await window.cpBeta53.loadRatings('std',String(periodKey||''),ids||[...lookup.byId.keys()]);
+  for(const [id,ref] of lookup.byId.entries()) annotateReference(ref,type,standard.ratings.get(String(id))||0);''',
+    '''  const standard=await window.cpBeta53.loadRatings('std',String(periodKey||''),ids||[...lookup.byId.keys()],{needK});
+  for(const [id,ref] of lookup.byId.entries()){
+    annotateReference(ref,type,standard.ratings.get(String(id))||0);
+    if(ref[`${type}Fallback`]){
+      ref.fideUpdateMatched=true;
+      ref[`${type}K`]=Number(standard.kFactors?.get(String(id)))||0;
+    }
+  }''',
+)
+html = replace_once(
+    html, '    if(!options?.rating) return out;',
+    '    if(!options?.rating&&!options?.k) return out;',
+)
+html = replace_once(
+    html, '    return applyEffectiveLookup(out,type,periodKey,ids);',
+    '    return applyEffectiveLookup(out,type,periodKey,ids,!!options.k);',
+)
 dialog = re.search(
     r'<!-- NEW TOURNAMENT / OPEN EXISTING -->.*?<style id="cpNewTournamentLayoutStyle">.*?</style>',
     html,

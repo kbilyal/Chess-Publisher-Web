@@ -1,5 +1,13 @@
 # Chess-Publisher Web — Project State
 
+## Verify and apply selected player updates (2026-12-07)
+
+The Web dialog previews individual changes for Name, Title, Federation, Date or Year of Birth, Gender, K-Factor, and ratings. Apply uses the same verified source values and player selection as the preview. Changing the options, roster, or tournament dates requires a new preview. A failed save restores the last checkpoint.
+
+K-Factor follows the selected date-effective list and uses Standard when an Effective Rapid or Blitz rating falls back to Standard. The update preserves a more precise birth date when FIDE supplies only the same year. Explicit rating zeroing applies only to a verified player with no effective rating. Duplicate FIDE IDs are skipped and reported.
+
+The dialog scrolls its contents while keeping Preview Changes and Apply Selected Updates reachable on short screens.
+
 ## Apply reviewed FIDE ratings to the Starting List (2026-12-07)
 
 Applying a registered player's Effective Rapid update previously changed the official rating used for reporting and left the Starting List rating stale. The Web review now previews both fields by default and applies them to the selected players. Clear the Starting List option to apply an official-only update. The update uses the verified date-effective FIDE value and the existing Standard fallback.
