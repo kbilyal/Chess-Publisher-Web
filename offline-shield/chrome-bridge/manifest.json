@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "ChessPublisher Offline Shield TEST bridge",
+  "version": "0.1.0",
+  "description": "Temporary explicit read-only transfer from authenticated ChessPublisher Web to local TEST Shield. No background access.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chess-publisher.org/app/*"
+      ],
+      "js": [
+        "connect.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ]
+}

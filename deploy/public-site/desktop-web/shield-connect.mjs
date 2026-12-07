@@ -56,12 +56,14 @@ async function connect(){
   window.appAlert?.('Read-only tournament copy saved to Shield. No Cloud data was changed.','Offline Shield','info');
 }
 if(typeof window!=='undefined'&&location.origin===origin&&location.pathname.startsWith('/app/')){
-  document.addEventListener('DOMContentLoaded',()=>{
-    if(!window.cpDesktopWebAllowed)return;
+  const install=()=>{
+    if(!window.cpDesktopWebAllowed||document.getElementById('cpShieldConnect'))return;
     const menu=document.querySelector('#classicMenuBar');
     if(!menu)return;
     const b=document.createElement('button');b.type='button';b.textContent='Connect Shield…';b.id='cpShieldConnect';
     b.addEventListener('click',async()=>{b.disabled=true;try{await connect();}catch(e){window.appAlert?.(e.message,'Offline Shield','warning');}finally{b.disabled=false;}});
     menu.append(b);
-  },{once:true});
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});
+  else install();
 }

@@ -77,6 +77,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
         let connect = NSMenuItem(title:"Connect Google / current tournament (TEST)",action:#selector(openAccount),keyEquivalent:"")
         connect.target = self
         menu.addItem(connect)
+        let browserBridge = NSMenuItem(title:"Show Chrome / Edge test bridge folder",action:#selector(showBrowserBridge),keyEquivalent:"")
+        browserBridge.target = self
+        menu.addItem(browserBridge)
         menu.addItem(.separator())
         let quit = NSMenuItem(title:"Quit Offline Shield TEST",action:#selector(quitApp),keyEquivalent:"q")
         quit.target = self
@@ -112,6 +115,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
     @objc private func openAccount() {
         guard serverHealthy() else { return }
         NSWorkspace.shared.open(URL(string:origin+"/shield/connect#"+accountToken)!)
+    }
+    @objc private func showBrowserBridge() {
+        NSWorkspace.shared.open(resource.appendingPathComponent("ChromeBridge",isDirectory:true))
     }
     @objc private func quitApp() { NSApplication.shared.terminate(nil) }
     private func showError(_ message:String) {

@@ -16,6 +16,8 @@ cp -R "$qa_app" "$app/Contents/Resources/app"
 cp "$manifest" "$app/Contents/Resources/manifest.sha256"
 cp "$source_dir"/{server,release,journal,recovery,fide-store,account-bridge}.mjs "$app/Contents/Resources/shield/"
 cp "$source_dir/connect.html" "$app/Contents/Resources/shield/"
+node "$source_dir/chrome-bridge/build.mjs" "$app/Contents/Resources/ChromeBridge"
+node --check "$app/Contents/Resources/ChromeBridge/connect.js"
 cp "$(command -v node)" "$app/Contents/Resources/node"
 chmod +x "$app/Contents/Resources/node"
 file "$app/Contents/Resources/node" | grep -q arm64
