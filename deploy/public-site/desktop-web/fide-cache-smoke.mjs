@@ -169,7 +169,87 @@ try {
   await page.locator(results).filter({ hasText: 'Chakar, Bilyal' }).filter({ hasText: 'Bilyal, Kyamran' }).waitFor({ state: 'attached' });
   mockFideSearchEnabled = false;
 
-  console.log('Web FIDE search, complete activation, rollback and browser cache restore passed.');
+  // Use a verified date-specific fixture where one player has Rapid and the
+  // other uses the Effective Rapid fallback to Standard.
+  await page.evaluate(async () => {
+    const periodKey = '2024-12';
+    const ids = ['3000000', '3000001'];
+    const db = await openFideCacheDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(FIDE_CACHE_STORE, 'readwrite');
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+      const store = tx.objectStore(FIDE_CACHE_STORE);
+      for (const [type, ratings] of [
+        ['rapid', { [ids[0]]: 1825, [ids[1]]: 0 }],
+        ['std', { [ids[0]]: 1890, [ids[1]]: 1610 }]
+      ]) {
+        store.put({ version: 1, type, periodKey, queriedIds: ids, ratings }, cpBeta53.cacheKey(type, periodKey));
+      }
+    });
+    const t = getCurrentTournament();
+    t.settings.startDate = `${periodKey}-07T10:00`;
+    t.settings.endDate = `${periodKey}-08T10:00`;
+    t.players = [
+      { fideId: ids[0], name: 'Rapid Rating Fixture', rating: 1450, officialRating: 1450, pairingNumber: 2 },
+      { fideId: ids[1], name: 'Standard Fallback Fixture', rating: 1500, officialRating: 1500, pairingNumber: 1 }
+    ];
+    for (const p of t.players) p.ratingListSnapshot = { rapid: p.rating };
+    refreshEverything();
+    await fileSaveTournament(true);
+  });
+  const startingRating = name => page.locator('#registeredBody tr').filter({ hasText: name }).locator('td').nth(3);
+  const firstPlayer = 'Rapid Rating Fixture';
+  const secondPlayer = 'Standard Fallback Fixture';
+  const startingNumbers = await page.evaluate(() => getCurrentTournament().players.map(p => p.pairingNumber));
+  const report = page.locator('#registeredFideUpdateResult');
+  const selection = page.locator('#cpBeta89SubsetRows');
+  const preview = async () => {
+    await page.locator('#registeredFideUpdateTest').click();
+    await report.filter({ hasText: 'Test complete' }).waitFor();
+  };
+  const apply = async () => {
+    await page.locator('#registeredFideUpdateApply').click();
+    await page.locator('#appMessageModal').filter({ hasText: 'Update complete' }).waitFor();
+    await page.locator('#appMessageOk').click();
+  };
+
+  await page.locator('#btnUpdateRegisteredFromFide').click();
+  await page.locator('#ratingListReviewBody').filter({ hasText: firstPlayer }).waitFor();
+  await page.getByRole('button', { name: 'Apply Selected Updates…' }).click();
+  await page.locator('#registeredFideUpdateRapid').check();
+  for (const id of ['registeredFideFieldK', 'registeredFideFieldBirth', 'registeredFideFieldSex']) {
+    await page.locator(`#${id}`).uncheck();
+  }
+  await preview();
+  assert.equal(await startingRating(firstPlayer).textContent(), '1450', 'Preview must leave the Starting List untouched.');
+  await selection.getByRole('checkbox', { name: new RegExp(secondPlayer) }).uncheck();
+  await apply();
+  assert.equal(await startingRating(firstPlayer).textContent(), '1825', 'Applying Effective Rapid must update the Starting List.');
+  assert.equal(await startingRating(secondPlayer).textContent(), '1500', 'Respect the selected set of players.');
+
+  const startingListOption = page.locator('#registeredFideUpdateStartingListRating');
+  assert.equal(await startingListOption.isChecked(), true);
+  await startingListOption.uncheck();
+  await preview();
+  await apply();
+  assert.equal(await page.evaluate(() => getCurrentTournament().players[1].officialRating), 1610);
+  assert.equal(await startingRating(secondPlayer).textContent(), '1500', 'An official-only update keeps the existing Starting List rating.');
+
+  await startingListOption.check();
+  await preview();
+  await selection.getByText('Starting List Rating: 1500 → 1610').waitFor();
+  await apply();
+  assert.equal(await startingRating(secondPlayer).textContent(), '1610', 'An already-current Official Rating must not hide a stale Starting List rating.');
+  assert.equal(await page.evaluate(() => getPairingEngineConfig().firstRoundRegistrationNeedsResort), true);
+  assert.deepEqual(await page.evaluate(() => getCurrentTournament().players.map(p => p.pairingNumber)), startingNumbers);
+  await page.locator('#registeredFideUpdateClose').click();
+  await page.reload();
+  await page.locator('#tabRegistration').click();
+  assert.equal(await startingRating(firstPlayer).textContent(), '1825');
+  assert.equal(await startingRating(secondPlayer).textContent(), '1610');
+
+  console.log('Web FIDE search, cache activation, rollback, reload, and reviewed Starting List updates passed.');
 } finally {
   await browser.close();
 }

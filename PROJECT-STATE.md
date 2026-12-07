@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Apply reviewed FIDE ratings to the Starting List (2026-12-07)
+
+Applying a registered player's Effective Rapid update previously changed the official rating used for reporting and left the Starting List rating stale. The Web review now previews both fields by default and applies them to the selected players. Clear the Starting List option to apply an official-only update. The update uses the verified date-effective FIDE value and the existing Standard fallback.
+
+Starting List changes use the same resort rules as Edit Player. Chromium checks the preview, selected players, official-only updates, a stale Starting List rating after an earlier official update, pairing number preservation, and reload.
+
 ## Live autosave and Cloud updates in open Web sessions (2026-12-07)
 
 AutoSave & Sync starts on for a new browser session and honors a saved choice to pause it. Setup text fields save after a brief pause in typing, including while the field is still focused. Changes reach browser recovery storage first and queue an upload after a short debounce. The browser retries pending saves when it reconnects. A paused session keeps its last saved checkpoint when the page is hidden or closed.
