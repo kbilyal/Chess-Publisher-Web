@@ -1,6 +1,7 @@
 import { readFile,writeFile } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { digest } from './release.mjs';
+import { fileURLToPath } from 'node:url';
 
 // Deliberately modifies ONLY a generated developer artifact, never application
 // source or the public web build. Server requires explicit --qa and CSP.
@@ -23,5 +24,7 @@ const script=`(() => {
   },{once:true});
 })();\n`;
 await writeFile(join(root,'shield-qa.js'),script,{flag:'wx'});
-await writeFile(path,html.replace('<head>','<head>\n<script src="./shield-qa.js?v='+digest(script).slice(0,10)+'"></script>'));
+const fideScript=await readFile(fileURLToPath(new URL('./fide-browser.js',import.meta.url)),'utf8');
+await writeFile(join(root,'shield-fide.js'),fideScript,{flag:'wx'});
+await writeFile(path,html.replace('<head>','<head>\n<script src="./shield-qa.js?v='+digest(script).slice(0,10)+'"></script>\n<script defer src="./shield-fide.js?v='+digest(fideScript).slice(0,10)+'"></script>'));
 console.log('Prepared isolated test workspace (no real authentication or Cloud access)');

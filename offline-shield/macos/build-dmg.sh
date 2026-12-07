@@ -14,7 +14,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/shield"
 cp "$source_dir/macos/Info.plist" "$app/Contents/Info.plist"
 cp -R "$qa_app" "$app/Contents/Resources/app"
 cp "$manifest" "$app/Contents/Resources/manifest.sha256"
-cp "$source_dir"/{server,release,journal,recovery}.mjs "$app/Contents/Resources/shield/"
+cp "$source_dir"/{server,release,journal,recovery,fide-store}.mjs "$app/Contents/Resources/shield/"
 cp "$(command -v node)" "$app/Contents/Resources/node"
 chmod +x "$app/Contents/Resources/node"
 file "$app/Contents/Resources/node" | grep -q arm64

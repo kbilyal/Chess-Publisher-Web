@@ -21,6 +21,9 @@ private func startServer() throws {
                          resource.appendingPathComponent("app").path, digest, String(port), "--qa"]
     var env = ProcessInfo.processInfo.environment
     env["CP_SHIELD_LAUNCH_ID"] = launchID
+    if !CommandLine.arguments.contains("--self-test") {
+        env["CP_SHIELD_FIDE_DIR"] = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChessPublisher Offline Shield TEST/FIDE").path
+    }
     env["CP_SHIELD_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
     process.environment = env
     process.standardOutput = handle
