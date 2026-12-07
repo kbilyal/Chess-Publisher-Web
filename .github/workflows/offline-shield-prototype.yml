@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test offline-shield/shield.test.mjs offline-shield/recovery.test.mjs offline-shield/fide-store.test.mjs
+      - run: node --test offline-shield/shield.test.mjs offline-shield/recovery.test.mjs offline-shield/fide-store.test.mjs offline-shield/account-bridge.test.mjs
   generated-workspace:
     runs-on: ubuntu-latest
     timeout-minutes: 20

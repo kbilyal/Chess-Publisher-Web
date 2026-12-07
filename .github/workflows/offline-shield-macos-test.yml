@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Run journal and recovery regression
-        run: node --test offline-shield/shield.test.mjs offline-shield/recovery.test.mjs offline-shield/fide-store.test.mjs
+        run: node --test offline-shield/shield.test.mjs offline-shield/recovery.test.mjs offline-shield/fide-store.test.mjs offline-shield/account-bridge.test.mjs
       - name: Build exact normal Web release and local engine
         run: |
           bash deploy/public-site/pairing-preview/build.sh "$RUNNER_TEMP/cp-browser-engine"
@@ -56,7 +56,7 @@ jobs:
         run: |
           test "$(uname -m)" = arm64
           test "$(node -p process.arch)" = arm64
-          node --test offline-shield/shield.test.mjs offline-shield/recovery.test.mjs offline-shield/fide-store.test.mjs
+          node --test offline-shield/shield.test.mjs offline-shield/recovery.test.mjs offline-shield/fide-store.test.mjs offline-shield/account-bridge.test.mjs
       - name: Build, sign and mount-test native macOS disk image
         run: bash offline-shield/macos/build-dmg.sh "$RUNNER_TEMP/qa/app" "$RUNNER_TEMP/qa/manifest.sha256" "$RUNNER_TEMP/dmg"
       - uses: actions/upload-artifact@v4
