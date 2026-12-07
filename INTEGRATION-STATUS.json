@@ -13,6 +13,7 @@
     "requiresFinalReaudit": true
   },
   "regressionStatus": {
+    "publicAppReloadFreshness": "Checks the cache policy and release asset hashes for the Web documents. Independent browser sessions verify a newer Cloud roster on reload with AutoSave & Sync paused, plus preservation of distinct Local and Cloud edits.",
     "publicAppChessResultsCloudCheckpoint": "The generated browser regression verifies private Cloud confirmation of the roster before GETKEY and XML upload, the TNR and publication receipt in Cloud, convergence in active and fresh browser sessions, and Cloud-only retry after an interrupted receipt save.",
     "publicAppRosterCheckpointQueue": "Two Chromium sessions verify that a registration made while a prior Cloud revision is checkpointed to IndexedDB still uploads and reaches the second device after reload. Pulls preserve assigned pairing numbers and receive a late entry without changing existing boards or scores.",
     "publicAppCrossDeviceRefresh": "Two independent Chromium sessions exercise a newer Cloud roster on reload, a subsequent update while the workspace stays open, manual Pull Changes with AutoSave & Sync paused, and explicit review of concurrent edits.",

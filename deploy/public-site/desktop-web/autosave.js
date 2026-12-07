@@ -9,6 +9,7 @@
   let authBlocked = false;
   let exclusivePending = 0;
   let inboundRunning = false;
+  let refreshOnLoadPending = false;
   let showedConflict = false;
   let statusState = 'ok';
   const automaticEnabled = () => window.cpWebAutoSaveSyncEnabled?.() !== false;
@@ -297,14 +298,16 @@
 
   // Read only while idle/visible, and reconcile newer revisions through the
   // same exclusive, revision-guarded Cloud pipeline used by the chief arbiter.
-  async function receiveRemoteChanges() {
-    if (inboundRunning || authBlocked || !automaticEnabled() || !navigator.onLine
+  async function receiveRemoteChanges({ onLoad = refreshOnLoadPending } = {}) {
+    const allowed = () => !authBlocked && (onLoad || automaticEnabled()) && navigator.onLine;
+    if (inboundRunning || !allowed() || !data?.tournaments?.[data.currentTournament]?.cloud?.cloudTournamentId
       || document.visibilityState === 'hidden' || running || exclusivePending > 0
       || window.__cpOnlineCloudBusy || !window.cpWebProbeRemoteRevision || !window.cpWebReceiveRemoteRevision) return;
     if (document.activeElement?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]')) return;
     inboundRunning = true;
-    try {
-      const ticket = await window.cpWebProbeRemoteRevision();
+    if (onLoad) refreshOnLoadPending = false;
+    const check = async () => {
+      const ticket = await window.cpWebProbeRemoteRevision({ allowPaused: onLoad });
       if (!ticket) return;
       // A local correction can resolve a collision even when the remote
       // revision stays unchanged. Suppress only the exact conflicting content.
@@ -315,11 +318,13 @@
       const conflict = blocked.get(ticket.name);
       const alreadyReported = conflict && conflict.internalId === live.cloud?.internalId &&
         conflict.hash === hash && conflict.inboundRevision === ticket.revision;
-      if (alreadyReported || authBlocked || !automaticEnabled() || !navigator.onLine
-        || document.visibilityState === 'hidden' || running || exclusivePending > 0
-        || window.__cpOnlineCloudBusy) return;
-      await window.cpWebRunCloudExclusive(async () => {
-        const received = await window.cpWebReceiveRemoteRevision(ticket);
+      if (alreadyReported || !allowed() || document.visibilityState === 'hidden') return;
+      const apply = async () => {
+        const received = await window.cpWebReceiveRemoteRevision(ticket, { pullOnly: onLoad && !automaticEnabled() });
+        if (onLoad && received?.skipped && !received.localChanges &&
+          data?.currentTournament === ticket.name && Number(data.tournaments[ticket.name]?.cloud?.baseRevision) < ticket.revision) {
+          refreshOnLoadPending = true;
+        }
         if (received?.conflict && !authBlocked) {
           blocked.set(ticket.name, { hash, internalId: live.cloud?.internalId, inboundRevision: received.revision || ticket.revision });
         }
@@ -337,7 +342,13 @@
             }
           }
         }
-      });
+      };
+      if (onLoad) await apply();
+      else if (!running && exclusivePending === 0 && !window.__cpOnlineCloudBusy) await window.cpWebRunCloudExclusive(apply);
+    };
+    try {
+      if (onLoad) await window.cpWebRunCloudExclusive(check);
+      else await check();
     } catch (error) {
       if (authBlocked) return;
       if (Number(error?.status) === 401 || Number(error?.status) === 403) {
@@ -345,18 +356,27 @@
         setCloudStatus('Session expired · Sign in again', 'expired');
       } else {
         console.warn('Automatic Cloud receive:', error);
-        if (!running && statusState !== 'conflict') setCloudStatus('Cloud refresh pending · Retrying automatically', 'pending');
+        if (!running && statusState !== 'conflict') {
+          setCloudStatus(automaticEnabled() ? 'Cloud refresh pending · Retrying automatically' : 'Cloud refresh unavailable · Try again', 'pending');
+        }
       }
     } finally { inboundRunning = false; }
   }
-  window.cpWebRefreshOpenTournament = receiveRemoteChanges;
+  window.cpWebRefreshOpenTournament = () => {
+    refreshOnLoadPending = !!data?.tournaments?.[data.currentTournament]?.cloud?.cloudTournamentId;
+    return receiveRemoteChanges();
+  };
   window.addEventListener('online', () => {
     retryDelay = 2500;
     schedule(0);
     void receiveRemoteChanges();
   });
   window.addEventListener('focus', () => void receiveRemoteChanges());
-  window.addEventListener('pageshow', () => { schedule(0); void receiveRemoteChanges(); });
+  window.addEventListener('pageshow', event => {
+    schedule(0);
+    if (event.persisted) void window.cpWebRefreshOpenTournament();
+    else void receiveRemoteChanges();
+  });
   const inboundTimer = window.setInterval(() => void receiveRemoteChanges(), 5000);
   window.cpWebOnAuthCleared?.(() => window.clearInterval(inboundTimer));
   window.addEventListener('pagehide', () => {

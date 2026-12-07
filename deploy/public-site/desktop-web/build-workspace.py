@@ -1109,7 +1109,7 @@ for relative in adapters:
       }
     }
 
-    async function pullCloudToDesktop(){''',
+    async function pullCloudToDesktop({canApply}={}){''',
         )
         js = replace_once(
             js,
@@ -1128,6 +1128,7 @@ for relative in adapters:
       const remoteHash=await remoteFingerprint(response);
       const base=await resolvedBase(token,meta,response,remoteRevision,remoteHash,name);
       const comparedLocalHash=await core.comparableWebLocalHash(token,t,localHash,meta,base,response,remoteHash);
+      if(canApply&&!canApply())return {ok:true,skipped:true};
       assertWebSyncLocalCurrent(name,t,localStateRevision);''',
         )
         js = replace_once(
@@ -1158,7 +1159,7 @@ for relative in adapters:
         js = replace_once(
             js,
             'async function commitLocalTournament(oldName,tournament,{baseRevision,baseFingerprint,remoteChecksum',
-            'async function commitLocalTournament(oldName,tournament,{expectedContentFingerprint,rollbackOnSaveFailure,baseRevision,baseFingerprint,remoteChecksum',
+            'async function commitLocalTournament(oldName,tournament,{canApply,expectedContentFingerprint,rollbackOnSaveFailure,baseRevision,baseFingerprint,remoteChecksum',
         )
         js = replace_once(
             js,
@@ -1185,6 +1186,7 @@ for relative in adapters:
         if(data!==originalData||JSON.stringify(data)!==beforePull){
           throw new Error("The local tournament changed during the pull. Retry SYNC.");
         }
+        if(canApply&&!canApply())throw new Error("Finish the local edit before refreshing from Cloud.");
         data=normalizedData;
       }
       try{if(typeof cpResetTournamentDocumentBinding==="function")cpResetTournamentDocumentBinding(newName,"cloud-directional-merge");}catch(_){ }
@@ -1193,7 +1195,7 @@ for relative in adapters:
         js = replace_once(
             js,
             'const clean=await commitLocalTournament(name,imported,{baseRevision:remoteRevision,baseFingerprint:remoteHash,',
-            'const clean=await commitLocalTournament(name,imported,{expectedContentFingerprint:remoteHash,rollbackOnSaveFailure:true,baseRevision:remoteRevision,baseFingerprint:remoteHash,',
+            'const clean=await commitLocalTournament(name,imported,{canApply,expectedContentFingerprint:remoteHash,rollbackOnSaveFailure:true,baseRevision:remoteRevision,baseFingerprint:remoteHash,',
         )
         js = replace_once(
             js, 'const clean=await commitLocalTournament(name,merged,{\n          baseRevision:remoteRevision,',
@@ -1405,9 +1407,9 @@ for relative in adapters:
             '    window.cpCloudOpenRowSafely=id=>(window.cpWebRunCloudExclusive?window.cpWebRunCloudExclusive(()=>openCloudRowSafely(id)):openCloudRowSafely(id));\n'
             '    window.cpCloudGetStatus=()=>({...currentStatus,friendlyMessage:simpleCloudMessage()});\n'
             '''    // Web-only automatic inbound reconciliation; never changes the pinned Desktop source.
-    window.cpWebProbeRemoteRevision=async()=>{
+    window.cpWebProbeRemoteRevision=async({allowPaused=false}={})=>{
       const name=currentName(),t=currentTournament(),id=text(t?.cloud?.cloudTournamentId);
-      if(!name||!t||!id||!window.cpWebAutoSaveSyncEnabled())return null;
+      if(!name||!t||!id||(!allowPaused&&!window.cpWebAutoSaveSyncEnabled()))return null;
       const token=await getToken();if(!token)return null;
       const response=await api.getCurrentSnapshot(token,id);
       if(currentName()!==name||currentTournament()!==t||text(t?.cloud?.cloudTournamentId)!==id)return null;
@@ -1416,14 +1418,8 @@ for relative in adapters:
       if(!Number.isInteger(revision)||revision<=baseRevision||!response?.snapshot)return null;
       return {id,name,revision};
     };
-    // The guest Worker writes the canonical board.result value, not a fully
-    // normalized browser document. A clean local common base can receive that
-    // exact delta without running the unrelated whole-document normalizer.
-    // The full portable fingerprint must still match before any local mutation.
-    async function receiveCanonicalBoardResults(ticket){
-      await (typeof cpFlushPersistence==="function"?cpFlushPersistence():Promise.resolve());
-      const name=currentName(),t=currentTournament();
-      const safe=()=>window.cpDesktopWebAllowed&&window.cpWebAutoSaveSyncEnabled()&&
+    function canReceiveWebTournament(ticket,t,allowPaused=false){
+      return window.cpDesktopWebAllowed&&(allowPaused||window.cpWebAutoSaveSyncEnabled())&&
         navigator.onLine&&document.visibilityState==="visible"&&
         currentName()===ticket.name&&currentTournament()===t&&text(t?.cloud?.cloudTournamentId)===ticket.id&&
         !(typeof cpHasOpenTournamentScopedModal==="function"&&cpHasOpenTournamentScopedModal())&&
@@ -1431,6 +1427,15 @@ for relative in adapters:
         !(typeof chessResultsActionBusy!=="undefined"&&chessResultsActionBusy)&&
         !(typeof manualPairingMode!=="undefined"&&manualPairingMode)&&
         !document.activeElement?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]');
+    }
+    // The guest Worker writes the canonical board.result value, not a fully
+    // normalized browser document. A clean local common base can receive that
+    // exact delta without running the unrelated whole-document normalizer.
+    // The full portable fingerprint must still match before any local mutation.
+    async function receiveCanonicalBoardResults(ticket){
+      await (typeof cpFlushPersistence==="function"?cpFlushPersistence():Promise.resolve());
+      const name=currentName(),t=currentTournament();
+      const safe=()=>canReceiveWebTournament(ticket,t);
       if(!t||!safe())return {ok:true,skipped:true};
       const before=JSON.stringify(t),baseRevision=Number(t.cloud.baseRevision)||0;
       const baseHash=core.storedBaseFingerprint(t.cloud);
@@ -1508,10 +1513,12 @@ for relative in adapters:
       }
       return {ok:true,received:changed,revision,resultOnly:true,localChanges,savedTournament:JSON.parse(committed)};
     }
-    window.cpWebReceiveRemoteRevision=async ticket=>{
+    window.cpWebReceiveRemoteRevision=async(ticket,{pullOnly=false}={})=>{
       const t=currentTournament();
-      if(!window.cpWebAutoSaveSyncEnabled()||!t||currentName()!==ticket.name||text(t.cloud?.cloudTournamentId)!==ticket.id)return {ok:true,skipped:true};
+      const canApply=()=>canReceiveWebTournament(ticket,t,pullOnly);
+      if(!t||!canApply())return {ok:true,skipped:true};
       if(Math.max(0,Number(t.cloud?.baseRevision)||0)>=ticket.revision)return {ok:true,skipped:true};
+      if(pullOnly)return pullCloudToDesktop({canApply});
       const received=await receiveCanonicalBoardResults(ticket);
       if(received)return received;
       if(currentTournament()!==t||currentName()!==ticket.name||!window.cpWebAutoSaveSyncEnabled())return {ok:true,skipped:true};
@@ -1691,7 +1698,7 @@ for before, after in (
 ):
     html = replace_once(html, before, after)
 
-scripts = "\n".join(f'<script src="./{relative}"></script>' for relative in adapters)
+scripts = "\n".join(f'<script src="./{relative}{asset_version(relative)}"></script>' for relative in adapters)
 cr_v = asset_version("chess-results-browser-adapter.js")
 eng_v = asset_version("engine-adapter.js")
 reg_v = asset_version("registration-ui.js")
@@ -1713,5 +1720,9 @@ html = replace_once(
     + '\n</body>\n</html>',
 )
 (output / "workspace.html").write_text(html, encoding="utf-8")
+login = Path(__file__).with_name("login.html").read_text(encoding="utf-8")
+for relative in ("login.mjs", "login.css"):
+    login = replace_once(login, f'"./{relative}"', f'"./{relative}{asset_version(relative)}"')
+(output / "index.html").write_text(login, encoding="utf-8")
 (output / "USER-MANUAL-EN.html").write_bytes((desktop / "USER-MANUAL-EN.html").read_bytes())
 (output / "LICENSE.txt").write_bytes((desktop / "LICENSE").read_bytes())

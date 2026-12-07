@@ -176,6 +176,7 @@ jobs:
           engine="$RUNNER_TEMP/cp-browser-engine"
           bash deploy/public-site/pairing-preview/build.sh "$engine"
           bash "$web_app/build.sh" site/app "$engine"
+          cp "$web_app/cache-headers" site/_headers
           mkdir -p site/pairing-preview
           cat > site/pairing-preview/index.html <<'HTML'
           <!doctype html><html lang="bg"><meta charset="utf-8"><title>ChessPublisher Web</title>
@@ -302,6 +303,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.171.1'
           command: deploy --name white-meadow-8069 --assets ./site --compatibility-date 2026-09-08
 
       - name: Verify production v42
@@ -351,6 +353,10 @@ jobs:
           home="$(curl --fail --silent --show-error --retry 3 "$PUBLIC_ORIGIN/?preview_build=$GITHUB_SHA")"
           grep -q 'href="/app/"' <<<"$home"
           grep -q 'id="chesspublisher-web"' <<<"$home"
+          for route in /app/ /app/workspace; do
+            headers="$(curl --fail --silent --show-error --retry 3 --max-time 20 -D - -o /dev/null "$PUBLIC_ORIGIN$route")"
+            grep -qi '^cache-control: no-store' <<<"$headers"
+          done
           for attempt in 1 2 3; do
             if node deploy/public-site/desktop-web/smoke.mjs "$PUBLIC_ORIGIN/app/?build=$GITHUB_SHA-$attempt" "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"; then
               exit 0

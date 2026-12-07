@@ -14,7 +14,6 @@ git -C "$work" checkout -q --detach FETCH_HEAD
 test "$(git -C "$work" rev-parse HEAD)" = "$commit"
 
 mkdir -p "$output"
-cp "$source/login.html" "$output/index.html"
 cp "$source"/{login.css,login.mjs,host.js,fide-cache.js,engine-adapter.js,autosave.js,registration-ui.js,workspace-ui.js,workspace.css,pdf-export.js,pdf-export.css} "$output/"
 cp "$source/../../../src/cloud/autoSaveSyncStore.js" "$output/auto-save-sync.js"
 cp "$source/../../../production-web/web/chess-results-browser-adapter.js" "$output/"
