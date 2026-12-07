@@ -296,7 +296,14 @@ async function crossBrowserSaveOnly() {
     page.waitForEvent('download'),
     page.locator('#fileMenu button[onclick^="fileSaveAsTournament"]').click()
   ]);
-  assert.equal(download.suggestedFilename(), 'Browser workflow test.json');
+  // WebKit can normalize spaces in a suggested download filename to underscores.
+  // Allow only that known normalization; still check the actual JSON and roster.
+  const filename = download.suggestedFilename();
+  const allowedNames = browserName === 'webkit'
+    ? ['Browser workflow test.json', 'Browser_workflow_test.json']
+    : ['Browser workflow test.json'];
+  assert.ok(allowedNames.includes(filename), 'Unexpected download filename: ' + filename);
+  assert.equal(await download.failure(), null);
   const file = await download.path();
   const backup = JSON.parse(readFileSync(file, 'utf8'));
   const names = ['Alpha One', 'Beta Two', 'Gamma Three', 'Delta Four'].sort();
@@ -320,7 +327,7 @@ async function crossBrowserSaveOnly() {
     page.locator('#fileMenu button[onclick^="fileOpenTournament"]').click()
   ]);
   await chooser.setFiles({ name: download.suggestedFilename(), mimeType: 'application/json', buffer: readFileSync(file) });
-  await page.waitForFunction(() => !cpTournamentScopedOperationBusy && cpNativeTournamentFileName === 'Browser workflow test.json');
+  await page.waitForFunction(name => !cpTournamentScopedOperationBusy && cpNativeTournamentFileName === name, filename);
   assert.deepEqual(await page.evaluate(() => getCurrentTournament().players.map(p => p.name).sort()), names);
   assert.equal(await page.evaluate(() => cpNativeTournamentFileHandle), null);
   await page.close();
