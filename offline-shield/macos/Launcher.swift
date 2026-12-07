@@ -3,20 +3,26 @@ import Foundation
 
 private let port = 18789
 private let origin = "http://127.0.0.1:\(port)"
-private let resource = Bundle.main.resourceURL!
+private let resource = Bundle.main.resourceURL!.resolvingSymlinksInPath()
+private let launchID = UUID().uuidString
+private let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/ChessPublisher Offline Shield TEST/server.log")
 private let process = Process()
 
 private func startServer() throws {
     let digest = try String(contentsOf: resource.appendingPathComponent("manifest.sha256"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-    let logs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/ChessPublisher Offline Shield TEST")
+    let logs = logURL.deletingLastPathComponent()
     try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
-    let log = logs.appendingPathComponent("server.log")
+    let log = logURL
     if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
     let handle = try FileHandle(forWritingTo: log)
     try handle.seekToEnd()
     process.executableURL = resource.appendingPathComponent("node")
     process.arguments = [resource.appendingPathComponent("shield/server.mjs").path,
                          resource.appendingPathComponent("app").path, digest, String(port), "--qa"]
+    var env = ProcessInfo.processInfo.environment
+    env["CP_SHIELD_LAUNCH_ID"] = launchID
+    env["CP_SHIELD_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
+    process.environment = env
     process.standardOutput = handle
     process.standardError = handle
     try process.run()
@@ -41,7 +47,7 @@ private func serverHealthy() -> Bool {
           let info = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
           let manifest = try? Data(contentsOf: resource.appendingPathComponent("app/shield-manifest.json")),
           let release = try? JSONSerialization.jsonObject(with: manifest) as? [String:Any] else { return false }
-    return info["mode"] as? String == "isolated-qa" && info["release"] as? String == release["release"] as? String
+    return info["mode"] as? String == "isolated-qa" && info["release"] as? String == release["release"] as? String && info["launchId"] as? String == launchID && info["pid"] as? Int32 == process.processIdentifier
 }
 
 final class Delegate: NSObject, NSApplicationDelegate {
@@ -118,6 +124,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
                     Thread.sleep(forTimeInterval:0.25)
                 }
                 fputs("Bundled server health failed\n",stderr)
+                if let log = try? String(contentsOf:logURL,encoding:.utf8) { fputs(String(log.suffix(6000)),stderr) }
                 stopServer()
                 exit(1)
             } catch {

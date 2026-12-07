@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile, lstat } from 'node:fs/promises';
 import { resolve, join, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
 import { digest, verifyRelease } from './release.mjs';
 
 const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json','.wasm':'application/wasm','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.zip':'application/zip'};
@@ -23,7 +24,7 @@ export async function createShield({root, manifestHash, port = 8789, qa = false}
       if (!['GET','HEAD'].includes(req.method)) return reply(405,'Read-only package host');
       if (!req.url.startsWith('/') || req.url.startsWith('//')) return reply(400,'Invalid path');
       const path = decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname);
-      if (path === '/shield/health') return reply(200,JSON.stringify({ok:true,release:manifest.release,mode:qa?'isolated-qa':'package-host-only',tournamentReady:false}),types['.json']);
+      if (path === '/shield/health') return reply(200,JSON.stringify({ok:true,release:manifest.release,mode:qa?'isolated-qa':'package-host-only',tournamentReady:false,pid:process.pid,launchId:process.env.CP_SHIELD_LAUNCH_ID||null}),types['.json']);
       if (path === '/') { res.writeHead(302,{Location:qa?'/app/workspace.html':'/app/','Cache-Control':'no-store'}); return res.end(); }
       if (!path.startsWith('/app/')) return reply(404,'Not found');
       const asset = path.slice(5) || 'index.html';
@@ -42,10 +43,18 @@ export async function createShield({root, manifestHash, port = 8789, qa = false}
   return server;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [root, manifestHash, port = '8789', mode] = process.argv.slice(2);
   if (!root || !manifestHash) throw Error('Usage: node offline-shield/server.mjs GENERATED_APP_DIRECTORY TRUSTED_MANIFEST_SHA256 [PORT]');
   const server = await createShield({root,manifestHash,port:Number(port),qa:mode==='--qa'});
   console.log('Offline Shield package host: http://127.0.0.1:' + server.address().port + '/app/');
   console.log('Phase 1 only: offline authentication, tournament data and cloud sync are not connected.');
+  const parent=Number(process.env.CP_SHIELD_PARENT_PID||0);
+  if (Number.isSafeInteger(parent) && parent>1) {
+    // A force-quit of the native launcher must not leave the test port occupied.
+    const watchParent=setInterval(()=>{
+      if(process.ppid!==parent){clearInterval(watchParent);server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),1000).unref();}
+    },1000);
+    watchParent.unref();
+  }
 }

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
 
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export const manifestName = 'shield-manifest.json';
@@ -40,7 +41,7 @@ export async function verifyRelease(root, expectedManifestHash) {
   return manifest;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [root, release] = process.argv.slice(2);
   if (!root || !release) throw Error('Usage: node offline-shield/release.mjs GENERATED_APP_DIRECTORY RELEASE_ID');
   const manifest = await makeManifest(resolve(root),release);
