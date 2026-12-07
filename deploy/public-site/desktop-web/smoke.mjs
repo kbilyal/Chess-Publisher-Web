@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -355,6 +355,36 @@ try {
     await page.locator('#manualAddPlayerBtn').click();
     await page.waitForFunction(expected => getCurrentTournament().players.some(player => player.name === expected), name);
     await page.evaluate(() => cpFlushPersistence());
+  }
+
+  // Exercise Safari/Firefox's missing native picker in the actual workspace.
+  // This is a Chromium capability simulation, not real WebKit certification.
+  await page.evaluate(() => {
+    window.cpSmokePickerDescriptor = Object.getOwnPropertyDescriptor(window, 'showSaveFilePicker');
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
+  });
+  try {
+    await page.locator('#fileMenuRoot > .menu-button').click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#fileMenu button[onclick^="fileSaveAsTournament"]').click()
+    ]);
+    assert.equal(download.suggestedFilename(), 'Browser workflow test.json');
+    const backup = JSON.parse(readFileSync(await download.path(), 'utf8'));
+    assert.equal(backup.currentTournament, 'Browser workflow test');
+    assert.equal(backup.data.currentTournament, 'Browser workflow test');
+    assert.equal(backup.data.tournaments['Browser workflow test'].players.length, 4);
+    assert.equal(backup.telegramGlobal?.token, undefined);
+    await page.waitForFunction(() => !cpTournamentScopedOperationBusy);
+    assert.equal(await page.evaluate(() => cpNativeTournamentFileHandle), null);
+    await page.evaluate(() => cpFlushPersistence());
+    console.log('Save As without File System Access API downloads compatible tournament JSON.');
+  } finally {
+    await page.evaluate(() => {
+      if (window.cpSmokePickerDescriptor) Object.defineProperty(window, 'showSaveFilePicker', window.cpSmokePickerDescriptor);
+      else delete window.showSaveFilePicker;
+      delete window.cpSmokePickerDescriptor;
+    });
   }
 
   await page.evaluate(async () => {
