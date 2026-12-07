@@ -1,0 +1,23 @@
+name: Offline Shield prototype
+on:
+  push:
+    branches: [codex/offline-shield-phase1]
+    paths:
+      - 'offline-shield/**'
+      - '.github/workflows/offline-shield-prototype.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prototype:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test offline-shield/shield.test.mjs
