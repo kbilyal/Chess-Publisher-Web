@@ -1,0 +1,49 @@
+import { createServer } from 'node:http';
+import { readFile, lstat } from 'node:fs/promises';
+import { resolve, join, extname } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { digest, verifyRelease } from './release.mjs';
+
+const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json','.wasm':'application/wasm','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.zip':'application/zip'};
+
+export async function createShield({root, manifestHash, port = 8789}) {
+  root = resolve(root);
+  const manifest = await verifyRelease(root,manifestHash);
+  const files = new Map(manifest.files.map(f => [f.path,f.sha256]));
+  const server = createServer(async (req,res) => {
+    const reply = (status, body, type = 'text/plain; charset=utf-8') => {
+      res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
+      res.end(req.method === 'HEAD' ? undefined : body);
+    };
+    try {
+      const boundPort = server.address().port;
+      if (req.headers.host !== '127.0.0.1:' + boundPort) return reply(403,'Invalid host');
+      if (!['GET','HEAD'].includes(req.method)) return reply(405,'Read-only package host');
+      if (!req.url.startsWith('/') || req.url.startsWith('//')) return reply(400,'Invalid path');
+      const path = decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname);
+      if (path === '/shield/health') return reply(200,JSON.stringify({ok:true,release:manifest.release,mode:'package-host-only',tournamentReady:false}),types['.json']);
+      if (path === '/') { res.writeHead(302,{Location:'/app/','Cache-Control':'no-store'}); return res.end(); }
+      if (!path.startsWith('/app/')) return reply(404,'Not found');
+      const asset = path.slice(5) || 'index.html';
+      if (!files.has(asset)) return reply(404,'Asset not in verified release');
+      const full = join(root,asset);
+      if (!(await lstat(full)).isFile()) return reply(503,'Invalid release asset');
+      const bytes = await readFile(full);
+      if (digest(bytes) !== files.get(asset)) return reply(503,'Release integrity failure');
+      return reply(200,bytes,types[extname(asset)] || 'application/octet-stream');
+    } catch { if (!res.headersSent) reply(400,'Invalid or unavailable asset'); else res.destroy(); }
+  });
+  await new Promise((ok,fail) => {
+    server.once('error',fail);
+    server.listen(port,'127.0.0.1',() => {server.removeListener('error',fail);ok();});
+  });
+  return server;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const [root, manifestHash, port = '8789'] = process.argv.slice(2);
+  if (!root || !manifestHash) throw Error('Usage: node offline-shield/server.mjs GENERATED_APP_DIRECTORY TRUSTED_MANIFEST_SHA256 [PORT]');
+  const server = await createShield({root,manifestHash,port:Number(port)});
+  console.log('Offline Shield package host: http://127.0.0.1:' + server.address().port + '/app/');
+  console.log('Phase 1 only: offline authentication, tournament data and cloud sync are not connected.');
+}
