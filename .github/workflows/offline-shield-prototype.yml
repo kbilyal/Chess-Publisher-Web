@@ -20,4 +20,35 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test offline-shield/shield.test.mjs
+      - run: node --test offline-shield/shield.test.mjs offline-shield/recovery.test.mjs
+  generated-workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build exact normal Web release and local engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash deploy/public-site/pairing-preview/build.sh "$RUNNER_TEMP/cp-browser-engine"
+          bash deploy/public-site/desktop-web/build.sh "$RUNNER_TEMP/shield-app" "$RUNNER_TEMP/cp-browser-engine"
+          node offline-shield/release.mjs "$RUNNER_TEMP/shield-app" "$GITHUB_SHA" > "$RUNNER_TEMP/shield-manifest.sha256"
+      - name: Install browser test dependency
+        run: npm install --prefix "$RUNNER_TEMP/cp-preview-test" --no-save playwright-core@1.65.1
+      - name: Run real workspace with external HTTP blocked
+        run: node offline-shield/generated-smoke.mjs "$RUNNER_TEMP/shield-app" "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"
+      - name: Archive generated package for developer-only host test
+        uses: actions/upload-artifact@v4
+        with:
+          name: shield-generated-app-developer-test
+          path: |
+            ${{ runner.temp }}/shield-app
+            ${{ runner.temp }}/shield-manifest.sha256
+          retention-days: 7
+          if-no-files-found: error
