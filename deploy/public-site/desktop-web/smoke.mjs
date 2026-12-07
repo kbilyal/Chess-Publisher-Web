@@ -1104,6 +1104,97 @@ try {
   await writer.close();
   await reader.close();
 
+  const publisher = await openRefreshDevice();
+  await publisher.locator('#firstTournamentName').fill('Publish Cloud Checkpoint');
+  await publisher.locator('#cpNewTournamentCreateBtn').click();
+  await publisher.locator('#main.active').waitFor();
+  await addRefreshPlayer(publisher, 'First Published Player');
+  const publishId = await publisher.evaluate(() => getCurrentTournament().cloud.cloudTournamentId);
+  const publishRow = rows.get(publishId);
+  const activePublishReader = await openRefreshDevice(publishId);
+  await activePublishReader.waitForFunction(() => getCurrentTournament()?.players.length === 1);
+  await activePublishReader.locator('#createScreen').waitFor({ state: 'hidden' });
+  await publisher.locator('.autosave-switch').click();
+  await publisher.waitForFunction(() => !window.cpWebAutoSaveSyncEnabled());
+  await addRefreshPlayer(publisher, 'Second Published Player', { flush: false });
+  const publishRequests = [];
+  let rejectPublicationReceipt = false;
+  const savedPublication = () => publishRow.snapshot.data.tournaments['Publish Cloud Checkpoint'];
+  await publisher.exposeFunction('recordPublicationRequest', request => {
+    publishRequests.push({
+      ...request,
+      cloudPlayers: savedPublication().players.map(player => player.name),
+      cloudTnr: savedPublication().chessResults.key
+    });
+    if (rejectPublicationReceipt && request.path.endsWith('/publish')) publishRow.unconfirmedWrites = 1;
+  });
+  await publisher.evaluate(async () => {
+    setVal('city', 'Publish fixture city');
+    setVal('startDate', '2026-12-13T10:00');
+    setVal('endDate', '2026-12-13T17:00');
+    setVal('tournamentType', 'test');
+    await fileSaveTournament(true);
+    window.chessResultsLocalJson = async (path, body) => {
+      const xml = body.xml && new DOMParser().parseFromString(body.xml, 'application/xml');
+      const xmlPlayers = xml ? [...xml.querySelectorAll('players player')].map(player => player.getAttribute('lastname')) : [];
+      await window.recordPublicationRequest({ path, key: body.key, xmlPlayers });
+      return path.endsWith('/create') ? {key:'123456789'} : {ok:true};
+    };
+  });
+  assert.equal(savedPublication().players.length, 1);
+  publishRow.unconfirmedWrites = 1;
+  await publisher.evaluate(() => publishChessResultsTournament());
+  assert.deepEqual(publishRequests, [],
+    'Private Cloud must confirm the complete roster before the first Chess-Results request.');
+  assert.ok(publishRow.unconfirmedWrites > 1, 'Publishing must attempt a Cloud checkpoint even with AutoSave & Sync off.');
+  assert.equal(savedPublication().players.length, 1);
+
+  publishRow.unconfirmedWrites = 0;
+  await publisher.locator('#tabMain').click();
+  await publisher.locator('#cpWebHeaderChessResultsBtn').click();
+  await publisher.waitForFunction(() => !chessResultsPublishBusy && getCurrentTournament().chessResults.publishCount === 1);
+  const expectedPlayers = ['First Published Player', 'Second Published Player'];
+  assert.deepEqual(publishRequests.map(call => call.path), ['/chessresults/create', '/chessresults/publish']);
+  assert.deepEqual(publishRequests[0].cloudPlayers, expectedPlayers, 'Cloud must have both players before GETKEY.');
+  assert.equal(publishRequests[1].cloudTnr, '123456789', 'Cloud must hold the permanent key before posting XML.');
+  assert.deepEqual(publishRequests[1].cloudPlayers, publishRequests[1].xmlPlayers, 'The same roster must reach private and public services.');
+  assert.equal(savedPublication().chessResults.publishCount, 1);
+  assert.ok(savedPublication().chessResults.lastUpload);
+  const publishedRevision = publishRow.tournament.revision;
+
+  await activePublishReader.bringToFront();
+  await activePublishReader.waitForFunction(revision => {
+    const tournament = getCurrentTournament();
+    return tournament?.cloud?.baseRevision === revision && tournament.players.length === 2 &&
+      tournament.chessResults.key === '123456789' && tournament.chessResults.publishCount === 1;
+  }, publishedRevision, { timeout: 20000 });
+  const newPublishReader = await openRefreshDevice(publishId);
+  await newPublishReader.waitForFunction(revision => {
+    const tournament = getCurrentTournament();
+    return tournament?.cloud?.baseRevision === revision && tournament.players.length === 2 &&
+      tournament.chessResults.key === '123456789' && tournament.chessResults.publishCount === 1;
+  }, publishedRevision);
+  await newPublishReader.locator('#createScreen').waitFor({ state: 'hidden' });
+  await newPublishReader.close();
+  await activePublishReader.close();
+
+  rejectPublicationReceipt = true;
+  await publisher.evaluate(() => publishChessResultsTournament());
+  assert.equal(publishRequests.length, 3, 'Updating the same tournament must reuse its key.');
+  assert.equal(publishRequests[2].path, '/chessresults/publish');
+  assert.equal(savedPublication().chessResults.publishCount, 1, 'The refused post-publication checkpoint must leave the previous receipt in Cloud.');
+  assert.equal(await publisher.evaluate(() => getCurrentTournament().chessResults.publishCount), 2);
+  assert.match(await publisher.locator('#crXmlActionMessage').textContent(), /accepted the upload.*waiting for private Cloud sync/);
+  publishRow.unconfirmedWrites = 0;
+  await publisher.locator('.autosave-switch').click();
+  await publisher.waitForFunction(() => window.cpWebAutoSaveSyncEnabled());
+  for (let attempt = 0; attempt < 75 && savedPublication().chessResults.publishCount !== 2; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  assert.equal(savedPublication().chessResults.publishCount, 2, 'The saved receipt must sync on a later retry.');
+  assert.equal(publishRequests.length, 3, 'Retrying private Cloud must not upload to Chess-Results a second time.');
+  await publisher.close();
+
   // The pinned loader clears old presence bookkeeping on paired events.
   // A device opening that event must still accept a late player from Cloud.
   activeAuthUser = userA;

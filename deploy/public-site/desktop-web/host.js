@@ -1217,7 +1217,7 @@
       const raw = new URLSearchParams(location.search || '').get('cloudTournamentId');
       if (/^[A-Za-z0-9._:-]{1,200}$/.test(String(raw || '').trim())) targetId = String(raw).trim();
     } catch {}
-    if (!targetId) return;
+    if (!targetId || getCurrentTournament()?.cloud?.cloudTournamentId === targetId) return false;
 
     let attempts = 0;
     const tryOpen = () => {
@@ -1237,7 +1237,9 @@
       if (++attempts < 50) setTimeout(tryOpen, 100);
     };
     setTimeout(tryOpen, 150);
+    return true;
   }
+  window.cpWebOpenRequestedCloudTournament = autoOpenRequestedCloudTournament;
 
   document.addEventListener('DOMContentLoaded', () => {
     if (!allowed) return;
@@ -1274,6 +1276,5 @@
     }
     const menu = document.querySelector('#classicMenuBar');
     if (menu) renderUserMenu(menu);
-    autoOpenRequestedCloudTournament();
   }, { once: true });
 })();

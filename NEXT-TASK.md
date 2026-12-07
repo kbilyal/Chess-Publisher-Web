@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+Keep the public Web publication regression for an explicit Publish while autosave is paused, an unconfirmed private Cloud save, the same roster on both services, and publication receipt recovery. Verify that an active and a new session open the confirmed Cloud revision.
+
 Keep the two-device registration check with a delayed IndexedDB checkpoint for the previously confirmed Cloud save. Both registrations must reach Cloud and appear in the second browser after reload. Incoming registrations with a missing number must preserve assigned numbers, and late entrants must leave existing boards and results intact.
 
 Keep the two-device `/app/` regression for automatic refresh, older Cloud snapshot defaults, manual Pull Changes, and preservation of conflicting edits.

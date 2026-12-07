@@ -144,7 +144,7 @@ html = replace_once(
 )
 html = replace_once(
     html, '  startApplication();\n\n  if(restoredFrom==="file"){',
-    '  cpWebRenderCloudTournament(startApplication);\n  void window.cpWebRefreshOpenTournament?.();\n\n  if(restoredFrom==="file"){',
+    '  cpWebRenderCloudTournament(startApplication);\n  if(!window.cpWebOpenRequestedCloudTournament?.()) void window.cpWebRefreshOpenTournament?.();\n\n  if(restoredFrom==="file"){',
 )
 html = replace_once(
     html, '''function getStandingsLotValue(player){
@@ -383,7 +383,7 @@ html = replace_once(
 html = replace_once(
     html,
     '  chessResultsPublishBusy=true;\n  refreshChessResultsXmlUi();\n\n  try{',
-    '  chessResultsPublishBusy=true;\n  refreshChessResultsXmlUi();\n\n  let cpWebCrIdentityUpdated=false;\n  try{',
+    '  chessResultsPublishBusy=true;\n  refreshChessResultsXmlUi();\n\n  let cpWebCrIdentityUpdated=false;\n  let published=false;\n  let publicationMessage;\n  try{',
 )
 html = replace_once(
     html,
@@ -405,6 +405,61 @@ html = replace_once(
     cr.uploadStatus=hasSavedKey ? "Publish failed — TNR retained" : "Publish failed";
     saveData();
     await writePersistentState(false,true,{skipCloudAutosave:!cpWebCrIdentityUpdated});''',
+)
+html = replace_once(
+    html,
+    '''      const persistenceReady=await writePersistentState(false,true);
+      if(!persistenceReady){
+        throw new Error("Tournament storage is not available. TNR creation was cancelled so no Chess-Results number is consumed.");
+      }''',
+    '      await window.cpWebSyncPublicationCheckpoint(t);',
+)
+html = replace_once(
+    html,
+    '    await chessResultsLocalJson("/chessresults/publish",{key:cr.key,xml:built.xml});',
+    '''    await window.cpWebSyncPublicationCheckpoint(t);
+    await chessResultsLocalJson("/chessresults/publish",{key:cr.key,xml:built.xml});
+    published=true;''',
+)
+html = replace_once(
+    html,
+    '    cr.publishCount=Math.max(0,Number(cr.publishCount)||0)+1;\n    saveData();\n    await writePersistentState(false,true);',
+    '    cr.publishCount=Math.max(0,Number(cr.publishCount)||0)+1;',
+)
+html = replace_once(
+    html,
+    '''    setChessResultsUiMessage(`Published successfully. TNR ${cr.key} • ${built.players} players • ${built.pairings} pairing records • ${built.rankingRecords||0} ranking-history records.`,"ok");
+    setStatus(`Chess-Results published: TNR ${cr.key}.`);''',
+    '''    const cloudRevision=await window.cpWebSyncPublicationCheckpoint(t);
+    publicationMessage=[`Published and saved to private Cloud. TNR ${cr.key} • ${built.players} players • Cloud revision r${cloudRevision}.`,"ok"];
+    setStatus(`Chess-Results published: TNR ${cr.key} · Cloud r${cloudRevision}.`);''',
+)
+html = replace_once(
+    html,
+    r'''    const message=err?.message||String(err);
+    const hasSavedKey=/^\d+$/.test(String(cr.key||""));''',
+    r'''    const message=err?.message||String(err);
+    if(published){
+      const notice="Chess-Results accepted the upload. The publication details are waiting for private Cloud sync. Use Pairings → SYNC to confirm them. "+message;
+      publicationMessage=[notice,"warn"];
+      setStatus(notice);
+      return;
+    }
+    const hasSavedKey=/^\d+$/.test(String(cr.key||""));''',
+)
+html = replace_once(
+    html, '    chessResultsPublishBusy=false;\n    endChessResultsAction();\n    refreshChessResultsXmlUi();',
+    '    chessResultsPublishBusy=false;\n    endChessResultsAction();\n    refreshChessResultsXmlUi();\n    if(publicationMessage)setChessResultsUiMessage(...publicationMessage);',
+)
+# Serialize the publication with browser uploads and incoming revisions.
+publish_body = re.search(r'(  let publicationMessage;\n  try\{\n)(.*?)(  \}catch\(err\)\{\n    const message=.*?\n    if\(published\)\{)', html, re.DOTALL)
+if not publish_body:
+    raise SystemExit("Unable to locate the Web Chess-Results publication body.")
+publish_indented = re.sub(r"(?m)^(?=\S| +\S)", "  ", publish_body[2])
+html = replace_once(
+    html, publish_body[0],
+    publish_body[1] + "    await window.cpWebRunCloudExclusive(async()=>{\n" +
+    publish_indented + "    });\n" + publish_body[3],
 )
 html = replace_once(
     html, "<head>", '<head>\n'
@@ -728,6 +783,14 @@ for relative in adapters:
 """ + js[h_end:]
     if relative == "webview/CloudWorkspaceAdapter.js":
         js = replace_once(js, 'try{return window.cpWebStorage.getItem(AUTO_SYNC_KEY)!=="0";}catch(_){return true;}', "return window.cpWebAutoSaveSyncEnabled();")
+        js = replace_once(
+            js, '        if(showMain&&document.getElementById("tabMain")&&typeof showTab==="function")showTab("main",document.getElementById("tabMain"));',
+            '''        if(showMain){
+          cpFinishStartupOpenFromNewDialog();
+          closeNewTournamentDialog();
+          if(document.getElementById("tabMain")&&typeof showTab==="function")showTab("main",document.getElementById("tabMain"));
+        }''',
+        )
         js = replace_once(
             js, '    async function getOrganizerToken(){',
             '    window.cpWebOnAuthCleared?.(()=>{tokenCache="";organizerInfo=null;workspaceInfo=null;});\n    async function getOrganizerToken(){',
