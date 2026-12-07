@@ -166,8 +166,23 @@ function getStandingsLotValue(player){
   }''',
 )
 html = replace_once(
+    html, "function ensurePairingNumbers(tournament=getCurrentTournament()){",
+    "function ensurePairingNumbers(tournament=getCurrentTournament(),{preserveAssigned=cpWebCloudRenderDepth>0}={}){",
+)
+html = replace_once(
+    html, '  if(!generated && (tournament?.settings?.initialRankSorting||"automatic")==="automatic"){',
+    '''  // Older saves can have a newly registered player without a number.
+  // When displaying Cloud content, fill the gap without renumbering the roster.
+  const hasAssignedNumber=players.some(player=>Number.isSafeInteger(Number(player.pairingNumber))&&Number(player.pairingNumber)>0);
+  if(!generated && (!preserveAssigned || !hasAssignedNumber) && (tournament?.settings?.initialRankSorting||"automatic")==="automatic"){''',
+)
+html = replace_once(
     html, '  if(text) text.textContent=autosaveEnabled?"Autosave On":"Autosave Off";',
     '  if(text) text.textContent="AutoSave & Sync";',
+)
+html = replace_once(
+    html, "function saveData(){\n  cpStateRevision++;",
+    "function saveData(){\n  if(!cpAutosaveCaptureSync) cpStateRevision++;",
 )
 html = replace_once(
     html, '  if(cpManagedCheckpointCaptureDepth>0)return;\n  try{\n    window.cpWebStorage.setItem(STORAGE_KEY,JSON.stringify(data));',
@@ -206,8 +221,24 @@ html = replace_once(
   }''',
 )
 html = replace_once(
+    html, "async function fileSaveTournament(silent=false){",
+    "async function fileSaveTournament(silent=false,options){",
+)
+html = replace_once(
+    html, "  const ok=await writePersistentState(!silent,true);",
+    "  const ok=await writePersistentState(!silent,true,options);",
+)
+html = replace_once(
+    html, "function writePersistentState(showStatus=false,force=false){",
+    "function writePersistentState(showStatus=false,force=false,options){",
+)
+html = replace_once(
+    html, "  const job=cpCapturePersistentSaveJob(showStatus,force);",
+    "  const job=cpCapturePersistentSaveJob(showStatus,force,options);",
+)
+html = replace_once(
     html, "function cpCapturePersistentSaveJob(showStatus=false,force=false){",
-    """function cpCapturePersistentSaveJob(showStatus=false,force=false){
+    """function cpCapturePersistentSaveJob(showStatus=false,force=false,{skipCloudAutosave=false}={}){
   const cloud = window.ChessPublisherCloudSyncInternals;
   if(cloud) for(const tournament of Object.values(data?.tournaments||{})) cloud.ensureCloudMeta(tournament);""",
 )
@@ -219,7 +250,7 @@ html = replace_once(
     force:!!force,
     snapshot,
     saveContext,
-    skipCloudAutosave:!!(window.__cpWebSuppressAutosaveQueue>0),
+    skipCloudAutosave,
     capturedAt:new Date().toISOString()""",
 )
 html = replace_once(
@@ -373,9 +404,7 @@ html = replace_once(
     '''    cr.lastError="Chess-Results publish: "+message;
     cr.uploadStatus=hasSavedKey ? "Publish failed — TNR retained" : "Publish failed";
     saveData();
-    if(!cpWebCrIdentityUpdated) window.__cpWebSuppressAutosaveQueue=(window.__cpWebSuppressAutosaveQueue||0)+1;
-    try{ await writePersistentState(false,true); }
-    finally{ if(!cpWebCrIdentityUpdated) window.__cpWebSuppressAutosaveQueue=Math.max(0,(window.__cpWebSuppressAutosaveQueue||0)-1); }''',
+    await writePersistentState(false,true,{skipCloudAutosave:!cpWebCrIdentityUpdated});''',
 )
 html = replace_once(
     html, "<head>", '<head>\n'
@@ -711,17 +740,13 @@ for relative in adapters:
         restoreCommonBase(ensureCloudMeta(tournament),before);
         throw new Error(message||"Web storage checkpoint is unavailable.");
       }
-      window.__cpWebSuppressAutosaveQueue=(window.__cpWebSuppressAutosaveQueue||0)+1;
-      try{
-        const saved=await writePersistentState(false,true);
-        if(!saved){
-          restoreCommonBase(ensureCloudMeta(tournament),before);
-          throw new Error(message||"Web storage checkpoint failed.");
-        }
-        return true;
-      }finally{
-        window.__cpWebSuppressAutosaveQueue=Math.max(0,(window.__cpWebSuppressAutosaveQueue||0)-1);
+      // Only this metadata checkpoint skips upload. A registration captured
+      // while it waits on IndexedDB still needs to reach Cloud.
+      if(!await writePersistentState(false,true,{skipCloudAutosave:true})){
+        restoreCommonBase(ensureCloudMeta(tournament),before);
+        throw new Error(message||"Web storage checkpoint failed.");
       }
+      return true;
     }
 
     async function persistCurrentSyncBaseDurably(tournament,before,message){
@@ -811,6 +836,18 @@ for relative in adapters:
         !Number(t.pairings?.engine?.lastGeneratedRound)&&
         !Object.values(t.pairings?.liveBoards||{}).some(boards=>Array.isArray(boards)&&boards.length);
       const beforeFirstRound=[local,remote].every(beforePairing);
+      const localEngine=local.pairings?.engine,remoteEngine=remote.pairings?.engine;
+      // The pinned loader clears these legacy presence caches. Player
+      // attendance, join rounds and the Round 1 lock are separate fields.
+      if(localEngine&&remoteEngine){
+        const defaults={registrationsDirty:false,syncedAbsent:{},registrationSyncedAt:"",
+          registrationSyncedForRound:0,registrationSyncedSignature:""};
+        const cleared=engine=>Object.entries(defaults).every(([key,value])=>
+          JSON.stringify(engine[key]??value)===JSON.stringify(value));
+        if(cleared(localEngine)||cleared(remoteEngine)){
+          for(const key of Object.keys(defaults)){delete localEngine[key];delete remoteEngine[key];}
+        }
+      }
       for(const tournament of [local,remote]){
         // Earlier browser versions could populate fallback lots by displaying
         // registration. Confirmed draws and all lots after pairing stay significant.
@@ -821,13 +858,26 @@ for relative in adapters:
         }
       }
       if(Array.isArray(local.players)&&Array.isArray(remote.players)&&local.players.length===remote.players.length){
-        const compareNumbers=beforeFirstRound&&[local,remote].every(t=>(t.settings?.initialRankSorting||"automatic")==="automatic")&&
-          local.players.some((player,index)=>Object.hasOwn(player,"pairingNumber")!==Object.hasOwn(remote.players[index],"pairingNumber"));
-        const ranked=compareNumbers?clone(local):null;
-        if(ranked)assignFideInitialPairingNumbers(ranked);
+        const compareNumbers=local.players.some((player,index)=>Object.hasOwn(player,"pairingNumber")!==Object.hasOwn(remote.players[index],"pairingNumber"));
+        const lastRound=Math.max(getLatestGeneratedRoundForTournament(local),getLatestGeneratedRoundForTournament(remote));
+        const expectedLocal=compareNumbers?clone(local):null,expectedRemote=compareNumbers?clone(remote):null;
+        if(compareNumbers){
+          ensurePairingNumbers(expectedLocal,{preserveAssigned:true});
+          ensurePairingNumbers(expectedRemote,{preserveAssigned:true});
+        }
         for(let i=0;i<local.players.length;i++){
-          matchDefault(local.players[i],remote.players[i],"hpbEligible",true);
-          if(ranked)matchDefault(local.players[i],remote.players[i],"pairingNumber",ranked.players[i].pairingNumber);
+          const lp=local.players[i],rp=remote.players[i];
+          matchDefault(lp,rp,"hpbEligible",true);
+          const localHasNumber=Object.hasOwn(lp,"pairingNumber");
+          if(!compareNumbers||localHasNumber===Object.hasOwn(rp,"pairingNumber"))continue;
+          const lateEntry=lastRound>0&&text(lp.localKey)&&lp.localKey===rp.localKey&&
+            [lp,rp].every(player=>getPlayerJoinRound(player)>lastRound)&&
+            [local,remote].every(t=>!Object.values(t.pairings?.liveBoards||{}).some(boards=>
+              Array.isArray(boards)&&boards.some(board=>board?.whiteKey===lp.localKey||board?.blackKey===lp.localKey)));
+          if(beforeFirstRound||lateEntry){
+            const expected=localHasNumber?expectedRemote:expectedLocal;
+            matchDefault(lp,rp,"pairingNumber",expected.players[i].pairingNumber);
+          }
         }
       }
       return JSON.stringify(canonicalValue(local))===JSON.stringify(canonicalValue(remote));
@@ -1101,9 +1151,7 @@ for relative in adapters:
           cpStateRevision++;
           // A validated pull is already in Cloud. Persist locally without
           // enqueueing it as a new browser upload.
-          window.__cpWebSuppressAutosaveQueue=(window.__cpWebSuppressAutosaveQueue||0)+1;
-          try{save=writePersistentState(false,true);}
-          finally{window.__cpWebSuppressAutosaveQueue--;}
+          save=writePersistentState(false,true,{skipCloudAutosave:true});
         }else{
           save=fileSaveTournament(true);
         }
@@ -1377,11 +1425,9 @@ for relative in adapters:
       const committed=JSON.stringify(candidate);
       data.tournaments[name]=candidate;
       cpStateRevision++;stateDirty=true;
-      window.__cpWebSuppressAutosaveQueue=(window.__cpWebSuppressAutosaveQueue||0)+1;
       let saved=false;
-      try{saved=await writePersistentState(false,true);}
+      try{saved=await writePersistentState(false,true,{skipCloudAutosave:true});}
       finally{
-        window.__cpWebSuppressAutosaveQueue=Math.max(0,(window.__cpWebSuppressAutosaveQueue||0)-1);
         if(!saved&&data.tournaments[name]===candidate){
           if(JSON.stringify(candidate)===committed)data.tournaments[name]=t;
           else core.restoreCommonBase(candidate.cloud,core.captureCommonBase(t.cloud));

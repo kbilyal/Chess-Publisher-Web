@@ -1,5 +1,13 @@
 # Chess-Publisher Web — Project State
 
+## Queue roster edits during a Cloud checkpoint (2026-12-07)
+
+Registering a player while a confirmed Cloud revision was being saved to IndexedDB could save the player only on the current device. The metadata checkpoint now skips its own upload. A registration captured during that checkpoint keeps its normal place in the Cloud save queue, and capturing it again for autosave preserves the registration's pending local checkpoint.
+
+The generated Web regression held the revision checkpoint open while a second registration was saved. The previous deployed build uploaded only the first registration. The candidate uploads both and a second browser receives the complete roster on reload.
+
+When a Cloud roster includes a new player without a pairing number, opening it before Round 1 now fills the vacant number without renumbering existing players. The previous browser could reorder an already assigned player while displaying the snapshot and reject the entire pull. After pairing starts, Web accepts a missing number only for an unpaired player joining after the last generated round. It recognizes the obsolete presence cache cleared by the loader when checking the common revision. The tests cover the existing number assignments and preservation of Round 1 boards and results.
+
 ## Refresh a Web workspace from Cloud (2026-12-07)
 
 Web checks for a newer Cloud revision as soon as the saved tournament opens and continues checking while the workspace is active. The comparison recognizes specific defaults that older Cloud copies omit, using the exact saved revision to distinguish those defaults from an organizer edit. A Cloud refresh preserves recorded results, draws, player identities, and explicitly assigned pairing numbers. Displaying an incoming snapshot uses any stored lots and avoids generating new ones as a side effect of the pull. When the pull commits, Web discards any older queued autosave for that tournament so it cannot upload a stale roster.

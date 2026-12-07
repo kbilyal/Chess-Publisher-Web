@@ -98,15 +98,13 @@
   }
 
   async function persistLocalUnsavedChangesQuietly(requireCheckpoint = false) {
-    window.__cpWebSuppressAutosaveQueue = (window.__cpWebSuppressAutosaveQueue || 0) + 1;
+    const options = { skipCloudAutosave: true };
     try {
-      if (requireCheckpoint) return await fileSaveTournament(true);
+      if (requireCheckpoint) return await fileSaveTournament(true, options);
       try { if (typeof saveAll === 'function') saveAll(); } catch {}
-      return typeof writePersistentState === 'function' && await writePersistentState(false, true);
+      return typeof writePersistentState === 'function' && await writePersistentState(false, true, options);
     } catch {
       return false;
-    } finally {
-      window.__cpWebSuppressAutosaveQueue = Math.max(0, (window.__cpWebSuppressAutosaveQueue || 0) - 1);
     }
   }
 
