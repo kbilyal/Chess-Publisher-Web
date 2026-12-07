@@ -233,6 +233,18 @@
     }
     return result;
   });
+  window.cpWebPullOpenTournament = pull => window.cpWebRunCloudExclusive(async () => {
+    const name = data?.currentTournament;
+    const result = await pull();
+    if (result?.pulled || result?.unchanged) blocked.delete(name);
+    return result;
+  });
+  window.cpWebFinishTournamentPull = (name, internalId, revision) => {
+    const queued = pending.get(name);
+    if (queued?.tournament?.cloud?.internalId === internalId &&
+      Number(queued.tournament.cloud.baseRevision) < revision) pending.delete(name);
+    if (blocked.get(name)?.internalId === internalId) blocked.delete(name);
+  };
   window.cpWebFlushAutosave = async () => {
     for (let pass = 0; pass < 5; pass++) {
       while (running) await running;
@@ -306,6 +318,7 @@
       }
     } finally { inboundRunning = false; }
   }
+  window.cpWebRefreshOpenTournament = receiveRemoteChanges;
   window.addEventListener('online', () => {
     retryDelay = 2500;
     schedule(0);

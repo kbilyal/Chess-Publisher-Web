@@ -1,6 +1,6 @@
 {
   "project": "Chess-Publisher-Web",
-  "updated": "2026-12-06",
+  "updated": "2026-12-07",
   "mainCommitVerified": "20862b7eea8281c43062db825d792751c007e6cb",
   "handoffReady": false,
   "baselineFeatureAudit": {
@@ -13,6 +13,7 @@
     "requiresFinalReaudit": true
   },
   "regressionStatus": {
+    "publicAppCrossDeviceRefresh": "Two independent Chromium sessions exercise a newer Cloud roster on reload, a subsequent update while the workspace stays open, manual Pull Changes with AutoSave & Sync paused, and explicit review of concurrent edits.",
     "publicAppInterruptedAutosave": "Chromium reproduces a blocked autosave when Cloud stored the previous edit but the reply went missing while a new player registered. The patched workspace advances the proven common base and uploads the new edit or an intentional revert. A different snapshot at the expected revision remains a conflict.",
     "publicAppSaveAndConflictConfirmation": "Generated Web Chromium checks a delayed IndexedDB checkpoint against a newer browser recovery copy, an obsolete forced save, Cloud write rejection and lost acknowledgement recovery, and a local edit saved during conflict review.",
     "publicAppRosterSyncRace": "The generated Web baseline reproduced a saved registration disappearing during a Cloud pull. Chromium verifies that the repaired sync preserves the player, applies both changes on retry, rolls back a failed browser checkpoint, and retains the roster after reload.",

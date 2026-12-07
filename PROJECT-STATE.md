@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Refresh a Web workspace from Cloud (2026-12-07)
+
+Web checks for a newer Cloud revision as soon as the saved tournament opens and continues checking while the workspace is active. The comparison recognizes specific defaults that older Cloud copies omit, using the exact saved revision to distinguish those defaults from an organizer edit. A Cloud refresh preserves recorded results, draws, player identities, and explicitly assigned pairing numbers. Displaying an incoming snapshot uses any stored lots and avoids generating new ones as a side effect of the pull. When the pull commits, Web discards any older queued autosave for that tournament so it cannot upload a stale roster.
+
+The account menu offers **Pull Changes** for the open tournament, including when AutoSave & Sync is paused. It checkpoints the local copy first and opens conflict review when both devices changed the same data. The Chromium fixture uses two independent browser stores on the same organizer account and covers reload, an update while the second device stays open, manual pull while paused, and preservation of both copies during conflict review.
+
 ## Continuing Web edits after a lost Cloud reply (2026-12-06)
 
 If Cloud stored an autosave and the reply went missing, the next edit could trigger a conflict with that browser's own earlier save. While the tournament stays open, Web remembers the fingerprints of attempted saves and checks them against the exact successor revision and tournament identity. It saves the proven common base before uploading newer edits. A different Cloud snapshot at that revision still goes through ordinary conflict detection.

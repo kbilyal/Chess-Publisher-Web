@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+Keep the two-device `/app/` regression for automatic refresh, older Cloud snapshot defaults, manual Pull Changes, and preservation of conflicting edits.
+
 Keep the generated `/app/` check that saves a new registration while the previous autosave reply is lost. Confirm that Web resumes from the exact stored revision and preserves both versions when another device made a different edit.
 
 Keep the generated `/app/` checks for the newer browser recovery copy, an obsolete forced checkpoint, Cloud write confirmation and retry, and edits saved while a conflict review is open.

@@ -97,12 +97,15 @@
     location.replace('./');
   }
 
-  async function persistLocalUnsavedChangesQuietly() {
-    try { if (typeof saveAll === 'function') saveAll(); } catch {}
+  async function persistLocalUnsavedChangesQuietly(requireCheckpoint = false) {
     window.__cpWebSuppressAutosaveQueue = (window.__cpWebSuppressAutosaveQueue || 0) + 1;
     try {
-      if (typeof writePersistentState === 'function') await writePersistentState(false, true);
-    } catch {} finally {
+      if (requireCheckpoint) return await fileSaveTournament(true);
+      try { if (typeof saveAll === 'function') saveAll(); } catch {}
+      return typeof writePersistentState === 'function' && await writePersistentState(false, true);
+    } catch {
+      return false;
+    } finally {
       window.__cpWebSuppressAutosaveQueue = Math.max(0, (window.__cpWebSuppressAutosaveQueue || 0) - 1);
     }
   }
@@ -955,7 +958,46 @@
       void openArbiterAccessModal();
     });
 
-    quickSection.append(panelArbiterLink, guestArbiterBtn);
+    const pullChangesBtn = makeEl('button', 'cp-user-action-btn', 'Pull Changes');
+    pullChangesBtn.type = 'button';
+    pullChangesBtn.title = 'Get the latest Cloud changes for the open tournament';
+    pullChangesBtn.addEventListener('click', async () => {
+      pullChangesBtn.disabled = true;
+      try {
+        const result = await window.cpWebPullOpenTournament(async () => {
+          const tournament = getCurrentTournament();
+          if (!tournament?.cloud?.cloudTournamentId) {
+            throw new Error('Open a tournament from My Tournaments to pull its Cloud changes.');
+          }
+          // Keep the browser copy before checking Cloud, including when
+          // AutoSave & Sync is paused.
+          if (!await persistLocalUnsavedChangesQuietly(true)) {
+            throw new Error('The local tournament could not be saved. Try pulling again after a successful save.');
+          }
+          if (getCurrentTournament() !== tournament) throw new Error('The open tournament changed. Open the intended tournament and try again.');
+          return window.cpCloudPullCloudToDesktop();
+        });
+        if (result?.conflict) {
+          panel.hidden = true;
+          toggle.setAttribute('aria-expanded', 'false');
+          window.cpCloudResolveConflict();
+          return;
+        }
+        const message = result?.pulled ? 'Cloud changes applied.'
+          : result?.unchanged ? 'This tournament is up to date.'
+          : result?.localChanges ? 'This browser has edits ready to sync.'
+          : 'This tournament has no Cloud snapshot to pull.';
+        panel.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+        setStatus(message);
+      } catch (error) {
+        await appAlert(error.message || 'Cloud changes could not be pulled.', 'Pull Changes', 'warning');
+      } finally {
+        pullChangesBtn.disabled = false;
+      }
+    });
+
+    quickSection.append(pullChangesBtn, panelArbiterLink, guestArbiterBtn);
     panel.append(quickSection);
 
     const tournamentsSection = makeEl('div', 'cp-user-panel-section');
