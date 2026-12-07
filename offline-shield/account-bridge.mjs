@@ -1,6 +1,6 @@
 import {mkdir,readFile,open,rename,rm} from 'node:fs/promises';
 import {join} from 'node:path';
-import {randomUUID,timingSafeEqual} from 'node:crypto';
+import {randomUUID,timingSafeEqual,randomBytes,createCipheriv,createDecipheriv} from 'node:crypto';
 import {digest} from './release.mjs';
 const webOrigin='https://chess-publisher.org';
 const id=/^[A-Za-z0-9._:-]{1,200}$/;
@@ -22,12 +22,16 @@ function validate(v){
   });
   return {schema:1,organizerId:v.organizerId,userId:v.userId,tournamentId:v.tournamentId,revision:v.revision,name:v.name,updatedAt:v.updatedAt,players,rounds};
 }
-export async function createAccountBridge({dir,token}){
+export async function createAccountBridge({dir,token,key}){
+  if(!Buffer.isBuffer(key)||key.length!==32)throw Error('A 256-bit account cache key is required');
+  const aad=Buffer.from('ChessPublisher Shield account projection v1');
+  function seal(v){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(aad);const bytes=Buffer.concat([c.update(JSON.stringify(v),'utf8'),c.final()]);return JSON.stringify({schema:1,iv:iv.toString('base64'),tag:c.getAuthTag().toString('base64'),ciphertext:bytes.toString('base64')});}
+  function unseal(v){if(v?.schema!==1||typeof v.ciphertext!=='string')throw Error('Unencrypted account cache');const iv=Buffer.from(v.iv,'base64'),tag=Buffer.from(v.tag,'base64');if(iv.length!==12||tag.length!==16)throw Error('Invalid encrypted cache');const c=createDecipheriv('aes-256-gcm',key,iv);c.setAAD(aad);c.setAuthTag(tag);return JSON.parse(Buffer.concat([c.update(Buffer.from(v.ciphertext,'base64')),c.final()]).toString('utf8'));}
   if(!/^[a-f0-9-]{36}$/i.test(token||''))throw Error('Invalid local pairing token');
   await mkdir(dir,{recursive:true,mode:0o700});
   const path=join(dir,'current-read-only.json');
   let saved=null,queue=Promise.resolve();
-  try{const data=JSON.parse(await readFile(path,'utf8'));saved=validate(data);}catch(e){if(e.code!=='ENOENT')throw Error('Unreadable account cache; preserve it for review');}
+  try{const data=JSON.parse(await readFile(path,'utf8'));saved=validate(unseal(data));}catch(e){if(e.code!=='ENOENT')throw Error('Unreadable account cache; preserve it for review');}
   const equalToken=authorization=>{
     const a=Buffer.from(authorization||''),b=Buffer.from('Bearer '+token);
     return a.length===b.length&&timingSafeEqual(a,b);
@@ -45,7 +49,7 @@ export async function createAccountBridge({dir,token}){
     const tmp=join(dir,'.read-'+randomUUID());
     try{
       const h=await open(tmp,'wx',0o600);
-      try{await h.writeFile(JSON.stringify(v));await h.sync();}finally{await h.close();}
+      try{await h.writeFile(seal(v));await h.sync();}finally{await h.close();}
       await rename(tmp,path);saved=v;
     }finally{await rm(tmp,{force:true});}
   }

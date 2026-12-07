@@ -4,7 +4,7 @@ import {mkdtemp,readFile,rm,stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,randomBytes} from 'node:crypto';
 import {createAccountBridge} from './account-bridge.mjs';
 import {readCurrentCloud} from '../deploy/public-site/desktop-web/shield-connect.mjs';
 const web='https://chess-publisher.org',id='cloud_fixture',org='org_fixture',userId='usr_fixture';
@@ -31,8 +31,8 @@ test('real Web adapter requests verified identity and snapshot read only, strips
 });
 test('paired loopback read-only cache survives restart and rejects untrusted, cross-account and stale copies',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'shield-account-'));t.after(()=>rm(dir,{recursive:true,force:true}));
-  const token=randomUUID();
-  let handler=await createAccountBridge({dir,token});
+  const token=randomUUID(),key=randomBytes(32);
+  let handler=await createAccountBridge({dir,token,key});
   const server=createServer((req,res)=>{void handler(req,res,'/shield/account/current');});
   await new Promise(ok=>server.listen(0,'127.0.0.1',ok));t.after(()=>new Promise(ok=>server.close(ok)));
   const url='http://127.0.0.1:'+server.address().port+'/shield/account/current';
@@ -49,10 +49,12 @@ test('paired loopback read-only cache survives restart and rejects untrusted, cr
   assert.equal((await fetch(url,{headers:{Origin:web,Authorization:'Bearer '+token}})).status,403);
   assert.equal((await fetch(url)).status,401);
   assert.equal((await send({...v,revision:8})).status,200);
-  handler=await createAccountBridge({dir,token});
+  handler=await createAccountBridge({dir,token,key});
   const saved=(await (await read()).json()).current;
   assert.equal(saved.revision,8);assert.equal(saved.organizerId,org);
   assert.equal(saved.players.length,1);assert.ok(!('unexpected' in saved));
   if(process.platform!=='win32')assert.equal((await stat(join(dir,'current-read-only.json'))).mode&0o077,0);
-  assert.ok(!String(await readFile(join(dir,'current-read-only.json'))).includes('never retain'));
+  const disk=String(await readFile(join(dir,'current-read-only.json')));
+  assert.ok(!disk.includes('never retain')&&!disk.includes('Alpha Test')&&!disk.includes(org));
+  await assert.rejects(createAccountBridge({dir,token,key:randomBytes(32)}),/Unreadable account cache/);
 });

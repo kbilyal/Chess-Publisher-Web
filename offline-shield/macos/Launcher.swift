@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Security
 
 private let port = 18789
 private let origin = "http://127.0.0.1:\(port)"
@@ -8,6 +9,28 @@ private let launchID = UUID().uuidString
 private let accountToken = UUID().uuidString
 private let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/ChessPublisher Offline Shield TEST/server.log")
 private let process = Process()
+
+private func accountCacheKey() throws -> Data {
+    let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,
+        kSecAttrService as String:"org.chess-publisher.offline-shield.qa",
+        kSecAttrAccount as String:"read-only-cache-key"]
+    var read = query
+    read[kSecReturnData as String] = true
+    read[kSecMatchLimit as String] = kSecMatchLimitOne
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(read as CFDictionary,&item)
+    if status == errSecSuccess, let key = item as? Data, key.count == 32 { return key }
+    guard status == errSecItemNotFound else { throw NSError(domain:NSOSStatusErrorDomain,code:Int(status == errSecSuccess ? errSecDecode : status)) }
+    var key = Data(count:32)
+    let randomStatus = key.withUnsafeMutableBytes { ptr in SecRandomCopyBytes(kSecRandomDefault,32,ptr.baseAddress!) }
+    guard randomStatus == errSecSuccess else { throw NSError(domain:NSOSStatusErrorDomain,code:Int(randomStatus)) }
+    var add = query
+    add[kSecValueData as String] = key
+    let result = SecItemAdd(add as CFDictionary,nil)
+    if result == errSecDuplicateItem { return try accountCacheKey() }
+    guard result == errSecSuccess else { throw NSError(domain:NSOSStatusErrorDomain,code:Int(result)) }
+    return key
+}
 
 private func startServer() throws {
     let digest = try String(contentsOf: resource.appendingPathComponent("manifest.sha256"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -24,6 +47,7 @@ private func startServer() throws {
     env["CP_SHIELD_LAUNCH_ID"] = launchID
     if !CommandLine.arguments.contains("--self-test") {
         env["CP_SHIELD_ACCOUNT_TOKEN"] = accountToken
+        env["CP_SHIELD_ACCOUNT_KEY"] = try accountCacheKey().base64EncodedString()
         env["CP_SHIELD_ACCOUNT_DIR"] = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChessPublisher Offline Shield TEST/Account").path
         env["CP_SHIELD_FIDE_DIR"] = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChessPublisher Offline Shield TEST/FIDE").path
     }

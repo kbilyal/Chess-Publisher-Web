@@ -57,8 +57,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   if (!root || !manifestHash) throw Error('Usage: node offline-shield/server.mjs GENERATED_APP_DIRECTORY TRUSTED_MANIFEST_SHA256 [PORT]');
   const cacheDir=process.env.CP_SHIELD_FIDE_DIR;
   const fideStore=cacheDir?await (await import('./fide-store.mjs')).createFideStore({dir:cacheDir}):null;
-  const accountDir=process.env.CP_SHIELD_ACCOUNT_DIR,token=process.env.CP_SHIELD_ACCOUNT_TOKEN;
-  const accountBridge=accountDir&&token?await (await import('./account-bridge.mjs')).createAccountBridge({dir:accountDir,token}):null;
+  const accountDir=process.env.CP_SHIELD_ACCOUNT_DIR,token=process.env.CP_SHIELD_ACCOUNT_TOKEN,accountKey=process.env.CP_SHIELD_ACCOUNT_KEY;
+  delete process.env.CP_SHIELD_ACCOUNT_KEY;
+  const accountBridge=accountDir&&token?await (await import('./account-bridge.mjs')).createAccountBridge({dir:accountDir,token,key:Buffer.from(accountKey||'','base64')}):null;
   const server = await createShield({root,manifestHash,port:Number(port),qa:mode==='--qa',fideStore,accountBridge});
   if(fideStore){
     const check=()=>fideStore.check().catch(e=>console.warn('FIDE refresh deferred:',e.message));
