@@ -6,13 +6,15 @@ import { digest, verifyRelease } from './release.mjs';
 
 const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json','.wasm':'application/wasm','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.zip':'application/zip'};
 
-export async function createShield({root, manifestHash, port = 8789}) {
+const qaCsp = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'none'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'";
+export async function createShield({root, manifestHash, port = 8789, qa = false}) {
   root = resolve(root);
   const manifest = await verifyRelease(root,manifestHash);
   const files = new Map(manifest.files.map(f => [f.path,f.sha256]));
+  if (qa !== files.has('shield-qa.js')) throw Error('QA package and server mode must match');
   const server = createServer(async (req,res) => {
     const reply = (status, body, type = 'text/plain; charset=utf-8') => {
-      res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
+      res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer', ...(qa ? {'Content-Security-Policy':qaCsp} : {})});
       res.end(req.method === 'HEAD' ? undefined : body);
     };
     try {
@@ -21,8 +23,8 @@ export async function createShield({root, manifestHash, port = 8789}) {
       if (!['GET','HEAD'].includes(req.method)) return reply(405,'Read-only package host');
       if (!req.url.startsWith('/') || req.url.startsWith('//')) return reply(400,'Invalid path');
       const path = decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname);
-      if (path === '/shield/health') return reply(200,JSON.stringify({ok:true,release:manifest.release,mode:'package-host-only',tournamentReady:false}),types['.json']);
-      if (path === '/') { res.writeHead(302,{Location:'/app/','Cache-Control':'no-store'}); return res.end(); }
+      if (path === '/shield/health') return reply(200,JSON.stringify({ok:true,release:manifest.release,mode:qa?'isolated-qa':'package-host-only',tournamentReady:false}),types['.json']);
+      if (path === '/') { res.writeHead(302,{Location:qa?'/app/workspace.html':'/app/','Cache-Control':'no-store'}); return res.end(); }
       if (!path.startsWith('/app/')) return reply(404,'Not found');
       const asset = path.slice(5) || 'index.html';
       if (!files.has(asset)) return reply(404,'Asset not in verified release');
@@ -41,9 +43,9 @@ export async function createShield({root, manifestHash, port = 8789}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const [root, manifestHash, port = '8789'] = process.argv.slice(2);
+  const [root, manifestHash, port = '8789', mode] = process.argv.slice(2);
   if (!root || !manifestHash) throw Error('Usage: node offline-shield/server.mjs GENERATED_APP_DIRECTORY TRUSTED_MANIFEST_SHA256 [PORT]');
-  const server = await createShield({root,manifestHash,port:Number(port)});
+  const server = await createShield({root,manifestHash,port:Number(port),qa:mode==='--qa'});
   console.log('Offline Shield package host: http://127.0.0.1:' + server.address().port + '/app/');
   console.log('Phase 1 only: offline authentication, tournament data and cloud sync are not connected.');
 }

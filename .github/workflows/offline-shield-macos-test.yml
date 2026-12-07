@@ -1,0 +1,67 @@
+name: Offline Shield Apple Silicon TEST DMG
+on:
+  push:
+    branches: [codex/offline-shield-phase1]
+    paths:
+      - 'offline-shield/**'
+      - '.github/workflows/offline-shield-macos-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qa-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run journal and recovery regression
+        run: node --test offline-shield/shield.test.mjs offline-shield/recovery.test.mjs
+      - name: Build exact normal Web release and local engine
+        run: |
+          bash deploy/public-site/pairing-preview/build.sh "$RUNNER_TEMP/cp-browser-engine"
+          bash deploy/public-site/desktop-web/build.sh "$RUNNER_TEMP/qa/app" "$RUNNER_TEMP/cp-browser-engine"
+          node offline-shield/prepare-qa.mjs "$RUNNER_TEMP/qa/app"
+          node offline-shield/release.mjs "$RUNNER_TEMP/qa/app" "$GITHUB_SHA" > "$RUNNER_TEMP/qa/manifest.sha256"
+      - name: Test real QA workspace with all external requests denied
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cp-test" --no-save playwright-core@1.65.1
+          node offline-shield/qa-smoke.mjs "$RUNNER_TEMP/qa/app" "$RUNNER_TEMP/cp-test" "$(command -v google-chrome)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shield-isolated-qa-package
+          path: ${{ runner.temp }}/qa
+          if-no-files-found: error
+          retention-days: 7
+  mac-arm64:
+    needs: qa-package
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          architecture: arm64
+      - uses: actions/download-artifact@v4
+        with:
+          name: shield-isolated-qa-package
+          path: ${{ runner.temp }}/qa
+      - name: Verify native architecture and journal regression
+        run: |
+          test "$(uname -m)" = arm64
+          test "$(node -p process.arch)" = arm64
+          node --test offline-shield/shield.test.mjs offline-shield/recovery.test.mjs
+      - name: Build, sign and mount-test native macOS disk image
+        run: bash offline-shield/macos/build-dmg.sh "$RUNNER_TEMP/qa/app" "$RUNNER_TEMP/qa/manifest.sha256" "$RUNNER_TEMP/dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChessPublisher-Offline-Shield-TEST-macOS-arm64
+          path: ${{ runner.temp }}/dmg
+          if-no-files-found: error
+          retention-days: 14

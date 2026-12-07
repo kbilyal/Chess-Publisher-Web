@@ -1,0 +1,9 @@
+# Apple Silicon TEST DMG — not a production release
+
+This developer-only build runs the actual generated ChessPublisher workspace through a native Apple Silicon menu-bar launcher and a bundled Node runtime. No manual Node install. A separate QA artifact injects only a synthetic test identity, never modifies production Web authentication, and sets a restrictive Content Security Policy on all local responses. The server binds to 127.0.0.1:18789, refuses non-matching Host headers and does not expose a production write or publication API.
+
+Install by opening the DMG and dragging the TEST app to Applications. This is ad-hoc signed, not Developer ID signed/notarized; macOS Gatekeeper may block opening. Review the source and verify SHA256SUMS.txt before opening. If macOS blocks it, use Privacy & Security > Open Anyway only if you trust this specific test build. Do not disable Gatekeeper globally.
+
+Open the app and use the Shield TEST menu-bar item to open the local workspace. Use fictional player names only. Create an unrated private QA tournament, disconnect Wi-Fi, generate a draw, enter results, close/reopen the browser in the same profile, reconnect, and confirm the local test still works. Never use real tournament data. Cloud uploads, Google enrollment, automatic online/offline switching and durable SQLite tournament checkpoints are NOT integrated. The browser test proves browser persistence only. Independent BBP is not available in the existing browser engine. The test does not claim production reliability.
+
+The installer is built only by the isolated branch workflow after the actual packaged workspace passes the offline browser test and the Apple Silicon runtime passes the journal tests. The built DMG is verified, mounted, and its embedded native launcher starts the bundled server and checks its health before the workflow publishes a downloadable Actions artifact. No production deployment or release tag.
