@@ -55,11 +55,9 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
     // This fixture uses the real sign-in page and workspace host. The desktop
     // tournament shell is exercised separately by the public-site browser smoke.
     if (path === '/app/workspace.html') return route.fulfill({ contentType: 'text/html', body:
-      '<script src="./auto-save-sync.js"></script><script src="./host.js"></script>' +
+      '<script src="./host.js"></script>' +
       '<nav id="classicMenuBar"></nav><output id="workspace-status"></output>' +
-      '<label><input type="checkbox" role="switch" id="autosaveToggle">AutoSave &amp; Sync</label><script src="./autosave.js"></script>' +
       '<script>function setStatus(message) { document.querySelector("#workspace-status").textContent = message; }</script>' });
-    if (path === '/app/auto-save-sync.js') return route.fulfill({ path: 'src/cloud/autoSaveSyncStore.js' });
     const files = { '/app/': 'login.html', '/app/login.mjs': 'login.mjs', '/app/login.css': 'login.css', '/app/host.js': 'host.js', '/app/autosave.js': 'autosave.js' };
     return files[path] ? route.fulfill({ path: resolve(portalSource, files[path]) }) : route.abort();
   });
@@ -889,8 +887,7 @@ try {
   await page.waitForURL(activeWorkspace);
   assert.equal(new URL(page.url()).pathname, '/app/workspace.html');
   const webAuto = page.getByRole('switch', { name: 'AutoSave & Sync' });
-  await webAuto.uncheck();
-  assert.equal(await webAuto.isChecked(), false);
+  assert.equal(await webAuto.count(), 0);
   const signedInCompanion = await mobile.newPage();
   await signedInCompanion.goto(`${companion}/?webHandoff=1&cloudTournamentId=${tournament.id}`);
   await signedInCompanion.getByRole('heading', { name: 'Arbiter Companion' }).waitFor();
@@ -918,7 +915,7 @@ try {
   await page.goto(accountUrl);
   await page.getByRole('button', { name: 'Google fixture sign-in' }).click();
   await page.waitForURL(`${web}/app/workspace.html`);
-  await page.waitForFunction(() => !document.querySelector('#autosaveToggle').checked);
+  assert.equal(await webAuto.count(), 0);
   await page.goto(accountUrl);
   await signOut.waitFor();
   const accountSession = await readSession();
@@ -941,7 +938,7 @@ try {
   await page.goto(accountUrl);
   await page.getByRole('button', { name: 'Second Google fixture account' }).click();
   await page.waitForURL(`${web}/app/workspace.html`);
-  assert.equal(await webAuto.isChecked(), true, 'A different organizer starts with its own default setting.');
+  assert.equal(await webAuto.count(), 0, 'Automatic saving has no per-account switch.');
   await page.goto(accountUrl);
   await page.getByText(secondUser.name, { exact: true }).waitFor();
   assert.equal(await page.locator('#google-auth-section').isVisible(), false);

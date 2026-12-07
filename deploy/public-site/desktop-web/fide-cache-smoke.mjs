@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { applyTournamentOperations } from '../../../src/cloud/workspaceMutations.js';
 
 const [url, modules, executablePath] = process.argv.slice(2);
 const { chromium } = createRequire(`${modules}/package.json`)('playwright-core');
@@ -19,6 +20,10 @@ try {
   await page.route('https://accounts.google.com/**', route =>
     route.fulfill({ status: 200, contentType: 'application/javascript', body: '' })
   );
+  let tournament;
+  const history = new Map();
+  const receipts = new Map();
+  const extract = snapshot => snapshot.data.tournaments[snapshot.data.currentTournament];
   const handleApiRoute = route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -31,6 +36,36 @@ try {
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     if (path === '/api/auth/me') {
       return route.fulfill({ json: { ok: true, authenticated: true, user }, headers });
+    }
+    if (path === '/api/v1/cloud/tournaments') {
+      if (request.method() === 'POST') {
+        const { name, localKey } = request.postDataJSON();
+        tournament ||= { id: 'cloud-fide-test', revision: 0, name, localKey };
+        return route.fulfill({ headers, json: { ok: true, tournament } });
+      }
+      return route.fulfill({ headers, json: { ok: true, tournaments: tournament ? [tournament] : [] } });
+    }
+    if (path.endsWith('/cloud-fide-test/snapshot')) {
+      return route.fulfill({ headers, json: { ok: true, tournament, snapshot: history.get(tournament?.revision) } });
+    }
+    if (path.endsWith('/cloud-fide-test/mutations')) {
+      const body = request.postDataJSON();
+      let revision = receipts.get(body.mutationId);
+      if (!revision) {
+        let snapshot = body.initialSnapshot;
+        if (!snapshot) {
+          snapshot = structuredClone(history.get(tournament.revision));
+          const result = applyTournamentOperations(extract(snapshot), extract(history.get(body.baseRevision)), body.operations);
+          if (!result.tournament) {
+            return route.fulfill({ headers, status: 409, json: { error: result.code, message: result.path } });
+          }
+          snapshot.data.tournaments[snapshot.data.currentTournament] = result.tournament;
+        }
+        revision = ++tournament.revision;
+        history.set(revision, snapshot);
+        receipts.set(body.mutationId, revision);
+      }
+      return route.fulfill({ headers, json: { ok: true, mutationId: body.mutationId, tournamentId: tournament.id, revision } });
     }
     return route.fulfill({
       json: { ok: true, organizer: { id: 'ci-fide-organizer', displayName: 'FIDE CI' }, tournaments: [] },
@@ -137,6 +172,7 @@ try {
   assert.equal(saved.rows, 5101);
   assert.deepEqual(saved.legacy, { generationId: 'legacy-test', rows: [{ fideId: '1503014' }] });
 
+  await page.evaluate(() => window.cpWebFlushAutosave());
   await page.reload();
   await page.locator('#tabRegistration').click();
   await type('Magnus Carlsen');
@@ -244,6 +280,7 @@ try {
   assert.equal(await page.evaluate(() => getPairingEngineConfig().firstRoundRegistrationNeedsResort), true);
   assert.deepEqual(await page.evaluate(() => getCurrentTournament().players.map(p => p.pairingNumber)), startingNumbers);
   await page.locator('#registeredFideUpdateClose').click();
+  await page.evaluate(() => window.cpWebFlushAutosave());
   await page.reload();
   await page.locator('#tabRegistration').click();
   assert.equal(await startingRating(firstPlayer).textContent(), '1825');
@@ -253,6 +290,7 @@ try {
   const secondId = '3000001';
   const unratedId = '3000002';
   const unmatchedId = '9990000';
+  await page.waitForFunction(ids => ids.every(id => fideMainDb.has(id)), [firstId, secondId, unratedId]);
   // The missing ID is absent from both verified lists and the directory.
   await page.route(/https:\/\/(?:api\.chess-publisher\.org|lichess\.org)\/.+9990000/, route =>
     route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } }));
@@ -384,6 +422,7 @@ try {
   await report.filter({ hasText: 'The update could not be saved' }).waitFor();
   assert.deepEqual(await roster(), beforeFailedSave, 'A failed save rolls back the selected update.');
   await page.locator('#registeredFideUpdateClose').click();
+  await page.evaluate(() => window.cpWebFlushAutosave());
   await page.reload();
   await page.locator('#tabRegistration').click();
   assert.deepEqual(await roster(), beforeFailedSave, 'Reload must retain the last successful player update.');

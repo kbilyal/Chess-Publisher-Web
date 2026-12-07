@@ -241,8 +241,6 @@
       const subRight = make('div', 'cp-ws-subbar-group cp-ws-pairings-danger-group');
       const importBtn = toolbar ? qs('button[onclick*="trfResultsImportFile"]', toolbar) : null;
       const importInput = byId('trfResultsImportFile');
-      const syncWebBtn = byId('pairingsDownloadWebResultsBtn');
-      hide(syncWebBtn);
       const manualCtrl = byId('manualPairingControls');
       const delRoundBtn = toolbar ? qs('button[onclick*="deleteCurrentRound"]', toolbar) : null;
       const resetTourneyBtn = qs('button[onclick*="resetTournamentRounds"]', pairings);
@@ -980,10 +978,7 @@
     const cloudStatus = byId('cpWebCloudSaveStatus');
     const syncAlert = () => {
       if (!cloudStatus) return;
-      const st = cloudStatus.dataset?.cpCloudState || '';
-      const alert = st === 'conflict' ||
-        cloudStatus.classList.contains('cp-cloud-status-expired') ||
-        cloudStatus.classList.contains('cp-cloud-status-warn');
+      const alert = cloudStatus.classList.contains('cp-cloud-status-warn');
       btn.classList.toggle('cp-ws-mobile-tools-alert', alert);
     };
     syncAlert();

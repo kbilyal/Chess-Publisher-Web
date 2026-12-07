@@ -1,5 +1,12 @@
 # Chess-Publisher Web — Project State
 
+
+## Cloud-first Web workspace candidate (2026-12-07)
+
+Issue #131 replaces generated Web synchronization with a server-confirmed revision workflow and an account-scoped recovery journal. The Worker uses the existing tournament history, guards edits, and records a durable receipt in the same D1 batch as each revision. The desktop-derived pairing and native compatibility baselines remain pinned. The organizer page no longer offers manual reconciliation. The deployed Companion route remains a guest results portal.
+
+The cutover remains gated on a private roster backup and real-device acceptance. The public Karlovo roster was verified read-only. The recovery procedure and synthetic verification scope are in [Web workspace cutover](docs/web-workspace-cutover.md).
+
 ## Keep the existing Chess-Results TNR when republishing (2026-12-07)
 
 Web Publish reuses the existing TNR even when the number is saved only in Tournament Setup. Conflicting TNRs stop before Chess-Results is contacted. Reset Tournament clears rounds and results while retaining the publication identity. When an older reset detached the link, the next Publish requires recovery of the original TNR before proceeding.

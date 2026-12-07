@@ -7,14 +7,21 @@ on:
     paths:
       - 'deploy/public-site/**'
       - 'production-web/web/chess-results-browser-adapter.js'
+      - 'src/cloud/workspaceMutations.js'
       - '.github/workflows/deploy-public-site.yml'
   pull_request:
     branches:
       - main
     paths:
       - 'deploy/public-site/**'
+      - 'src/cloud/workspaceMutations.js'
       - '.github/workflows/deploy-public-site.yml'
   workflow_dispatch:
+    inputs:
+      deploy_accepted_workspace:
+        description: 'Deploy the accepted Web workspace from main'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -284,9 +291,16 @@ jobs:
           print('HTML parse gate: PASS')
           PY
 
+      - name: Check cloud-first production readiness
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_accepted_workspace
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error https://api.chess-publisher.org/api/v1/cloud/web-mutations-capability |
+            jq -e '.ok == true and .contract == "web-mutations-v1"'
+
       - name: Check Cloudflare deployment credentials
         id: cf
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_accepted_workspace
         shell: bash
         run: |
           if [[ -n "${CF_API_TOKEN}" && -n "${CF_ACCOUNT_ID}" ]]; then
@@ -298,7 +312,7 @@ jobs:
           fi
 
       - name: Deploy public website Worker assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cf.outputs.configured == 'true'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_accepted_workspace && steps.cf.outputs.configured == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -307,7 +321,7 @@ jobs:
           command: deploy --name white-meadow-8069 --assets ./site --compatibility-date 2026-09-08
 
       - name: Verify production v42
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cf.outputs.configured == 'true'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_accepted_workspace && steps.cf.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -346,7 +360,7 @@ jobs:
           echo 'PUBLIC WEBSITE + STABLE 1.06.00 + HUB LIVE GATE: PASS'
 
       - name: Verify live desktop web workspace
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cf.outputs.configured == 'true'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_accepted_workspace && steps.cf.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail

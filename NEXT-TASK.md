@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+For issue #131, continue from the [Web workspace cutover](docs/web-workspace-cutover.md). Use the generated Web smoke to check automatic writes, guarded replay, durable drafts and private publication confirmation. Complete the private Karlovo backup and real-device release gate before deploying this candidate. The earlier paused-autosave, Pull Changes and conflict-chooser checks below describe the legacy release.
+
 Keep the Web Chess-Results regression that republishes on the original TNR after rating changes and round reset, including a TNR saved only in Tournament Setup and an older detached link.
 
 Keep the Web player update checks for personal-field subsets, frozen preview values, date-effective K-Factor, verified zero handling, and rollback after a failed save.

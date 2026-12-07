@@ -1,19 +1,11 @@
 export function registerChessPublisherPwa() {
   if (!('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
-    const hadController = Boolean(navigator.serviceWorker.controller);
-    let reloadingForUpdate = false;
     let registrationRef: ServiceWorkerRegistration | null = null;
     let lastCheckAt = Date.now();
 
-    if (hadController) {
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (reloadingForUpdate) return;
-        reloadingForUpdate = true;
-        window.location.reload();
-      }, { once: true });
-    }
-
+    // A worker update changes the transport immediately. The next navigation
+    // loads the new shell without interrupting result entry in an open tab.
     const checkForUpdate = () => {
       const now = Date.now();
       if (!registrationRef || now - lastCheckAt < 30_000) return;
@@ -21,6 +13,7 @@ export function registerChessPublisherPwa() {
       void registrationRef.update().catch(() => {});
     };
 
+    window.addEventListener('online', checkForUpdate);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') checkForUpdate();
     });

@@ -25,25 +25,64 @@
   }
   window.cpDesktopWebAllowed = allowed;
   window.cpDesktopWebAuthMode = isCookieMode ? 'cookie' : 'none';
-  window.cpWebAutoSaveSyncScope = allowed ? `cpstudio.organizer:${encodeURIComponent(session.user.organizerId)}:` : '';
-  window.cpWebAutoSaveSyncEnabled = () => window.cpAutoSaveSync?.isEnabled(window.cpWebAutoSaveSyncScope) !== false;
-
+  window.cpWebApiBase = apiBase;
   const namespace = allowed ? `cp-desktop-web:${session.scope}:` : '';
-  window.cpWebStorage = allowed ? {
-    getItem: key => localStorage.getItem(namespace + key),
-    setItem: (key, value) => localStorage.setItem(namespace + key, value),
-    removeItem: key => localStorage.removeItem(namespace + key)
-  } : {
-    getItem: () => null,
-    setItem: () => {},
-    removeItem: () => {}
+  const oldRecoveryKeys = new Set([
+    'ChessPublisherProfessionalData', 'ChessPublisherProfessionalV93_State',
+    'ChessPublisherProfessionalV93_State_Backup'
+  ]);
+  const storageKey = key => namespace + (oldRecoveryKeys.has(key) ? 'workspace-recovery:' : '') + key;
+  window.cpWebStorage = {
+    getItem: key => {
+      if (!allowed) return null;
+      const value = localStorage.getItem(storageKey(key));
+      return value ?? (oldRecoveryKeys.has(key) ? localStorage.getItem(namespace + key) : null);
+    },
+    setItem: (key, value) => { if (allowed) localStorage.setItem(storageKey(key), value); },
+    removeItem: key => { if (allowed) localStorage.removeItem(storageKey(key)); },
+    keys: prefix => {
+      if (!allowed) return [];
+      const names = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const name = localStorage.key(i);
+        if (name?.startsWith(namespace + prefix)) names.push(name.slice(namespace.length));
+      }
+      return names;
+    }
   };
-  window.cpWebDatabase = allowed ? {
-    open: (name, ...args) => indexedDB.open(namespace + name, ...args),
-    deleteDatabase: name => indexedDB.deleteDatabase(namespace + name)
-  } : {
-    open: () => { throw new Error('Signed out.'); },
-    deleteDatabase: () => { throw new Error('Signed out.'); }
+  const databaseKey = name => namespace + (name === 'ChessPublisherProfessional' ? 'workspace-recovery:' : '') + name;
+  window.cpWebDatabase = {
+    open: (name, ...args) => {
+      if (!allowed) throw new Error('Signed out.');
+      return indexedDB.open(databaseKey(name), ...args);
+    },
+    deleteDatabase: name => {
+      if (!allowed) throw new Error('Signed out.');
+      return indexedDB.deleteDatabase(databaseKey(name));
+    }
+  };
+
+  window.cpWebReadLegacyRecovery = async () => {
+    if (!allowed) return null;
+    const local = Object.fromEntries([...oldRecoveryKeys].map(key => [key, localStorage.getItem(namespace + key)]));
+    const indexed = await new Promise(resolve => {
+      const open = indexedDB.open(namespace + 'ChessPublisherProfessional');
+      open.onupgradeneeded = () => open.transaction.abort();
+      open.onerror = () => resolve(null);
+      open.onsuccess = () => {
+        const db = open.result;
+        if (!db.objectStoreNames.contains('appState')) {
+          db.close();
+          resolve(null);
+          return;
+        }
+        const read = db.transaction('appState').objectStore('appState').get('current');
+        read.onsuccess = () => { db.close(); resolve(read.result || null); };
+        read.onerror = () => { db.close(); resolve(null); };
+      };
+    });
+    if (!allowed) return null;
+    return Object.values(local).some(Boolean) || indexed ? { local, indexed } : null;
   };
 
   const organizerTokenValue = () => {
@@ -124,7 +163,7 @@
     const msg = makeEl(
       'span',
       'cp-session-expired-text',
-      'Your Google session expired. Unsynchronized edits are saved safely in this browser. Sign in again to resume Cloud sync.'
+      'Your Google session expired. Sign in again to continue saving pending edits.'
     );
     const btn = makeEl('button', 'cp-session-expired-btn', 'Sign in with Google');
     btn.type = 'button';
@@ -244,6 +283,7 @@
           ...(effectiveMethod ? { method: effectiveMethod } : {}),
           ...(signal ? { signal } : {}),
           headers,
+          ...(usesWorkspaceSession ? { cache: 'no-store' } : {}),
           credentials: 'include'
         };
         const res = input instanceof Request && rewrittenUrl !== input.url
@@ -673,7 +713,7 @@
           try {
             if (typeof window.cpCloudRestoreRevision !== 'function') throw new Error('Restore is unavailable.');
             const runner = window.cpWebRunCloudExclusive
-              ? () => window.cpWebRunCloudExclusive(() => window.cpCloudRestoreRevision(tournamentId, revNum))
+              ? () => window.cpCloudRestoreRevision(tournamentId, revNum)
               : () => window.cpCloudRestoreRevision(tournamentId, revNum);
             const restored = await runner();
             if (restored) modal.close();
@@ -703,10 +743,6 @@
     if (!current || !cloudId) {
       if (!current) {
         statusLine.textContent = 'Open or create a tournament first.';
-        return;
-      }
-      if (!window.cpWebAutoSaveSyncEnabled()) {
-        statusLine.textContent = 'Enable AutoSave & Sync to prepare the guest invitation automatically.';
         return;
       }
       statusLine.textContent = 'Preparing the tournament for guest access…';
@@ -956,46 +992,16 @@
       void openArbiterAccessModal();
     });
 
-    const pullChangesBtn = makeEl('button', 'cp-user-action-btn', 'Pull Changes');
-    pullChangesBtn.type = 'button';
-    pullChangesBtn.title = 'Get the latest Cloud changes for the open tournament';
-    pullChangesBtn.addEventListener('click', async () => {
-      pullChangesBtn.disabled = true;
+    const recoveryBtn = makeEl('button', 'cp-user-action-btn', 'Download browser recovery drafts');
+    recoveryBtn.type = 'button';
+    recoveryBtn.addEventListener('click', async () => {
       try {
-        const result = await window.cpWebPullOpenTournament(async () => {
-          const tournament = getCurrentTournament();
-          if (!tournament?.cloud?.cloudTournamentId) {
-            throw new Error('Open a tournament from My Tournaments to pull its Cloud changes.');
-          }
-          // Keep the browser copy before checking Cloud, including when
-          // AutoSave & Sync is paused.
-          if (!await persistLocalUnsavedChangesQuietly(true)) {
-            throw new Error('The local tournament could not be saved. Try pulling again after a successful save.');
-          }
-          if (getCurrentTournament() !== tournament) throw new Error('The open tournament changed. Open the intended tournament and try again.');
-          return window.cpCloudPullCloudToDesktop();
-        });
-        if (result?.conflict) {
-          panel.hidden = true;
-          toggle.setAttribute('aria-expanded', 'false');
-          window.cpCloudResolveConflict();
-          return;
-        }
-        const message = result?.pulled ? 'Cloud changes applied.'
-          : result?.unchanged ? 'This tournament is up to date.'
-          : result?.localChanges ? 'This browser has edits ready to sync.'
-          : 'This tournament has no Cloud snapshot to pull.';
-        panel.hidden = true;
-        toggle.setAttribute('aria-expanded', 'false');
-        setStatus(message);
-      } catch (error) {
-        await appAlert(error.message || 'Cloud changes could not be pulled.', 'Pull Changes', 'warning');
-      } finally {
-        pullChangesBtn.disabled = false;
+        if (!await window.cpWebDownloadRecoveryDrafts()) setStatus('This browser has no recovery drafts.');
+      } catch {
+        setStatus('Browser recovery storage could not be read.');
       }
     });
-
-    quickSection.append(pullChangesBtn, panelArbiterLink, guestArbiterBtn);
+    quickSection.append(panelArbiterLink, guestArbiterBtn, recoveryBtn);
     panel.append(quickSection);
 
     const tournamentsSection = makeEl('div', 'cp-user-panel-section');
@@ -1022,7 +1028,7 @@
         if (typeof fileSaveTournament === 'function' && typeof getCurrentTournament === 'function' && getCurrentTournament()) {
           if (!await fileSaveTournament(true)) throw new Error('Tournament could not be saved.');
         }
-        await window.cpWebFlushAutosave?.();
+        await window.cpWebFlushAutosave?.().catch(() => {});
         try {
           const res = await fetch(`${apiBase}/api/auth/logout`, {
             method: 'POST',
@@ -1117,74 +1123,7 @@
       }
     }
 
-    let manualSyncPromise = null;
-    async function runManualSync({ reviewConflict = false } = {}) {
-      if (manualSyncPromise) return manualSyncPromise;
-      manualSyncPromise = (async () => {
-        if (sessionExpired) {
-          await persistLocalUnsavedChangesQuietly();
-          location.replace('./');
-          return;
-        }
-        try {
-          let handled = false;
-          if (reviewConflict) {
-            if (typeof window.cpCloudSyncCurrent !== 'function' || typeof window.cpCloudResolveConflict !== 'function') {
-              throw new Error('Cloud conflict review is not ready yet.');
-            }
-            const result = await window.cpWebRunCloudExclusive(() => window.cpCloudSyncCurrent({ quietConflict: true }));
-            if (result?.conflict) window.cpCloudResolveConflict();
-            handled = true;
-          } else if (typeof window.downloadWebEnteredResults === 'function' && typeof window.cpCloudDownloadWebResults === 'function') {
-            const ok = await window.downloadWebEnteredResults();
-            handled = true;
-            if (!ok && window.cpCloudGetStatus?.()?.state === 'CONFLICT' && typeof window.cpCloudResolveConflict === 'function') {
-              window.cpCloudResolveConflict();
-            }
-          } else if (typeof window.cpCloudDownloadWebResults === 'function') {
-            const run = () => window.cpCloudDownloadWebResults();
-            const res = await (window.cpWebRunCloudExclusive ? window.cpWebRunCloudExclusive(run) : run());
-            handled = true;
-            if (res?.conflict && typeof window.cpCloudResolveConflict === 'function') {
-              window.cpCloudResolveConflict();
-            }
-          } else if (typeof window.cpCloudSyncUnifiedNow === 'function') {
-            await window.cpCloudSyncUnifiedNow();
-            handled = true;
-          }
-          if (!handled) {
-            throw new Error('Cloud sync service is not ready yet.');
-          }
-          if (loadedTournaments) await loadUserTournaments(true);
-        } catch (error) {
-          const msg = error?.message || 'Cloud synchronization failed.';
-          if (typeof setStatus === 'function') setStatus(msg);
-          if (typeof window.appAlert === 'function') await window.appAlert(msg, 'Cloud Sync', 'warning');
-        } finally {
-          try { document.dispatchEvent(new CustomEvent('cp:hub-ui-updated')); } catch {}
-        }
-      })().finally(() => {
-        manualSyncPromise = null;
-      });
-      return manualSyncPromise;
-    }
-
-    window.cpWebRunManualSync = runManualSync;
-
     refreshListBtn.addEventListener('click', () => void loadUserTournaments(true));
-
-    const statusBadge = document.getElementById('cpWebCloudSaveStatus');
-    if (statusBadge && !statusBadge.__cpBound) {
-      statusBadge.__cpBound = true;
-      statusBadge.addEventListener('click', () => {
-        const st = statusBadge.dataset?.cpCloudState || '';
-        if (st === 'expired') {
-          void persistLocalUnsavedChangesQuietly().then(() => location.replace('./'));
-        } else if (st === 'conflict') {
-          void runManualSync({ reviewConflict: true });
-        }
-      });
-    }
 
     toggle.addEventListener('click', () => {
       const nextOpen = panel.hidden;
@@ -1210,36 +1149,6 @@
     wrap.append(arbiterBtn, toggle, panel);
     menu.append(wrap);
   }
-
-  function autoOpenRequestedCloudTournament() {
-    let targetId = '';
-    try {
-      const raw = new URLSearchParams(location.search || '').get('cloudTournamentId');
-      if (/^[A-Za-z0-9._:-]{1,200}$/.test(String(raw || '').trim())) targetId = String(raw).trim();
-    } catch {}
-    if (!targetId || getCurrentTournament()?.cloud?.cloudTournamentId === targetId) return false;
-
-    let attempts = 0;
-    const tryOpen = () => {
-      if (!allowed || sessionExpired) return;
-      const openFn = window.cpCloudOpenRowSafely || window.cpCloudOpenTournament;
-      if (typeof openFn === 'function') {
-        try {
-          const cur = typeof getCurrentTournament === 'function' ? getCurrentTournament() : null;
-          if (cur?.cloud?.cloudTournamentId === targetId) return;
-        } catch {}
-        const invoke = () => (window.cpCloudOpenRowSafely
-          ? window.cpCloudOpenRowSafely(targetId)
-          : (window.cpWebRunCloudExclusive ? window.cpWebRunCloudExclusive(() => window.cpCloudOpenTournament(targetId)) : window.cpCloudOpenTournament(targetId)));
-        void invoke().catch(error => console.warn('Deep-link Cloud open:', error));
-        return;
-      }
-      if (++attempts < 50) setTimeout(tryOpen, 100);
-    };
-    setTimeout(tryOpen, 150);
-    return true;
-  }
-  window.cpWebOpenRequestedCloudTournament = autoOpenRequestedCloudTournament;
 
   document.addEventListener('DOMContentLoaded', () => {
     if (!allowed) return;

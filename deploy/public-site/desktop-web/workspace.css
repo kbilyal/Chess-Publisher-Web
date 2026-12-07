@@ -47,23 +47,13 @@ html, body { width: 100%; min-width: 0; min-height: 100%; margin: 0; }
   background: #fef3c7;
   color: #78350f;
 }
-#cpWebCloudSaveStatus.cp-cloud-status-expired {
-  border-color: #f3a1a1;
-  background: #fee2e2;
-  color: #991b1b;
-  cursor: pointer;
-}
-#cpWebCloudSaveStatus[data-cp-cloud-state="conflict"] { cursor: pointer; }
-#cpWebCloudSaveStatus[data-cp-cloud-state="paused"] {
-  border-color: #cbd5e1;
-  background: #f1f5f9;
-  color: #334155;
-}
-.autosave-switch input:focus-visible + .autosave-slider { outline: 2px solid #2563eb; outline-offset: 3px; }
-@media (max-width: 700px) {
-  .autosave-switch { min-height: 34px; }
-  .autosave-switch .autosave-text { font-size: 9px; }
-  #cpWebCloudSaveStatus[data-cp-cloud-state="paused"] { display: none; }
+#cpWebRecoveryStatus:not([hidden]) {
+  padding: 6px 12px;
+  color: #78350f;
+  background: #fef3c7;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .cp-header-sync-btn {
   height: 22px;
@@ -2751,7 +2741,7 @@ button[onclick*="showFideComplianceLog"],
     justify-content: center;
   }
 
-  #appWindow:not(.cp-ws-mobile-tools-open) .desktop-status-controls > :not(#cpWebHeaderSyncBtn):not(#manualSaveButton):not(#cpMobileToolsToggle) {
+  #appWindow:not(.cp-ws-mobile-tools-open) .desktop-status-controls > :not(#cpWebCloudSaveStatus):not(#manualSaveButton):not(#cpMobileToolsToggle) {
     display: none !important;
   }
 
@@ -2767,10 +2757,6 @@ button[onclick*="showFideComplianceLog"],
     padding-top: 6px;
     margin-top: 4px;
     border-top: 1px solid rgba(255, 255, 255, 0.18);
-  }
-
-  #appWindow.cp-ws-mobile-tools-open .autosave-switch .autosave-text {
-    color: #ffffff !important;
   }
 
   #appWindow.cp-ws-mobile-tools-open #saveIndicator {
