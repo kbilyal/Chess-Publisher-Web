@@ -119,7 +119,7 @@ autosave_control = re.compile(r'      <label class="autosave-switch"[^\n]+</labe
 if len(autosave_control.findall(html)) != 1:
     raise SystemExit("Expected one desktop Autosave switch.")
 html = autosave_control.sub(
-    '      <label class="autosave-switch" title="Automatically save and synchronize tournament changes"><input id="autosaveToggle" type="checkbox" role="switch" aria-label="AutoSave &amp; Sync"><span class="autosave-slider" aria-hidden="true"></span><span class="autosave-text">AutoSave &amp; Sync</span></label>\n'
+    '      <label class="autosave-switch" title="Automatically save and synchronize tournament changes"><input id="autosaveToggle" type="checkbox" role="switch" aria-label="AutoSave &amp; Sync" checked><span class="autosave-slider" aria-hidden="true"></span><span class="autosave-text">AutoSave &amp; Sync</span></label>\n'
     '      <span id="cpWebCloudSaveStatus" role="status">Cloud autosave on</span>\n'
     '      <button id="cpWebHeaderChessResultsBtn" type="button" class="cp-header-sync-btn cp-header-cr-btn" onclick="publishChessResultsTournament();event.stopPropagation()" title="Publish or update this tournament on Chess-Results using the existing authenticated Chess-Results workflow" aria-label="Publish to Chess-Results">Publish to Chess-Results</button>',
     html,
@@ -193,6 +193,22 @@ html = replace_once(
     'async function cpRunAutosaveCheckpoint(){\n  if(!autosaveEnabled || !window.cpWebAutoSaveSyncEnabled()) return false;',
 )
 html = replace_once(
+    html, '    el.addEventListener("change",saveAll);',
+    '''    el.addEventListener("change",saveAll);
+    if(el.matches('input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], textarea')){
+      el.addEventListener("input",cpQueueWebFieldAutosave);
+    }''',
+)
+html = replace_once(
+    html, 'function scheduleAutosave(){',
+    '''function cpQueueWebFieldAutosave(){
+  cpStateRevision++;
+  scheduleAutosave();
+}
+
+function scheduleAutosave(){''',
+)
+html = replace_once(
     html, '''    if(!autosaveEnabled && !force){
       const localOk=globalSnapshotCurrent ? writeLocalBackup(snapshot) : true;
       if(cpIsTournamentContextCurrent(saveContext)){
@@ -219,6 +235,30 @@ html = replace_once(
     if(stateDirty){event.preventDefault();event.returnValue="";}
     return;
   }''',
+)
+html = replace_once(
+    html, '''document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden" && stateDirty){
+    try{
+      writeLocalBackup(getPersistentSnapshot());
+      if(autosaveEnabled) writePersistentState(false);
+    }catch{}
+  }
+});''',
+    '''document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState!=="hidden" || !stateDirty || !autosaveEnabled || !window.cpWebAutoSaveSyncEnabled())return;
+  // Capture the active field before a mobile browser suspends this page.
+  void cpRunAutosaveCheckpoint().catch(error=>console.warn("Cloud background checkpoint:",error));
+  try{writeLocalBackup(getPersistentSnapshot());}catch{}
+});''',
+)
+html = replace_once(
+    html, '''window.addEventListener("beforeunload",event=>{
+  if(window.__cpNativeCloseApproved) return;
+  if(!stateDirty) return;''',
+    '''window.addEventListener("beforeunload",event=>{
+  if(window.__cpNativeCloseApproved || !window.cpWebAutoSaveSyncEnabled()) return;
+  if(!stateDirty) return;''',
 )
 html = replace_once(
     html, "async function fileSaveTournament(silent=false){",
@@ -1145,6 +1185,7 @@ for relative in adapters:
       const remoteHash=await remoteFingerprint(response);
       const base=await resolvedBase(token,meta,response,remoteRevision,remoteHash,name);
       const comparedLocalHash=await core.comparableWebLocalHash(token,t,localHash,meta,base,response,remoteHash);
+      if(canApply&&!canApply())return {ok:true,skipped:true};
       assertWebSyncLocalCurrent(name,t,localStateRevision);''',
         )
         js = js.replace(
@@ -1153,7 +1194,8 @@ for relative in adapters:
         )
         js = replace_once(
             js, '      if(merge&&Array.isArray(merge.conflicts)&&merge.conflicts.length===0){',
-            '''      assertWebSyncLocalCurrent(name,t,localStateRevision);
+            '''      if(canApply&&!canApply())return {ok:true,skipped:true};
+      assertWebSyncLocalCurrent(name,t,localStateRevision);
       if(merge&&Array.isArray(merge.conflicts)&&merge.conflicts.length===0){''',
         )
         js = replace_once(
@@ -1306,8 +1348,24 @@ for relative in adapters:
         # Background reception may report a real conflict but must not interrupt
         # arbitration with the legacy Desktop conflict modal. Explicit review
         # continues to use the unchanged resolver.
-        js = replace_once(js, '    async function syncCurrent(){', '    async function syncCurrent(options={}){')
-        js = replace_once(js, 'if(pulled?.conflict){try{openConflictDialog();}', 'if(pulled?.conflict){try{if(!options?.quietConflict)openConflictDialog();}')
+        js = replace_once(
+            js, '    async function syncCurrent(){',
+            '''    async function syncCurrent({quietConflict=false,canApply}={}){
+      if(canApply&&!canApply())return {ok:true,skipped:true};''',
+        )
+        js = replace_once(
+            js,
+            '      const prepared=await prepareRemoteForPush(token,name,t,{unified:true});const meta=prepared.meta;',
+            '      const meta=canApply?metaOf(t):(await prepareRemoteForPush(token,name,t,{unified:true})).meta;',
+        )
+        js = replace_once(
+            js, '      if(!response?.snapshot){\n        return pushDesktopToCloud({unified:true});',
+            '''      if(!response?.snapshot){
+        if(canApply)throw new Error("The confirmed Cloud snapshot is temporarily unavailable.");
+        return pushDesktopToCloud({unified:true});''',
+        )
+        js = js.replace('const pulled=await pullCloudToDesktop();', 'const pulled=await pullCloudToDesktop({canApply});')
+        js = replace_once(js, 'if(pulled?.conflict){try{openConflictDialog();}', 'if(pulled?.conflict){try{if(!quietConflict)openConflictDialog();}')
         # Resolve only well-defined Web metadata and safe pre-round roster
         # additions. Never relax the shared schema-7 fingerprint or engines.
         js = replace_once(
@@ -1411,11 +1469,14 @@ for relative in adapters:
       const name=currentName(),t=currentTournament(),id=text(t?.cloud?.cloudTournamentId);
       if(!name||!t||!id||(!allowPaused&&!window.cpWebAutoSaveSyncEnabled()))return null;
       const token=await getToken();if(!token)return null;
-      const response=await api.getCurrentSnapshot(token,id);
+      const response=await api.getTournament(token,id);
       if(currentName()!==name||currentTournament()!==t||text(t?.cloud?.cloudTournamentId)!==id)return null;
       const revision=Number(response?.tournament?.revision);
+      if(response?.ok!==true||text(response.tournament?.id)!==id||!Number.isSafeInteger(revision)||revision<0){
+        throw new Error("Cloud did not confirm the tournament revision.");
+      }
       const baseRevision=Math.max(0,Number(t.cloud.baseRevision)||0);
-      if(!Number.isInteger(revision)||revision<=baseRevision||!response?.snapshot)return null;
+      if(revision<=baseRevision)return null;
       return {id,name,revision};
     };
     function canReceiveWebTournament(ticket,t,allowPaused=false){
@@ -1426,7 +1487,7 @@ for relative in adapters:
         !(typeof cpTournamentScopedOperationBusy!=="undefined"&&cpTournamentScopedOperationBusy>0)&&
         !(typeof chessResultsActionBusy!=="undefined"&&chessResultsActionBusy)&&
         !(typeof manualPairingMode!=="undefined"&&manualPairingMode)&&
-        !document.activeElement?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]');
+        !window.cpWebHasFocusedTournamentEdit?.();
     }
     // The guest Worker writes the canonical board.result value, not a fully
     // normalized browser document. A clean local common base can receive that
@@ -1522,7 +1583,7 @@ for relative in adapters:
       const received=await receiveCanonicalBoardResults(ticket);
       if(received)return received;
       if(currentTournament()!==t||currentName()!==ticket.name||!window.cpWebAutoSaveSyncEnabled())return {ok:true,skipped:true};
-      return syncCurrent({quietConflict:true});
+      return syncCurrent({quietConflict:true,canApply});
     };''',
         )
     target = output / relative

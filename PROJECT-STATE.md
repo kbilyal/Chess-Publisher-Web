@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Live autosave and Cloud updates in open Web sessions (2026-12-07)
+
+AutoSave & Sync starts on for a new browser session and honors a saved choice to pause it. Setup text fields save after a brief pause in typing, including while the field is still focused. Changes reach browser recovery storage first and queue an upload after a short debounce. The browser retries pending saves when it reconnects. A paused session keeps its last saved checkpoint when the page is hidden or closed.
+
+An open workspace checks the active tournament's revision about every two seconds while visible. It requests the full snapshot when Cloud reports a newer revision. A focused FIDE search can stay open while updates arrive from another device. Tournament editors and scoped operations defer applying an incoming copy until they are safe to refresh. Revision and three-way merge checks preserve concurrent edits and require review for collisions.
+
 ## Fetch the current Web release and Cloud revision on reload (2026-12-07)
 
 The public Web sign-in and workspace pages request a fresh document on navigation. Their script and stylesheet URLs identify the released contents. The deployed workspace check verifies the response cache policy and compares the referenced assets with the hashes in the document.

@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+Keep the two-session automatic Web sync check for the default-on switch, setup field edits saved before blur, offline save and reconnect, live delivery with a focused FIDE search, and metadata-only checks when the revision is unchanged. Check that hiding or closing a paused tab preserves the last saved checkpoint.
+
 Keep the public Web cache-header and asset-hash checks. On a browser reload with AutoSave & Sync paused, verify that a newer Cloud roster is downloaded and conflicting local edits remain available for review.
 
 Keep the public Web publication regression for an explicit Publish while autosave is paused, an unconfirmed private Cloud save, the same roster on both services, and publication receipt recovery. Verify that an active and a new session open the confirmed Cloud revision.
