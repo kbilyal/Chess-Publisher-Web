@@ -22,6 +22,99 @@ def asset_version(filename):
 
 # Windows behavior stays in the pinned source. Only the browser artifact gets
 # an account-scoped storage namespace and an authoritative local engine adapter.
+html = replace_once(
+    html,
+    '        <label style="display:flex;align-items:center;gap:7px;margin-top:13px">\n          <input id="registeredFideSetZero"',
+    '''        <label style="display:flex;align-items:center;gap:7px;margin-top:13px">
+          <input id="registeredFideUpdateStartingListRating" type="checkbox" checked>
+          Also update the Starting List rating when applying the Official Rating
+        </label>
+        <label style="display:flex;align-items:center;gap:7px;margin-top:13px">
+          <input id="registeredFideSetZero"''',
+)
+html = replace_once(
+    html, '"registeredFideFieldFed","registeredFideSetZero"]',
+    '"registeredFideFieldFed","registeredFideSetZero","registeredFideUpdateStartingListRating"]',
+)
+html = replace_once(
+    html, '    rating:!!document.getElementById("registeredFideFieldRating")?.checked,',
+    '''    rating:!!document.getElementById("registeredFideFieldRating")?.checked,
+    startingListRating:!!document.getElementById("registeredFideUpdateStartingListRating")?.checked,''',
+)
+html = replace_once(
+    html, "    birth:!!o.birth,sex:!!o.sex,fed:!!o.fed,setZero:!!o.setZero",
+    "    birth:!!o.birth,sex:!!o.sex,fed:!!o.fed,setZero:!!o.setZero,startingListRating:!!o.rating&&!!o.startingListRating",
+)
+html = replace_once(
+    html, '  if(options.rating) selectedFields.push(bg?"Рейтинг":"Rating");',
+    '''  if(options.rating) selectedFields.push(bg?"Официален рейтинг":"Official Rating");
+  if(options.rating&&options.startingListRating) selectedFields.push(bg?"Рейтинг в стартовия списък":"Starting List Rating");''',
+)
+html = replace_once(
+    html,
+    "        addChange(bg?'Официален рейтинг':'Official Rating',oldValue,newValue,()=>assignOfficialRating(p,newValue,{sourceType:window.cpBeta53?.provenanceSource?.(type)||type,reason:'consistency-update'}));",
+    '''        addChange(bg?'Официален рейтинг':'Official Rating',oldValue,newValue,()=>assignOfficialRating(p,newValue,{sourceType:window.cpBeta53?.provenanceSource?.(type)||type,reason:'consistency-update'}));
+        if(options.startingListRating){
+          addChange(bg?'Рейтинг в стартовия списък':'Starting List Rating',n(p.rating),newValue,()=>{
+            p.rating=newValue;
+            p.ratingSource=type;
+            p.ratingUpdatedAt=new Date().toISOString();
+            window.cpBeta98?.attachTournamentProvenance?.(p,{
+              rating:newValue,
+              kind:'official-rating-list',
+              listId:type==='std'?'fide-standard':`effective-${type}`,
+              label:type==='std'?'FIDE Standard':`Effective ${typeLabel}`,
+              listClass:type==='std'?'Type-A':'Derived',
+              originalSourceKnown:true
+            },{selectedBy:'registered-player-update'});
+            startingListRatingsChanged++;
+          });
+        }''',
+)
+html = replace_once(
+    html, "  for(const p of t?.players||[]){\n    migratePlayer(p);",
+    '''  let startingListRatingsChanged=0;
+  for(const player of t?.players||[]){
+    const p=applyChanges?player:structuredClone(player);
+    migratePlayer(p);''',
+)
+html = replace_once(
+    html, "  return {type,typeLabel,changes,matched,unchanged,noFideId,notFound,birthUnavailable,ratingUnavailable,kUnavailable};\n}\nfunction wrapConsistencyEvaluator(){",
+    "  return {type,typeLabel,changes,matched,unchanged,noFideId,notFound,birthUnavailable,ratingUnavailable,kUnavailable,startingListRatingsChanged};\n}\nfunction wrapConsistencyEvaluator(){",
+)
+html = replace_once(
+    html, 'async function saveEditedPlayer(){',
+    '''function cpMarkStartingListRankingChanged(cfg=getPairingEngineConfig(),latest=getLatestGeneratedRound()){
+  if(latest===0){
+    cfg.firstRoundRegistrationNeedsResort=true;
+    cfg.firstRoundRegistrationSyncedSignature="";
+  }else if(latest<4){
+    cfg.rankCorrectionNeedsResort=true;
+  }
+  // Keep the existing pairing numbers after Round 4 has been paired.
+}
+
+async function saveEditedPlayer(){''',
+)
+html = replace_once(
+    html, '''  if(rankDataChanged){
+    if(latestForRank===0){
+      cfg.firstRoundRegistrationNeedsResort=true;
+      cfg.firstRoundRegistrationSyncedSignature="";
+    }else if(latestForRank<4){
+      cfg.rankCorrectionNeedsResort=true;
+    }
+    // After Round 4 has been paired, FIDE C.04.2 does not allow a generic
+    // TPN reassignment for ranking-data corrections, so the existing TPN is kept.
+  }''',
+    '  if(rankDataChanged) cpMarkStartingListRankingChanged(cfg,latestForRank);',
+)
+html = replace_once(
+    html, '    if(applyChanges){\n      // Player-data changes invalidate the stored Round-1 signature naturally.',
+    '''    if(applyChanges){
+      if(result.startingListRatingsChanged) cpMarkStartingListRankingChanged();
+      // Player-data changes invalidate the stored Round-1 signature naturally.''',
+)
 dialog = re.search(
     r'<!-- NEW TOURNAMENT / OPEN EXISTING -->.*?<style id="cpNewTournamentLayoutStyle">.*?</style>',
     html,
