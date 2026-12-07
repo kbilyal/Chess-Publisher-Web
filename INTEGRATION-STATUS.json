@@ -13,6 +13,7 @@
     "requiresFinalReaudit": true
   },
   "regressionStatus": {
+    "publicAppPlayerUpdateFields": "The Web FIDE smoke covers personal-field subsets, preview invalidation and source consistency, date-effective K-Factor for all lists, effective Standard fallback, verified zero handling, durable changes, and save failure rollback.",
     "publicAppReviewedFideRatings": "The browser FIDE review checks verified Effective Rapid, the Standard fallback, preview and subset selection, the official-only choice, ranking correction flags, pairing number preservation, and a durable Starting List update.",
     "publicAppLiveAutosave": "Independent Web sessions check default-on autosave, focused setup field edits saved before blur, offline edits delivered on reconnect, live roster updates during an open session, preserved FIDE search, metadata-only idle checks, and paused recovery on hide and exit.",
     "publicAppReloadFreshness": "Checks the cache policy and release asset hashes for the Web documents. Independent browser sessions verify a newer Cloud roster on reload with AutoSave & Sync paused, plus preservation of distinct Local and Cloud edits.",

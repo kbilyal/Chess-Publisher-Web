@@ -4042,3 +4042,29 @@ button[onclick*="showFideComplianceLog"],
     margin: 0 !important;
   }
 }
+
+#registeredFideUpdateModal .modal-window {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+}
+
+#registeredFideUpdateModal .modal-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+#registeredFideUpdateModal :is(.modal-titlebar, .modal-bottom) {
+  flex-shrink: 0;
+}
+
+#registeredFideUpdateModal .modal-bottom {
+  flex-wrap: wrap;
+}
+
+.cp-player-update-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: 9px 18px;
+}

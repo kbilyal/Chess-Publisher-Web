@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+Keep the Web player update checks for personal-field subsets, frozen preview values, date-effective K-Factor, verified zero handling, and rollback after a failed save.
+
 Keep the Web FIDE review check for selected Effective Rapid updates, the Standard fallback, official-only updates, and persistence of the Starting List rating after reload.
 
 Keep the two-session automatic Web sync check for the default-on switch, setup field edits saved before blur, offline save and reconnect, live delivery with a focused FIDE search, and metadata-only checks when the revision is unchanged. Check that hiding or closing a paused tab preserves the last saved checkpoint.

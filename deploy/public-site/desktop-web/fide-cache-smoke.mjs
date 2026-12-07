@@ -249,7 +249,146 @@ try {
   assert.equal(await startingRating(firstPlayer).textContent(), '1825');
   assert.equal(await startingRating(secondPlayer).textContent(), '1610');
 
-  console.log('Web FIDE search, cache activation, rollback, reload, and reviewed Starting List updates passed.');
+  const firstId = '3000000';
+  const secondId = '3000001';
+  const unratedId = '3000002';
+  const unmatchedId = '9990000';
+  // The missing ID is absent from both verified lists and the directory.
+  await page.route(/https:\/\/(?:api\.chess-publisher\.org|lichess\.org)\/.+9990000/, route =>
+    route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } }));
+  await page.evaluate(async ids => {
+    const [first, second, unrated, unmatched] = ids;
+    const archiveK = new Map();
+    const archiveRow = `${first.padEnd(15)}${'Archive Fixture'.padEnd(61)}BUL F WFM 1825 0 20 2011`;
+    const archiveRating = cpBeta53.parseTargetRatings(archiveRow, [first], { type: 'rapid', kFactors: archiveK });
+    if (archiveRating.get(first) !== 1825 || archiveK.get(first) !== 20) throw new Error('Historical FIDE row lost its rating or K-Factor.');
+    Object.assign(fideMainDb.get(first), { name: 'Official First Name', fed: 'BUL', title: 'WFM', birth: '2011', gender: 'f', rapidK: 40 });
+    Object.assign(fideMainDb.get(second), { name: 'Official Second Name', fed: 'FID', title: 'CM', birth: '2014', gender: 'f', stdK: 20 });
+    const unratedReference = fideMainDb.get(unrated);
+    unratedReference.name = 'Unrated Fixture';
+    const t = getCurrentTournament();
+    Object.assign(t.players[0], { fed: 'NOR', title: '', birth: '2011/04/12', gender: 'm', fideK: 5 });
+    Object.assign(t.players[1], { fed: 'NOR', title: '', birth: '2012', gender: 'm', fideK: 5 });
+    t.players.push(
+      { fideId: unrated, name: unratedReference.name, fed: unratedReference.fed, title: unratedReference.title,
+        birth: unratedReference.birth, gender: unratedReference.gender, rating: 1300, officialRating: 1300, pairingNumber: 3 },
+      { fideId: unmatched, name: 'Unmatched Fixture', gender: '', rating: 1400, officialRating: 1400, pairingNumber: 4 }
+    );
+    const db = await openFideCacheDb();
+    const periodKey = '2024-12';
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(FIDE_CACHE_STORE, 'readwrite');
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+      const store = tx.objectStore(FIDE_CACHE_STORE);
+      for (const [type, ratings, kFactors] of [
+        ['rapid', { [first]: 1825 }, { [first]: 20 }],
+        ['std', { [first]: 1890, [second]: 1610 }, { [first]: 10, [second]: 40 }],
+        ['blitz', { [first]: 1765 }, { [first]: 40 }]
+      ]) {
+        store.put({ version: 1, type, periodKey, queriedIds: ids, ratings, kFactors }, cpBeta53.cacheKey(type, periodKey));
+      }
+    });
+    refreshEverything();
+    await fileSaveTournament(true);
+  }, [firstId, secondId, unratedId, unmatchedId]);
+
+  const fields = suffix => page.locator(`#registeredFideField${suffix}`);
+  const selectFields = async (...selected) => {
+    for (const suffix of ['Name', 'Rating', 'K', 'Title', 'Birth', 'Sex', 'Fed']) {
+      await fields(suffix).setChecked(selected.includes(suffix));
+    }
+  };
+  const roster = () => page.evaluate(() => getCurrentTournament().players.map(p => ({
+    name: p.name, fed: p.fed, title: p.title, birth: p.birth, gender: p.gender,
+    rating: p.rating, officialRating: p.officialRating, fideK: p.fideK, pairingNumber: p.pairingNumber,
+  })));
+  const dismissWarning = async message => {
+    await page.locator('#appMessageModal').filter({ hasText: message }).waitFor();
+    await page.locator('#appMessageOk').click();
+  };
+  const review = async () => {
+    await page.locator('#btnUpdateRegisteredFromFide').click();
+    await page.getByRole('button', { name: 'Apply Selected Updates…' }).click();
+  };
+  await page.setViewportSize({ width: 1000, height: 550 });
+  await review();
+  await page.locator('#registeredFideUpdateRapid').check();
+  const before = await roster();
+  await selectFields('Name');
+  await page.locator('#registeredFideUpdateApply').click();
+  await dismissWarning('Use Preview Changes');
+  await preview();
+  assert.equal(await selection.getByRole('checkbox').count(), 2);
+  await fields('Fed').check();
+  await page.locator('#registeredFideUpdateApply').click();
+  await dismissWarning('Rating list or fields changed');
+  await page.locator('#registeredFideUpdateApply').click();
+  await dismissWarning('Use Preview Changes');
+  assert.deepEqual(await roster(), before, 'A stale preview must never allow an all-player update.');
+
+  await selectFields('Name', 'Fed', 'Sex', 'Birth', 'Title');
+  await preview();
+  assert.deepEqual(await roster(), before, 'Preview must not modify the roster.');
+  await selection.getByRole('checkbox', { name: new RegExp(secondPlayer) }).uncheck();
+  await page.evaluate(id => { fideMainDb.get(id).name = 'Name after preview'; }, firstId);
+  await apply();
+  const [personal, skipped] = await roster();
+  assert.deepEqual(personal, { ...before[0], name: 'Official First Name', fed: 'BUL', title: 'WFM', gender: 'f' });
+  assert.deepEqual(skipped, before[1]);
+  await page.evaluate(id => { fideMainDb.get(id).name = 'Official First Name'; }, firstId);
+  await preview();
+  await selection.getByText('Birth: 2012/00/00 → 2014/00/00').waitFor();
+  await apply();
+  assert.equal((await roster())[1].birth, '2014/00/00', 'A different verified birth year must be applied.');
+  assert.equal((await roster())[1].fed, 'FID', 'A valid FIDE federation code must be applied.');
+
+  await selectFields('K');
+  for (const [option, firstK, secondK] of [['Std', 10, 40], ['Blitz', 40, 40], ['Rapid', 20, 40]]) {
+    await page.locator(`#registeredFideUpdate${option}`).check();
+    await preview();
+    await apply();
+    assert.deepEqual((await roster()).slice(0, 2).map(p => p.fideK), [firstK, secondK],
+      `${option} K-Factor must follow the verified month and effective rating source.`);
+  }
+  await selectFields('Rating');
+  for (const [option, firstRating] of [['Std', 1890], ['Blitz', 1765], ['Rapid', 1825]]) {
+    await page.locator(`#registeredFideUpdate${option}`).check();
+    await preview();
+    await apply();
+    assert.deepEqual((await roster()).slice(0, 2).map(p => [p.officialRating, p.rating]),
+      [[firstRating, firstRating], [1610, 1610]]);
+  }
+  await preview();
+  assert.equal(await selection.getByRole('checkbox').count(), 0, 'Unrated players keep their ratings by default.');
+  await page.locator('#registeredFideSetZero').check();
+  await preview();
+  assert.equal(await selection.getByRole('checkbox').count(), 1);
+  await selection.getByRole('checkbox', { name: /Unrated Fixture/ }).waitFor();
+  await apply();
+  assert.deepEqual((await roster()).map(p => [p.officialRating, p.rating]), [[1825, 1825], [1610, 1610], [0, 0], [1400, 1400]],
+    'Zero is opt-in and requires a verified player with no effective rating.');
+
+  await selectFields('Name');
+  const beforeFailedSave = await roster();
+  await page.evaluate(id => {
+    fideMainDb.get(id).name = 'Update with rejected save';
+    const write = writePersistentState;
+    window.writePersistentState = (...args) => getCurrentTournament().players[0].name === 'Update with rejected save'
+      ? Promise.resolve(false)
+      : write(...args);
+  }, firstId);
+  await preview();
+  await page.locator('#registeredFideUpdateApply').click();
+  await dismissWarning('previous tournament state was restored');
+  await report.filter({ hasText: 'The update could not be saved' }).waitFor();
+  assert.deepEqual(await roster(), beforeFailedSave, 'A failed save rolls back the selected update.');
+  await page.locator('#registeredFideUpdateClose').click();
+  await page.reload();
+  await page.locator('#tabRegistration').click();
+  assert.deepEqual(await roster(), beforeFailedSave, 'Reload must retain the last successful player update.');
+
+  console.log('Web FIDE cache and reviewed player fields, rating lists, zero handling, and save rollback passed.');
 } finally {
   await browser.close();
 }
