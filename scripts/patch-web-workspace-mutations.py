@@ -1,13 +1,17 @@
-"""Apply the Web-only route to a verified Hub Worker module."""
+"""Apply the Web-only routes or build a write-fenced rollback Worker."""
+import argparse
 import re
-import sys
 from pathlib import Path
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("worker", type=Path)
+parser.add_argument("--rollback-fence-only", action="store_true")
+args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-worker = Path(sys.argv[1])
+worker = args.worker
 source = worker.read_text()
-if "async function putWebTournamentMutation(" in source:
-    raise SystemExit("The Hub Worker already has Web mutations.")
+if "async function putWebTournamentMutation(" in source or '"workspace_update_required"' in source:
+    raise SystemExit("Use the original Hub Worker module before the Web workspace patch.")
 
 
 def replace_once(before, after):
@@ -17,9 +21,20 @@ def replace_once(before, after):
     source = source.replace(before, after, 1)
 
 
+# Old signed-in Web clients carry the account fence. Native Desktop retains
+# its existing token-based contract, including during a rollback.
 replace_once(
-    "  let cloudMatch = path.match(",
-    """  if (request.method === "GET" && path === "/api/v1/cloud/web-mutations-capability") {
+    "async function putCloudSnapshot(request, env, tournamentId) {",
+    """async function putCloudSnapshot(request, env, tournamentId) {
+  if (request.headers.has("X-Expected-Organizer")) {
+    throw new ApiError(409, "workspace_update_required", "Reload ChessPublisher to continue saving. Browser recovery copies are retained.");
+  }""",
+)
+
+if not args.rollback_fence_only:
+    replace_once(
+        "  let cloudMatch = path.match(",
+        """  if (request.method === "GET" && path === "/api/v1/cloud/web-mutations-capability") {
     await env.DB.prepare("SELECT mutation_id FROM cloud_web_mutation_receipts LIMIT 1").first();
     return json(request, { ok: true, contract: "web-mutations-v1" }, 200, {
       "Cache-Control": "private, no-store",
@@ -33,16 +48,9 @@ replace_once(
   }
 
   let cloudMatch = path.match(""",
-)
-# All organizer snapshot uploads from old signed-in Web clients carry the
-# account fence. Native Desktop retains its existing token-based contract.
-replace_once(
-    "async function putCloudSnapshot(request, env, tournamentId) {",
-    """async function putCloudSnapshot(request, env, tournamentId) {
-  if (request.headers.has("X-Expected-Organizer")) {
-    throw new ApiError(409, "workspace_update_required", "Reload ChessPublisher to continue saving. Browser recovery copies are retained.");
-  }""",
-)
-core = (root / "src/cloud/workspaceMutations.js").read_text()
-handler = (root / "workers/hub-api/web-mutations.js").read_text()
-worker.write_text(source + "\n" + re.sub(r"(?m)^export (?=function )", "", core) + "\n" + handler)
+    )
+    core = (root / "src/cloud/workspaceMutations.js").read_text()
+    handler = (root / "workers/hub-api/web-mutations.js").read_text()
+    source += "\n" + re.sub(r"(?m)^export (?=function )", "", core) + "\n" + handler
+
+worker.write_text(source)

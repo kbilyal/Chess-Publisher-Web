@@ -440,6 +440,9 @@
     ready = true;
     schedule(0);
   };
+  window.cpWebKeepImportedRecovery = snapshot => {
+    storage.setItem('workspace-import-recovery:' + crypto.randomUUID(), JSON.stringify(snapshot));
+  };
   window.cpWebOpenLinkedFile = async snapshot => {
     const name = snapshot.data.currentTournament;
     const tournament = snapshot.data.tournaments[name];
@@ -449,7 +452,7 @@
     const catalog = await request(path);
     const target = catalog.tournaments.find(row => row.id === linkedId || row.localKey === logicalId);
     if (!target && !linkedId) return false;
-    storage.setItem('workspace-import-recovery:' + crypto.randomUUID(), JSON.stringify(snapshot));
+    window.cpWebKeepImportedRecovery(snapshot);
     if (!target) throw new Error('The linked tournament is unavailable in this workspace. The file is in browser recovery.');
     return window.cpCloudOpenTournament(target.id);
   };

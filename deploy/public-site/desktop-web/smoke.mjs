@@ -659,6 +659,28 @@ try {
   assert.equal(original.snapshotReads, reads[0], 'An unchanged workspace needs only revision metadata.');
   assert.ok(original.metadataReads > (reads[1] || 0));
 
+  // A stale full backup with the active cloud identity is only recovery data.
+  await page.evaluate(() => window.cpWebFlushAutosave());
+  const beforeBackup = structuredClone(original.snapshot);
+  const staleBackup = structuredClone(beforeBackup);
+  const staleModel = staleBackup.data.tournaments[staleBackup.data.currentTournament];
+  staleModel.players = [];
+  staleModel.cloud = { cloudTournamentId: id, internalId: original.tournament.localKey };
+  await page.locator('#backupInput').setInputFiles({
+    name: 'stale-workspace-backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(staleBackup))
+  });
+  const retained = await page.waitForFunction(() => {
+    const key = window.cpWebStorage.keys('workspace-import-recovery:').at(-1);
+    return key ? JSON.parse(window.cpWebStorage.getItem(key)) : false;
+  });
+  assert.deepEqual(await retained.jsonValue(), staleBackup);
+  await page.evaluate(() => window.cpWebFlushAutosave());
+  assert.deepEqual(original.snapshot, beforeBackup);
+  assert.equal(await page.evaluate(() => getCurrentTournament().players.length),
+    tournament(beforeBackup).players.length);
+
   // Sign out
   await page.locator('#cpDesktopWebUserBtn').click();
   await page.locator('#cpDesktopWebSignOut').click();

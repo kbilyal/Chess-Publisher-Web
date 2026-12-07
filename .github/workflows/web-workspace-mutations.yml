@@ -5,9 +5,11 @@ on:
     paths:
       - 'scripts/patch-web-workspace-mutations.py'
       - 'scripts/audit-private-roster.mjs'
+      - 'scripts/backup-private-cloud-revisions.mjs'
       - 'src/cloud/workspaceMutations.js'
       - 'workers/hub-api/**'
       - 'tests/cloud/web-workspace-mutations.test.mjs'
+      - 'tests/cloud/web-workspace-worker-runtime.mjs'
       - '.github/workflows/web-workspace-mutations.yml'
   workflow_dispatch:
 

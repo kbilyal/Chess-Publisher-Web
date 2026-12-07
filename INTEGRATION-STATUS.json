@@ -60,7 +60,7 @@
     "cloudDesktopWebRoundtrip": "PASS deterministic beta.5 contract harness; live authenticated Organizer Token acceptance pending",
     "cloudProductionEndpoints": "Web HTTP 200, API health HTTP 200, exact production-origin CORS HTTP 204 PASS on 2026-09-04",
     "productionWebBeta7": "PASS: canonical shell, token-scoped tournament list, simplified Online & Cloud view, Browser-only access, and no Vite entry",
-    "cloudFirstWebWorkspace": "CANDIDATE: mutation journal and revision receipts implemented. Production gate pending private backup and authenticated real-device validation.",
+    "cloudFirstWebWorkspace": "CANDIDATE: generated Chromium, pinned workerd migration with existing records, checksum-verified revision export and registration-preserving rollback passed on isolated data. Production gate pending owner-authenticated Karlovo backup and comparison, physical-device Google acceptance, official Chess-Results Test and Cloudflare binding verification.",
     "productionWebPersistenceAndSync": "PASS: autosave revision capture, cloud-metadata loop suppression, and current remote-revision reconciliation verified on 2026-09-04.",
     "productionWebFideBrowser": "PASS locally with real 13,119,942-byte Standard FIDE ZIP: 562,890 records parsed, search results rendered, and selected player added without Organizer Token",
     "companionResultsOnly": "CANDIDATE NOT VERIFIED. Invitation-only runtime, no organizer workspace/sign-in or publication bridge, guest API omits organizer cookies. Regression tests updated for intentional scope change; clean build, browser/API and main Web/Desktop acceptance remain pending.",

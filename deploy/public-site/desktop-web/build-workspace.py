@@ -762,6 +762,31 @@ html = replace_once(
     html, '  cpResetTournamentDocumentBinding("","close-tournament");',
     '  cpResetTournamentDocumentBinding("","close-tournament");\n  window.cpWebCloseTournament();',
 )
+# A full browser backup belongs in recovery storage. Opening a linked
+# tournament file already resolves its committed Cloud revision.
+backup_start = html.index("function importBackup(event){")
+backup_end = html.index("/* =========================================================\n   NEXT ROUND PLAYER STATUS", backup_start)
+html = html[:backup_start] + '''async function importBackup(event){
+  const input=event.target;
+  const file=input.files[0];
+  if(!file)return;
+  try{
+    const snapshot=JSON.parse(await file.text());
+    if(!snapshot?.data?.tournaments && !snapshot?.tournaments)throw new Error("Invalid backup.");
+    window.cpWebKeepImportedRecovery(snapshot);
+    setStatus("Backup retained in browser recovery. Download it from your account menu.");
+  }catch(error){
+    await appAlert(error.message,"Backup Recovery","error");
+  }finally{
+    input.value="";
+  }
+}
+
+''' + html[backup_end:]
+html = replace_once(
+    html, '>Restore Backup</button>', '>Keep Backup for Recovery</button>',
+)
+
 # Recent Tournaments keeps its menu and dialog but lists account cloud IDs.
 html = replace_once(
     html, '    const items=await listServerTournaments();\n    const list=document.getElementById("tournamentFileList");',
