@@ -8,7 +8,7 @@ import { digest, verifyRelease } from './release.mjs';
 const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json','.wasm':'application/wasm','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.zip':'application/zip'};
 
 const qaCsp = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' blob:; object-src 'none'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'";
-export async function createShield({root, manifestHash, port = 8789, qa = false, fideStore = null}) {
+export async function createShield({root, manifestHash, port = 8789, qa = false, fideStore = null, accountBridge = null}) {
   root = resolve(root);
   const manifest = await verifyRelease(root,manifestHash);
   const files = new Map(manifest.files.map(f => [f.path,f.sha256]));
@@ -21,9 +21,12 @@ export async function createShield({root, manifestHash, port = 8789, qa = false,
     try {
       const boundPort = server.address().port;
       if (req.headers.host !== '127.0.0.1:' + boundPort) return reply(403,'Invalid host');
-      if (!['GET','HEAD'].includes(req.method)) return reply(405,'Read-only package host');
+      
       if (!req.url.startsWith('/') || req.url.startsWith('//')) return reply(400,'Invalid path');
       const path = decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname);
+      if(accountBridge && await accountBridge(req,res,path))return;
+      if (!['GET','HEAD'].includes(req.method)) return reply(405,'Read-only package host');
+      if(accountBridge&&path==='/shield/connect')return reply(200,await readFile(new URL('./connect.html',import.meta.url)),types['.html']);
       if (path === '/shield/health') return reply(200,JSON.stringify({ok:true,release:manifest.release,mode:qa?'isolated-qa':'package-host-only',tournamentReady:false,pid:process.pid,launchId:process.env.CP_SHIELD_LAUNCH_ID||null}),types['.json']);
       if (path === '/shield/fide/status') return reply(200,JSON.stringify({active:fideStore?.status()||null}),types['.json']);
       const fideMatch=/^\/shield\/fide\/([a-f0-9]{64})\/(std|rapid|blitz)\.zip$/.exec(path);
@@ -54,7 +57,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   if (!root || !manifestHash) throw Error('Usage: node offline-shield/server.mjs GENERATED_APP_DIRECTORY TRUSTED_MANIFEST_SHA256 [PORT]');
   const cacheDir=process.env.CP_SHIELD_FIDE_DIR;
   const fideStore=cacheDir?await (await import('./fide-store.mjs')).createFideStore({dir:cacheDir}):null;
-  const server = await createShield({root,manifestHash,port:Number(port),qa:mode==='--qa',fideStore});
+  const accountDir=process.env.CP_SHIELD_ACCOUNT_DIR,token=process.env.CP_SHIELD_ACCOUNT_TOKEN;
+  const accountBridge=accountDir&&token?await (await import('./account-bridge.mjs')).createAccountBridge({dir:accountDir,token}):null;
+  const server = await createShield({root,manifestHash,port:Number(port),qa:mode==='--qa',fideStore,accountBridge});
   if(fideStore){
     const check=()=>fideStore.check().catch(e=>console.warn('FIDE refresh deferred:',e.message));
     setTimeout(check,3000).unref();

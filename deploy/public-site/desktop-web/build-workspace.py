@@ -598,7 +598,8 @@ html = replace_once(
     html, "<head>", '<head>\n'
     f'<script src="./auto-save-sync.js{asset_version("auto-save-sync.js")}"></script>\n'
     f'<script src="./host.js{asset_version("host.js")}"></script>\n'
-    f'<script src="./fide-cache.js{asset_version("fide-cache.js")}"></script>',
+    f'<script src="./fide-cache.js{asset_version("fide-cache.js")}"></script>\n'
+    f'<script type="module" src="./shield-connect.mjs{asset_version("shield-connect.mjs")}"></script>',
 )
 html = replace_once(
     html,

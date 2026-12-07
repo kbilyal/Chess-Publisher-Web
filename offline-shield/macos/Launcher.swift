@@ -5,6 +5,7 @@ private let port = 18789
 private let origin = "http://127.0.0.1:\(port)"
 private let resource = Bundle.main.resourceURL!.resolvingSymlinksInPath()
 private let launchID = UUID().uuidString
+private let accountToken = UUID().uuidString
 private let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/ChessPublisher Offline Shield TEST/server.log")
 private let process = Process()
 
@@ -22,6 +23,8 @@ private func startServer() throws {
     var env = ProcessInfo.processInfo.environment
     env["CP_SHIELD_LAUNCH_ID"] = launchID
     if !CommandLine.arguments.contains("--self-test") {
+        env["CP_SHIELD_ACCOUNT_TOKEN"] = accountToken
+        env["CP_SHIELD_ACCOUNT_DIR"] = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChessPublisher Offline Shield TEST/Account").path
         env["CP_SHIELD_FIDE_DIR"] = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ChessPublisher Offline Shield TEST/FIDE").path
     }
     env["CP_SHIELD_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
@@ -71,6 +74,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
         openItem.isEnabled = false
         menu.autoenablesItems = false
         menu.addItem(openItem)
+        let connect = NSMenuItem(title:"Connect Google / current tournament (TEST)",action:#selector(openAccount),keyEquivalent:"")
+        connect.target = self
+        menu.addItem(connect)
         menu.addItem(.separator())
         let quit = NSMenuItem(title:"Quit Offline Shield TEST",action:#selector(quitApp),keyEquivalent:"q")
         quit.target = self
@@ -102,6 +108,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
     @objc private func openWorkspace() {
         NSWorkspace.shared.open(URL(string:origin+"/app/workspace.html")!)
+    }
+    @objc private func openAccount() {
+        guard serverHealthy() else { return }
+        NSWorkspace.shared.open(URL(string:origin+"/shield/connect#"+accountToken)!)
     }
     @objc private func quitApp() { NSApplication.shared.terminate(nil) }
     private func showError(_ message:String) {
