@@ -697,6 +697,62 @@ html = replace_once(
   if(window.__cpNativeCloseApproved || !window.cpWebAutoSaveSyncEnabled()) return;
   if(!stateDirty) return;''',
 )
+# Browser-only Save As fallback. Keep the desktop source and native picker path
+# unchanged. Safari/Firefox can download the same sanitized tournament JSON.
+html = replace_once(
+    html, "async function fileSaveAsTournament(){",
+    '''function cpWebDownloadTournamentBackup(snapshot,name){
+  const filename=cpSafeTournamentFileName(name);
+  const blob=new Blob([JSON.stringify(cpSnapshotForExternalFile(snapshot),null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement("a");
+  try{
+    link.href=url;
+    link.download=filename;
+    link.style.display="none";
+    document.body.appendChild(link);
+    link.click();
+  }finally{
+    // Safari can consume the object URL asynchronously after the click.
+    setTimeout(()=>{link.remove();URL.revokeObjectURL(url);},60000);
+  }
+  return filename;
+}
+
+async function cpWebSaveAsDownload(saveContext){
+  if(!cpIsTournamentContextCurrent(saveContext)) throw new Error("Tournament changed before Save As.");
+  // Capture active fields without waiting before initiating the download.
+  saveAll();
+  const filename=cpWebDownloadTournamentBackup(getPersistentSnapshot(),saveContext.name);
+  // Use the ordinary serialized persistence checkpoint, not a second store.
+  // Never bind a downloaded copy as a writable native file or clear dirty
+  // state independently of the checkpoint.
+  const saved=await fileSaveTournament(true);
+  if(cpIsTournamentContextCurrent(saveContext)){
+    setStatus(saved
+      ? "Download requested: "+filename+" — workspace saved. Check your browser downloads."
+      : "Download requested: "+filename+" — workspace save failed. Check your downloads and retry Save.");
+    if(!saved) showAppMessage?.("A download was requested, but the workspace could not be saved. Check your downloads and retry Save.",{title:"Save As",type:"warning"});
+  }
+  return saved;
+}
+
+async function fileSaveAsTournament(){''',
+)
+html = replace_once(
+    html,
+    '''    try{ saveAll(); }catch{}
+
+    const handle=await cpNativeSaveAsPicker(saveContext.name);''',
+    '''    if(typeof window.showSaveFilePicker!=="function"){
+      await cpWebSaveAsDownload(saveContext);
+      return;
+    }
+    try{ saveAll(); }catch{}
+
+    const handle=await cpNativeSaveAsPicker(saveContext.name);''',
+)
+
 html = replace_once(
     html, "async function fileSaveTournament(silent=false){",
     "async function fileSaveTournament(silent=false,options){",
