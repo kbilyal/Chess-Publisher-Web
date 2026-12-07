@@ -92,6 +92,7 @@ export async function createFideStore({dir,fetcher=fetch,now=()=>Date.now(),minR
         if(digest(data[type])!==previous.hash)throw Error('Cached FIDE hash mismatch');
         meta.files[type]=previous;
       }else{
+        if(!r.ok)throw Error('FIDE HTTP '+r.status);
         const modified=r.headers.get('last-modified');
         // A date-stamped official page plus a matching archive timestamp guards
         // against stale intermediary copies. Unknown dates fail closed.
