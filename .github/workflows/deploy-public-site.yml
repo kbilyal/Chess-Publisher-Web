@@ -354,8 +354,20 @@ jobs:
           grep -q 'href="/app/"' <<<"$home"
           grep -q 'id="chesspublisher-web"' <<<"$home"
           for route in /app/ /app/workspace; do
-            headers="$(curl --fail --silent --show-error --retry 3 --max-time 20 -D - -o /dev/null "$PUBLIC_ORIGIN$route")"
-            grep -qi '^cache-control: no-store' <<<"$headers"
+            cache_policy_ready=0
+            for attempt in 1 2 3 4 5 6; do
+              if headers="$(curl --fail --silent --show-error --max-time 10 -D - -o /dev/null "$PUBLIC_ORIGIN$route")" \
+                && grep -qi '^cache-control: no-store' <<<"$headers"; then
+                cache_policy_ready=1
+                break
+              fi
+              if [[ "$attempt" -lt 6 ]]; then sleep 5; fi
+            done
+            if [[ "$cache_policy_ready" -ne 1 ]]; then
+              echo "The live cache policy did not reach no-store for $route."
+              grep -Ei '^(HTTP/|cache-control:|cf-cache-status:)' <<<"$headers" || true
+              exit 1
+            fi
           done
           for attempt in 1 2 3; do
             if node deploy/public-site/desktop-web/smoke.mjs "$PUBLIC_ORIGIN/app/?build=$GITHUB_SHA-$attempt" "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"; then
