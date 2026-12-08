@@ -678,6 +678,57 @@ html = replace_once(
     html, "async function fileSaveTournament(silent=false){",
     "async function fileSaveTournament(silent=false,options){",
 )
+# Save As is a portable recovery export in the browser. Native Windows keeps
+# its managed file workflow, and the Web workspace keeps writing to Cloud.
+save_as_start = html.index("async function fileSaveAsTournament(){")
+save_as_end = html.index("async function fileOpenTournament(){", save_as_start)
+html = html[:save_as_start] + '''function cpWebDownloadTournamentBackup(snapshot,filename){
+  const blob=new Blob([JSON.stringify(cpSnapshotForExternalFile(snapshot),null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement("a");
+  try{
+    link.href=url;
+    link.download=filename;
+    link.style.display="none";
+    document.body.appendChild(link);
+    link.click();
+  }finally{
+    // Safari can consume the object URL asynchronously after the click.
+    setTimeout(()=>{link.remove();URL.revokeObjectURL(url);},60000);
+  }
+}
+
+async function fileSaveAsTournament(){
+  closeFileMenu();
+  if(!data?.currentTournament){fileNewTournament();return;}
+  if(blockTournamentChangeDuringChessResultsAction()) return;
+  cpBeginTournamentScopedOperation("Save As");
+  const saveContext=cpCaptureTournamentContext();
+  try{
+    // Capture active fields without waiting before using browser activation.
+    saveAll();
+    window.cpWebCaptureTournament();
+    const snapshot=getPersistentSnapshot();
+    snapshot.data.tournaments={ [saveContext.name]: snapshot.data.tournaments[saveContext.name] };
+    const filename=cpSafeTournamentFileName(saveContext.name);
+    if(typeof window.showSaveFilePicker!=="function"){
+      cpWebDownloadTournamentBackup(snapshot,filename);
+      setStatus("Download requested: "+filename+". Check your browser downloads.");
+      return;
+    }
+    const handle=await cpNativeSaveAsPicker(saveContext.name);
+    if(!handle)return;
+    if(!cpIsTournamentContextCurrent(saveContext)) throw new Error("Tournament changed while Save As was open.");
+    await cpWriteNativeTournamentFile(snapshot,handle);
+    setStatus("Saved tournament copy: "+(handle.name||filename));
+  }catch(error){
+    if(error?.name!=="AbortError") await appAlert(error.message,"Save As","error");
+  }finally{
+    cpEndTournamentScopedOperation();
+  }
+}
+
+''' + html[save_as_end:]
 html = replace_once(
     html, "  const ok=await writePersistentState(!silent,true);",
     "  const ok=await writePersistentState(!silent,true,options);",

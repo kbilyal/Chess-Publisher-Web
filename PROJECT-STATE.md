@@ -9,6 +9,8 @@ The generated Web workspace retains imported legacy backups as recovery files. C
 
 The guest result acknowledgement excludes the private Cloud snapshot while preserving the confirmed result, revision, and Desktop delivery queue. The Worker fixture reproduces the full-snapshot response before the patch and verifies guest submission, retry, organizer readback, and fenced rollback after the patch.
 
+The cloud-first candidate incorporates the Safari and Firefox Save As change from #130. Web Save As exports the active tournament through the browser picker or a JSON download. Reopening the exported copy uses its existing Cloud identity and keeps the file as recovery material.
+
 Production acceptance remains open. The public Karlovo roster was verified read-only. The actual private backup and comparison, authenticated Android and Safari staging checks, official Chess-Results Test publication, and production bindings verification are pending. The recovery procedure and acceptance steps are in [Web workspace cutover](docs/web-workspace-cutover.md).
 
 ## Keep the existing Chess-Results TNR when republishing (2026-12-07)

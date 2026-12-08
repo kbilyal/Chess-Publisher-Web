@@ -2,6 +2,8 @@
 
 For issue #131, continue from the [Web workspace cutover](docs/web-workspace-cutover.md). Keep the generated Web smoke and the pinned Worker migration, revision backup, fenced rollback, and restricted guest acknowledgement regression. Finish the owner-authenticated Karlovo backup and comparison, real Android and Safari staging checks, official Chess-Results Test on a disposable tournament, and Cloudflare binding verification before merge and deployment. The earlier paused-autosave, Pull Changes and conflict-chooser checks below describe the legacy release.
 
+Keep the Firefox and WebKit Save As browser gate. It downloads an active tournament copy and verifies that reopening it retains the file in recovery and retrieves the latest Cloud revision.
+
 Keep the Web Chess-Results regression that republishes on the original TNR after rating changes and round reset, including a TNR saved only in Tournament Setup and an older detached link.
 
 Keep the Web player update checks for personal-field subsets, frozen preview values, date-effective K-Factor, verified zero handling, and rollback after a failed save.
