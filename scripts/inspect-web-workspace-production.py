@@ -19,7 +19,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def inspect():
+def inspect(runtime_dependencies=None):
     account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
     bearer = os.environ.get("CLOUDFLARE_API_TOKEN", "")
     if not re.fullmatch(r"[0-9a-f]{32}", account, re.I) or not bearer:
@@ -100,6 +100,21 @@ def inspect():
                     print(f"The {label} patch failed JavaScript syntax validation.", flush=True)
                 else:
                     print(f"The {label} patch compiles against the downloaded Hub module.", flush=True)
+        if compatible and runtime_dependencies:
+            if len(modules) != 1:
+                raise RuntimeError("The runtime fixture requires a standalone Hub module.")
+            fixture = Path(temp, "fixture")
+            fixture.mkdir()
+            Path(fixture, "worker.js").write_bytes(worker)
+            test = patcher.parents[1] / "tests/cloud/web-workspace-worker-runtime.mjs"
+            isolated_env = {key: value for key, value in os.environ.items() if not key.startswith("CLOUDFLARE_")}
+            run = subprocess.run(["node", test, fixture, runtime_dependencies, "--bundled"],
+                                 capture_output=True, text=True, env=isolated_env, timeout=120)
+            if run.returncode or "WORKER_RUNTIME_MIGRATION_ISOLATION_AND_WRITE_FENCED_ROLLBACK=PASS" not in run.stdout:
+                compatible = False
+                print("The downloaded Hub module did not pass the isolated runtime test.", flush=True)
+            else:
+                print("The downloaded Hub module passed isolated migration, backup and rollback.", flush=True)
 
     settings = result(script + "/settings", "Hub settings")
     bindings = {binding["name"]: binding for binding in settings["bindings"]}
@@ -129,6 +144,6 @@ def inspect():
 
 if __name__ == "__main__":
     try:
-        inspect()
-    except (RuntimeError, ValueError, KeyError) as error:
+        inspect(*sys.argv[1:])
+    except (RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         sys.exit(str(error))

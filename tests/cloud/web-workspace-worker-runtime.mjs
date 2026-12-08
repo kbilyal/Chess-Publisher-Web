@@ -8,8 +8,9 @@ import { execFileSync } from 'node:child_process';
 import { tournamentOperations } from '../../src/cloud/workspaceMutations.js';
 import { collectTournamentBackup } from '../../scripts/backup-private-cloud-revisions.mjs';
 
-const [source, dependencies] = process.argv.slice(2);
+const [source, dependencies, bundled] = process.argv.slice(2);
 assert.ok(source && dependencies, 'Pass the pinned Hub src directory and the Miniflare installation prefix.');
+assert.ok(!bundled || bundled === '--bundled', 'Use --bundled for a recovered standalone Worker module.');
 const repo = fileURLToPath(new URL('../..', import.meta.url));
 const require = createRequire(join(dependencies, 'package.json'));
 const { Miniflare, Response: WorkerResponse } = require('miniflare');
@@ -18,7 +19,14 @@ await cp(source, runtime, { recursive: true });
 const worker = join(runtime, 'worker.js');
 const original = await readFile(worker, 'utf8');
 const patch = (...args) => execFileSync('python3', [join(repo, 'scripts/patch-web-workspace-mutations.py'), worker, ...args]);
-const { signSessionJwt } = await import(pathToFileURL(join(runtime, 'auth.js')));
+let auth = join(runtime, 'auth.js');
+if (bundled) {
+  // The downloaded entrypoint already bundles the auth functions. Export its
+  // signer in a test-only module that never gets added to the Worker bundle.
+  auth = join(runtime, 'fixture-auth.mjs');
+  await writeFile(auth, original + '\nexport { signSessionJwt };\n');
+}
+const { signSessionJwt } = await import(pathToFileURL(auth));
 const bindings = {
   SESSION_SECRET: 'synthetic-only-session-key-for-local-runtime',
   B2_KEY_ID: 'fixture-key', B2_APPLICATION_KEY: 'fixture-secret',
