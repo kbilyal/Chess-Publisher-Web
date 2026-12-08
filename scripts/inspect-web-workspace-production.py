@@ -22,15 +22,16 @@ class NoRedirect(HTTPRedirectHandler):
 def inspect(runtime_dependencies=None):
     account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
     bearer = os.environ.get("CLOUDFLARE_API_TOKEN", "")
+    d1_bearer = os.environ.get("CLOUDFLARE_D1_READ_TOKEN", "") or bearer
     if not re.fullmatch(r"[0-9a-f]{32}", account, re.I) or not bearer:
         raise RuntimeError("Cloudflare credentials are not configured.")
     origin = f"https://api.cloudflare.com/client/v4/accounts/{account}"
     client = build_opener(NoRedirect())
     script = "/workers/scripts/chess-publisher-hub-api-beta"
 
-    def read(path, description, body=None):
+    def read(path, description, body=None, token=bearer):
         request = Request(origin + path, data=body, headers={
-            "Authorization": f"Bearer {bearer}",
+            "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
         })
         try:
@@ -39,8 +40,8 @@ def inspect(runtime_dependencies=None):
         except HTTPError as error:
             raise RuntimeError(f"Cloudflare {description} returned HTTP {error.code}.") from None
 
-    def result(path, description, body=None):
-        payload = json.loads(read(path, description, body))
+    def result(path, description, body=None, token=bearer):
+        payload = json.loads(read(path, description, body, token))
         if payload.get("success") is not True:
             raise RuntimeError(f"Cloudflare did not confirm {description}.")
         return payload["result"]
@@ -130,7 +131,7 @@ def inspect(runtime_dependencies=None):
     # The D1 query API uses POST even for SELECT. Only schema names are returned.
     query = {"sql": "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN "
                     "('cloud_tournaments', 'cloud_revisions', 'cloud_web_mutation_receipts')"}
-    pages = result(f"/d1/database/{db_id}/query", "read-only D1 schema query", json.dumps(query).encode())
+    pages = result(f"/d1/database/{db_id}/query", "read-only D1 schema query", json.dumps(query).encode(), d1_bearer)
     tables = {row["name"] for page in pages for row in page["results"]}
     if not {"cloud_tournaments", "cloud_revisions"}.issubset(tables):
         raise RuntimeError("The Hub D1 database is missing an existing tournament table.")
