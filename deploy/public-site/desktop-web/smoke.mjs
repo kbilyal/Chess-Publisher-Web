@@ -241,6 +241,13 @@ async function downloadTournamentCopy(page) {
 
 async function crossBrowserSaveOnly() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, acceptDownloads: true });
+  const browserErrors = [];
+  page.on('pageerror', error => browserErrors.push(error.message));
+  page.on('requestfailed', request => {
+    const target = new URL(request.url());
+    if (target.pathname.startsWith('/api/')) browserErrors.push(`${request.method()} ${target.pathname}: ${request.failure()?.errorText}`);
+  });
+  await page.bringToFront();
   await installCloudFixture(page, userA);
   await seedGoogleCookieSession(page, userA);
   await page.goto(new URL('workspace.html', url).href);
@@ -249,7 +256,15 @@ async function crossBrowserSaveOnly() {
   await page.locator('#cpNewTournamentCreateBtn').click();
   await page.locator('#main').waitFor();
   assert.equal(await page.locator('#mainTournamentSelect').inputValue(), 'Browser workflow test');
-  await page.waitForFunction(() => getCurrentTournament()?.cloud?.baseRevision > 0);
+  await page.waitForFunction(() => getCurrentTournament()?.cloud?.baseRevision > 0).catch(async error => {
+    console.error('First Cloud revision was not confirmed', await page.evaluate(() => ({
+      online: navigator.onLine, visibility: document.visibilityState,
+      status: document.getElementById('cpWebCloudSaveStatus')?.textContent,
+      details: document.getElementById('cpWebRecoveryStatus')?.textContent,
+      pending: window.cpWebStorage?.keys('workspace-mutation:').length
+    })), 'fixture revisions', [...rows.values()].map(row => row.tournament.revision), browserErrors);
+    throw error;
+  });
   await page.locator('#cpWebCloudSaveStatus').filter({ hasText: 'All changes saved' }).waitFor();
   await page.locator('#tabRegistration').click();
   await page.locator('#registration.active').waitFor();
