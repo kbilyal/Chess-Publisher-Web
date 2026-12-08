@@ -115,7 +115,7 @@ def inspect(runtime_dependencies=None):
                 compatible = False
                 print("The downloaded Hub module did not pass the isolated runtime test.", flush=True)
             else:
-                print("The downloaded Hub module passed isolated migration, backup and rollback.", flush=True)
+                print("The downloaded Hub module passed isolated migration, backup, rollback and guest result checks.", flush=True)
 
     settings = result(script + "/settings", "Hub settings")
     bindings = {binding["name"]: binding for binding in settings["bindings"]}

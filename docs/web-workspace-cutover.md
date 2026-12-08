@@ -2,6 +2,8 @@
 
 The Web organizer uses one Google-account workspace at `/app/`. The deployed Companion entry remains a guest results portal. It sends acknowledged guest results through the existing Hub route that commits into the same tournament revision chain.
 
+Guest result acknowledgements contain the confirmed board, score and revision. The complete private snapshot is available through the organizer's authenticated route. The existing Desktop result delivery queue keeps the same submission, including during a fenced rollback.
+
 ## Revision and recovery contract
 
 - Open, foreground, reconnect and back-forward restoration check the authenticated cloud workspace. Browser checkpoints have a separate recovery namespace. Recent Tournaments and the tournament selectors resolve cloud IDs. Idle checks fetch revision metadata, then fetch the snapshot when the revision changes. Opening a linked file loads its cloud revision and retains the file as recovery material.

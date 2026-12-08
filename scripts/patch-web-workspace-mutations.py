@@ -31,6 +31,13 @@ replace_once(
   }""",
 )
 
+# Guests confirm the submission and revision. The private snapshot stays on
+# the organizer route, including if the Web mutation routes roll back.
+replace_once(
+    "    snapshot: canonicalSnapshot,\n    submission: submission ? arbiterSubmissionRecord(submission) : null",
+    "    submission: submission ? arbiterSubmissionRecord(submission) : null",
+)
+
 if not args.rollback_fence_only:
     # Route these requests after the existing CORS and CSRF validation runs.
     route_anchors = re.findall(r"(?m)^[ \t]+enforceOriginPolicy\d*\(request, env\);$", source)

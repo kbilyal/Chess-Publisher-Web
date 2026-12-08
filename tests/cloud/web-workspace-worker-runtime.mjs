@@ -63,7 +63,10 @@ const options = {
 const mf = new Miniflare(options);
 try {
   const db = await mf.getD1Database('DB');
-  await db.prepare('CREATE TABLE organizers (id TEXT PRIMARY KEY, user_id TEXT, disabled_at TEXT)').run();
+  await db.batch([
+    db.prepare('CREATE TABLE organizers (id TEXT PRIMARY KEY, user_id TEXT, display_name TEXT, disabled_at TEXT)'),
+    db.prepare('CREATE TABLE organizer_credentials (id TEXT PRIMARY KEY, organizer_id TEXT, token_hash TEXT, label TEXT, revoked_at TEXT)')
+  ]);
   const accounts = [
     { id: 'fixture-user-a', organizer_id: 'fixture-org-a' },
     { id: 'fixture-user-b', organizer_id: 'fixture-org-b' }
@@ -176,6 +179,81 @@ try {
   assert.equal(replayed.data.tournament.revision, 4);
   assert.equal(replayed.data.snapshot.data.tournaments[base.name].venue, 'Offline venue edit');
   assert.equal(replayed.data.snapshot.data.tournaments[base.name].players.length, 3);
+
+  // Companion guests receive a board acknowledgement. The organizer's full
+  // tournament, including private fields, stays on the authenticated endpoint.
+  const companionEvent = {
+    name: 'Isolated Companion fixture', settings: { email: 'private@example.test' },
+    players: [
+      { localKey: 'white', name: 'White Fixture', pairingNumber: 1, birth: '2012-04-03' },
+      { localKey: 'black', name: 'Black Fixture', pairingNumber: 2 }
+    ],
+    pairings: { round: '1', liveBoards: { 1: [{ board: 1, whiteKey: 'white', blackKey: 'black', result: '-' }] } }
+  };
+  const companionLocalId = 'companion-fixture-local';
+  const companionCreated = await send(path, a, 'POST', { name: companionEvent.name, localKey: companionLocalId });
+  assert.equal(companionCreated.status, 201);
+  const companionId = companionCreated.data.tournament.id;
+  const companionPath = `${path}/${companionId}`;
+  const initialSnapshot = {
+    cloudWorkspace: { internalId: companionLocalId },
+    data: { currentTournament: companionEvent.name, tournaments: { [companionEvent.name]: companionEvent } }
+  };
+  assert.equal((await send(companionPath + '/mutations', a, 'POST', {
+    mutationId: crypto.randomUUID(), baseRevision: 0, initialSnapshot
+  })).status, 201);
+  const grant = await send(companionPath + '/arbiter-access', a, 'POST', {});
+  assert.equal(grant.status, 200);
+  const guestOrigin = { Origin: 'https://web.chess-publisher.org', 'Content-Type': 'application/json' };
+  const joined = await send('/api/v1/arbiter/join', guestOrigin, 'POST', {
+    accessCode: new URL(grant.data.accessUrl).searchParams.get('arbiter'), name: 'Fixture Arbiter', deviceId: 'staging-device'
+  });
+  assert.equal(joined.status, 200);
+  const guest = { ...guestOrigin, Authorization: `Bearer ${joined.data.sessionToken}` };
+  const guestView = await send('/api/v1/arbiter/tournament', guest);
+  assert.deepEqual(guestView.data.permissions, { pairings: true, results: true, publish: false });
+  assert.equal(guestView.data.tournament.players[0].birth, undefined);
+  assert.equal((await send(companionPath + '/snapshot', guest)).status, 401);
+  const board = { round: 1, board: 1, whiteKey: 'white', blackKey: 'black', result: '1 - 0' };
+  const result = await send('/api/v1/arbiter/results', guest, 'POST', { ...board, baseRevision: 1 });
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  assert.equal(result.data.revision, 2);
+  assert.equal(result.data.submission.tournamentId, companionId);
+  assert.deepEqual(Object.fromEntries(Object.keys(board).map(key => [key, result.data.submission[key]])), board);
+  assert.equal(Object.hasOwn(result.data, 'snapshot'), false, 'A guest result response must not contain the private snapshot.');
+  assert.equal(JSON.stringify(result.data).includes('private@example.test'), false);
+  const received = await send(companionPath + '/snapshot', a);
+  assert.equal(received.data.tournament.revision, 2);
+  const receivedEvent = received.data.snapshot.data.tournaments[companionEvent.name];
+  assert.equal(receivedEvent.pairings.liveBoards[1][0].result, '1 - 0');
+  assert.equal(receivedEvent.players[0].birth, '2012-04-03');
+  assert.equal(receivedEvent.settings.email, 'private@example.test');
+  const pendingResults = await send(companionPath + '/arbiter-results', a);
+  assert.equal(pendingResults.data.results[0].id, result.data.submission.id);
+  const retryResult = await send('/api/v1/arbiter/results', guest, 'POST', { ...board, baseRevision: 2 });
+  assert.equal(retryResult.status, 200);
+  assert.equal(retryResult.data.unchanged, true);
+  assert.equal(retryResult.data.revision, 2);
+  assert.equal(Object.hasOwn(retryResult.data, 'snapshot'), false);
+
+  const companionOrganizerEdit = await send(companionPath + '/mutations', a, 'POST', {
+    mutationId: crypto.randomUUID(), baseRevision: 1,
+    operations: tournamentOperations(companionEvent, { ...companionEvent,
+      settings: { ...companionEvent.settings, city: 'Fixture city' } })
+  });
+  assert.equal(companionOrganizerEdit.status, 201);
+  const jointHead = (await send(companionPath + '/snapshot', a)).data.snapshot.data.tournaments[companionEvent.name];
+  assert.equal(jointHead.settings.city, 'Fixture city');
+  assert.equal(jointHead.pairings.liveBoards[1][0].result, '1 - 0');
+
+  await writeFile(worker, original);
+  patch('--rollback-fence-only');
+  await mf.setOptions(options);
+  const rollbackRetry = await send('/api/v1/arbiter/results', guest, 'POST', { ...board, baseRevision: 3 });
+  assert.equal(rollbackRetry.status, 200);
+  assert.equal(rollbackRetry.data.submission.id, result.data.submission.id);
+  assert.equal(Object.hasOwn(rollbackRetry.data, 'snapshot'), false);
+  console.log('WORKER_RUNTIME_COMPANION_RESTRICTED_ACKNOWLEDGEMENT=PASS');
   console.log('WORKER_RUNTIME_MIGRATION_ISOLATION_AND_WRITE_FENCED_ROLLBACK=PASS');
 } finally {
   await mf.dispose();

@@ -7,6 +7,8 @@ Issue #131 replaces generated Web synchronization with a server-confirmed revisi
 
 The generated Web workspace retains imported legacy backups as recovery files. Chromium verifies that importing a stale backup for the current Cloud ID leaves the confirmed roster and head intact. The pinned Hub Worker passed migration compatibility in workerd with an existing tournament, checksum-verified revision export, account isolation, and a code rollback that preserved post-migration registrations. Restoring the candidate also allowed a pending mutation to replay against that retained head.
 
+The guest result acknowledgement excludes the private Cloud snapshot while preserving the confirmed result, revision, and Desktop delivery queue. The Worker fixture reproduces the full-snapshot response before the patch and verifies guest submission, retry, organizer readback, and fenced rollback after the patch.
+
 Production acceptance remains open. The public Karlovo roster was verified read-only. The actual private backup and comparison, authenticated Android and Safari staging checks, official Chess-Results Test publication, and production bindings verification are pending. The recovery procedure and acceptance steps are in [Web workspace cutover](docs/web-workspace-cutover.md).
 
 ## Keep the existing Chess-Results TNR when republishing (2026-12-07)
