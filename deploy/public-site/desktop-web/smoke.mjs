@@ -457,13 +457,19 @@ try {
         focus: document.activeElement?.id,
         revision: window.getCurrentTournament?.()?.cloud?.baseRevision,
         players: window.getCurrentTournament?.()?.players.map(player => player.name),
-        recovery: document.getElementById('cpWebRecoveryStatus').textContent,
-        jobs: cpWebStorage.keys('workspace-mutation:')
+        recovery: document.getElementById('cpWebRecoveryStatus')?.textContent,
+        jobs: window.cpWebStorage?.keys('workspace-mutation:')
       })), tournament(original.snapshot).players.map(player => player.name));
       throw error;
     });
-    const message = target.locator('#appMessageModal:visible #appMessageOk');
-    if (await message.isVisible()) await message.click();
+    // These registrations all follow Round 1. The workspace shows the notice
+    // only after it has persisted the local checkpoint, which can finish after
+    // the player is already visible in the in-memory roster.
+    const notice = target.locator('#appMessageModal').filter({ hasText: `${name} was added as a Late Entry` });
+    await notice.getByRole('button', { name: 'OK', exact: true }).click({ timeout: 12000 }).catch(async error => {
+      console.error('Late entry notice did not appear', name, await target.locator('#appMessageText').textContent());
+      throw error;
+    });
     await target.evaluate(() => cpFlushPersistence());
     if (flush) await target.evaluate(() => window.cpWebFlushAutosave());
   }
@@ -474,12 +480,14 @@ try {
     await target.bringToFront();
     await target.waitForFunction(expected => window.getCurrentTournament?.()?.players?.some(player => player.name === expected), name, { timeout: 12000 }).catch(async error => {
       console.error('Roster did not reach browser', name, await target.evaluate(() => ({
+        path: location.pathname,
+        session: !!sessionStorage.getItem('cp.desktop-web.session'),
         visible: document.visibilityState,
         focus: document.activeElement?.id,
         revision: window.getCurrentTournament?.()?.cloud?.baseRevision,
         players: window.getCurrentTournament?.()?.players.map(player => player.name),
-        recovery: document.getElementById('cpWebRecoveryStatus').textContent,
-        jobs: cpWebStorage.keys('workspace-mutation:')
+        recovery: document.getElementById('cpWebRecoveryStatus')?.textContent,
+        jobs: window.cpWebStorage?.keys('workspace-mutation:')
       })), tournament(original.snapshot).players.map(player => player.name));
       throw error;
     });
@@ -534,7 +542,11 @@ try {
   await register(page, 'Restart Pending', false);
   await desktop.close();
   desktop = await launchDesktop();
-  const reopened = desktop.pages()[0];
+  // Keep the durable browser profile, but start a clean tab. Chromium may
+  // restore an older tab and navigate before the test installs its API routes.
+  for (const restored of desktop.pages()) await restored.close();
+  const reopened = await desktop.newPage();
+  reopened.on('pageerror', error => errors.push(error.message));
   await installCloudFixture(reopened, userA);
   await seedGoogleCookieSession(reopened, userA);
   await reopened.goto(new URL(`workspace.html?cloudTournamentId=${id}`, url).href);
