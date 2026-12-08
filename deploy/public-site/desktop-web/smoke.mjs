@@ -1114,6 +1114,36 @@ try {
   assert.equal(await writer.locator('#autosaveToggle').isChecked(), true);
   assert.equal(await reader.locator('#autosaveToggle').isChecked(), true);
 
+  // Isolate inbound polling from outbound autosave. The latter can verify a
+  // startup checkpoint with a full snapshot even when its revision stays put.
+  const idleRevision = sharedRow.tournament.revision;
+  await reader.bringToFront();
+  const readsFor = suffix => request => request.method() === 'GET' &&
+    new URL(request.url()).pathname === `/api/v1/cloud/tournaments/${refreshId}${suffix}`;
+  const isMetadataResponse = response => readsFor('')(response.request()) && response.ok();
+  const queueAutosave = await reader.evaluateHandle(() => window.cpWebQueueAutosave);
+  let idleSnapshotReads = 0;
+  const countSnapshotReads = request => { if (readsFor('/snapshot')(request)) idleSnapshotReads++; };
+  try {
+    await reader.evaluate(async () => {
+      window.cpWebQueueAutosave = undefined;
+      await cpFlushPersistence();
+      await window.cpWebFlushAutosave();
+    });
+    await reader.waitForFunction(revision => getCurrentTournament()?.cloud?.baseRevision === revision &&
+      !window.__cpOnlineCloudBusy, idleRevision);
+    await reader.waitForResponse(isMetadataResponse);
+    reader.on('request', countSnapshotReads);
+    await reader.waitForResponse(isMetadataResponse);
+    await reader.waitForResponse(isMetadataResponse);
+  } finally {
+    reader.off('request', countSnapshotReads);
+    await reader.evaluate(queue => { window.cpWebQueueAutosave = queue; }, queueAutosave);
+    await queueAutosave.dispose();
+  }
+  assert.equal(sharedRow.tournament.revision, idleRevision, 'The fixture must remain at the same Cloud revision.');
+  assert.equal(idleSnapshotReads, 0, 'An unchanged revision should not require a snapshot read.');
+
   // An offline change is saved locally, then uploaded automatically when the
   // connection returns. An already open device keeps its player search intact.
   const offlineCity = 'City saved while offline';
@@ -1136,24 +1166,6 @@ try {
   assert.equal(await reader.evaluate(() => document.activeElement?.id), 'fideSearch');
   assert.equal(sharedRow.tournament.revision, priorLiveRevision + 1);
 
-  // Idle checks read metadata, not the full tournament document on every tick.
-  // The city is visible before the receiver records the new base revision.
-  await reader.waitForFunction(revision => getCurrentTournament()?.cloud?.baseRevision === revision &&
-    !window.__cpOnlineCloudBusy, sharedRow.tournament.revision);
-  await reader.evaluate(async () => { await cpFlushPersistence(); await window.cpWebFlushAutosave(); });
-  await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
-  const readsFor = suffix => request => request.method() === 'GET' &&
-    new URL(request.url()).pathname === `/api/v1/cloud/tournaments/${refreshId}${suffix}`;
-  const isMetadataResponse = response => readsFor('')(response.request()) && response.ok();
-  // Let any checkpoint from the just-applied update finish before measuring
-  // the next idle check.
-  await reader.waitForResponse(isMetadataResponse);
-  let idleSnapshotReads = 0;
-  const countSnapshotReads = request => { if (readsFor('/snapshot')(request)) idleSnapshotReads++; };
-  reader.on('request', countSnapshotReads);
-  await reader.waitForResponse(isMetadataResponse);
-  reader.off('request', countSnapshotReads);
-  assert.equal(idleSnapshotReads, 0, 'An unchanged revision should not require a snapshot read.');
   await currentSearch.clear();
   await currentSearch.blur();
 
