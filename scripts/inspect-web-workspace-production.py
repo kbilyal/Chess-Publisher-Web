@@ -64,10 +64,16 @@ def inspect():
     header = b"Content-Type: multipart/form-data; boundary=" + first[2:] + b"\r\n\r\n"
     parts = list(BytesParser(policy=default).parsebytes(header + raw).iter_parts())
     javascript = {"application/javascript+module", "application/javascript", "text/javascript"}
-    modules = [part.get_payload(decode=True) for part in parts if part.get_content_type() in javascript]
-    main = [module for module in modules if module and b"async function putCloudSnapshot(request, env, tournamentId)" in module]
+    modules = []
+    for part in parts:
+        name = part.get_filename() or part.get_param("name", header="Content-Disposition") or ""
+        media_type = part.get_content_type()
+        if media_type in javascript or name.endswith((".js", ".mjs")):
+            modules.append(part.get_payload(decode=True))
+    main = [module for module in modules if module and re.search(rb"async function putCloudSnapshot\s*\(", module)]
     if len(main) != 1:
-        raise RuntimeError(f"Expected a single Hub entrypoint with the snapshot handler among {len(parts)} bundle parts.")
+        types = ", ".join(part.get_content_type() for part in parts)
+        raise RuntimeError(f"Expected one Hub entrypoint with the snapshot handler. Detected {len(modules)} JavaScript parts from {types}.")
     worker = main[0]
     print(f"Downloaded Hub bundle contains {len(parts)} parts.", flush=True)
     print(f"Downloaded Hub module SHA-256 {hashlib.sha256(worker).hexdigest()}", flush=True)
@@ -84,7 +90,7 @@ def inspect():
             if patch.returncode:
                 compatible = False
                 message = patch.stderr.strip()
-                if message.startswith(("Hub Worker source differs at", "Expected one private Cloud router anchor", "Use the original Hub Worker module")):
+                if message.startswith(("Hub Worker source differs at", "Expected one Hub request origin policy call", "Use the original Hub Worker module")):
                     print(message, flush=True)
                 print(f"The {label} patch could not be applied to the downloaded Hub module.", flush=True)
             else:

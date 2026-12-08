@@ -32,15 +32,16 @@ replace_once(
 )
 
 if not args.rollback_fence_only:
-    # The Cloudflare bundle and the source module can declare the same router
-    # variable with different keywords. Preserve the declaration verbatim.
-    route_anchors = re.findall(r"(?m)^[ \t]+(?:let|var) cloudMatch[ \t]*=[ \t]*path\.match\(", source)
+    # Route these requests after the existing CORS and CSRF validation runs.
+    route_anchors = re.findall(r"(?m)^[ \t]+enforceOriginPolicy\d*\(request, env\);$", source)
     if len(route_anchors) != 1:
-        raise SystemExit("Expected one private Cloud router anchor.")
+        raise SystemExit("Expected one Hub request origin policy call.")
     route_anchor = route_anchors[0]
     replace_once(
         route_anchor,
-        """  if (request.method === "GET" && path === "/api/v1/cloud/web-mutations-capability") {
+        route_anchor + """
+
+  if (request.method === "GET" && path === "/api/v1/cloud/web-mutations-capability") {
     await env.DB.prepare("SELECT mutation_id FROM cloud_web_mutation_receipts LIMIT 1").first();
     return json(request, { ok: true, contract: "web-mutations-v1" }, 200, {
       "Cache-Control": "private, no-store",
@@ -52,7 +53,7 @@ if not args.rollback_fence_only:
   if (request.method === "POST" && webMutationMatch) {
     return putWebTournamentMutation(request, env, decodeURIComponent(webMutationMatch[1]));
   }
-""" + route_anchor,
+""",
     )
     core = (root / "src/cloud/workspaceMutations.js").read_text()
     handler = (root / "workers/hub-api/web-mutations.js").read_text()
