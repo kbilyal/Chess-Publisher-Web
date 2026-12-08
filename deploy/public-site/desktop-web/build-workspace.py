@@ -556,12 +556,18 @@ autosave_control = re.compile(r'      <label class="autosave-switch"[^\n]+</labe
 if len(autosave_control.findall(html)) != 1:
     raise SystemExit("Expected one desktop Autosave switch.")
 html = autosave_control.sub(
-    '      <label class="autosave-switch" title="Automatically save and synchronize tournament changes"><input id="autosaveToggle" type="checkbox" role="switch" aria-label="AutoSave &amp; Sync" checked><span class="autosave-slider" aria-hidden="true"></span><span class="autosave-text">AutoSave &amp; Sync</span></label>\n'
-    '      <span id="cpWebCloudSaveStatus" role="status">Cloud autosave on</span>\n'
+    '      <span id="cpWebCloudSaveStatus" role="status">Saving…</span>\n'
     '      <button id="cpWebHeaderChessResultsBtn" type="button" class="cp-header-sync-btn cp-header-cr-btn" onclick="publishChessResultsTournament();event.stopPropagation()" title="Publish or update this tournament on Chess-Results using the existing authenticated Chess-Results workflow" aria-label="Publish to Chess-Results">Publish to Chess-Results</button>',
     html,
     count=1,
 )
+html, recovery_mounts = re.subn(
+    r'(?m)^([ \t]*<div [^\n]*id="classicMenuBar")',
+    r'<div id="cpWebRecoveryStatus" role="alert" hidden></div>\n\1',
+    html,
+)
+if recovery_mounts != 1:
+    raise SystemExit("Expected one recovery message mount.")
 html = replace_once(
     html,
     '            <!-- CP-BETA18-PAIRINGS-CHESSRESULTS-PUBLISH -->\n'
@@ -574,14 +580,17 @@ html = replace_once(
     '  const pairingsPublish=document.getElementById("cpWebHeaderChessResultsBtn");',
 )
 html = replace_once(
-    html, "let autosaveEnabled=true;", "let autosaveEnabled=window.cpWebAutoSaveSyncEnabled();",
+    html, '    autosaveEnabled=pref===null ? true : pref!=="0";', "    autosaveEnabled=true;",
 )
+boot_start = html.index("  startApplication();", html.index("async function bootApplication"))
+boot_end = html.index("  // V91:", boot_start)
+html = html[:boot_start] + '''  await window.cpWebBootstrap(data);
+  cpWebRenderCloudTournament(startApplication);
+  window.cpWebStartPersistence();
+
+''' + html[boot_end:]
 html = replace_once(
-    html, '    autosaveEnabled=pref===null ? true : pref!=="0";', "    autosaveEnabled=window.cpWebAutoSaveSyncEnabled();",
-)
-html = replace_once(
-    html, '  startApplication();\n\n  if(restoredFrom==="file"){',
-    '  cpWebRenderCloudTournament(startApplication);\n  if(!window.cpWebOpenRequestedCloudTournament?.()) void window.cpWebRefreshOpenTournament?.();\n\n  if(restoredFrom==="file"){',
+    html, '      <span id="saveIndicator" class="save-indicator saved">Saved</span>\n', "",
 )
 html = replace_once(
     html, '''function getStandingsLotValue(player){
@@ -615,24 +624,22 @@ html = replace_once(
 )
 html = replace_once(
     html, '  if(text) text.textContent=autosaveEnabled?"Autosave On":"Autosave Off";',
-    '  if(text) text.textContent="AutoSave & Sync";',
+    '  if(text) text.textContent="";',
 )
 html = replace_once(
     html, "function saveData(){\n  cpStateRevision++;",
-    "function saveData(){\n  if(!cpAutosaveCaptureSync) cpStateRevision++;",
+    "function saveData(){\n  if(!cpAutosaveCaptureSync) cpStateRevision++;\n  if(!cpAutosaveCaptureSync && !cpManagedCheckpointCaptureDepth && !cpTournamentScopedOperationBusy) window.cpWebCaptureTournament?.();",
 )
 html = replace_once(
     html, '  if(cpManagedCheckpointCaptureDepth>0)return;\n  try{\n    window.cpWebStorage.setItem(STORAGE_KEY,JSON.stringify(data));',
-    '  if(cpManagedCheckpointCaptureDepth>0)return;\n  if(autosaveEnabled && window.cpWebAutoSaveSyncEnabled()) try{\n    window.cpWebStorage.setItem(STORAGE_KEY,JSON.stringify(data));',
-)
-html = replace_once(
-    html, 'async function cpRunAutosaveCheckpoint(){\n  if(!autosaveEnabled) return false;',
-    'async function cpRunAutosaveCheckpoint(){\n  if(!autosaveEnabled || !window.cpWebAutoSaveSyncEnabled()) return false;',
+    '  if(cpManagedCheckpointCaptureDepth>0)return;\n  if(autosaveEnabled) try{\n    window.cpWebStorage.setItem(STORAGE_KEY,JSON.stringify(data));',
 )
 html = replace_once(
     html, '    el.addEventListener("change",saveAll);',
     '''    el.addEventListener("change",saveAll);
     if(el.matches('input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], textarea')){
+      // The tournament name still commits only through its rename handler.
+      if(el.id!=="mainTournamentName") el.setAttribute("data-cp-web-input-autosave", "");
       el.addEventListener("input",cpQueueWebFieldAutosave);
     }''',
 )
@@ -640,39 +647,19 @@ html = replace_once(
     html, 'function scheduleAutosave(){',
     '''function cpQueueWebFieldAutosave(){
   cpStateRevision++;
+  if(!cpAutosaveCaptureSync){
+    cpAutosaveCaptureSync=true;
+    try{saveAll();}finally{cpAutosaveCaptureSync=false;}
+    window.cpWebCaptureTournament?.();
+  }
   scheduleAutosave();
 }
 
 function scheduleAutosave(){''',
 )
-html = replace_once(
-    html, '''    if(!autosaveEnabled && !force){
-      const localOk=globalSnapshotCurrent ? writeLocalBackup(snapshot) : true;
-      if(cpIsTournamentContextCurrent(saveContext)){
-        setSaveIndicator(stateDirty?"Unsaved changes":"Saved",stateDirty?"dirty":"saved");
-        if(showStatus) setStatus(stateDirty ? "Autosave is Off — changes are not saved to the tournament file. Press Save to commit them." : "Autosave is Off.");
-      }
-      cpPersistenceCompletedSequence=Math.max(cpPersistenceCompletedSequence,job.sequence);
-      return !!localOk;
-    }''',
-    '''    if((!autosaveEnabled || !window.cpWebAutoSaveSyncEnabled()) && !force){
-      if(cpIsTournamentContextCurrent(saveContext)){
-        setSaveIndicator(stateDirty?"Unsaved changes":"Saved",stateDirty?"dirty":"saved");
-        if(showStatus) setStatus(stateDirty ? "AutoSave & Sync is off. Press Save to keep your changes." : "AutoSave & Sync is off.");
-      }
-      cpPersistenceCompletedSequence=Math.max(cpPersistenceCompletedSequence,job.sequence);
-      return true;
-    }''',
-)
-html = replace_once(
-    html, 'window.addEventListener("beforeunload",()=>{\n  if(window.__cpNativeCloseApproved) return;',
-    '''window.addEventListener("beforeunload",event=>{
-  if(window.__cpNativeCloseApproved) return;
-  if(!window.cpWebAutoSaveSyncEnabled()){
-    if(stateDirty){event.preventDefault();event.returnValue="";}
-    return;
-  }''',
-)
+paused_start = html.index("    if(!autosaveEnabled && !force){")
+paused_end = html.index("\n    }", paused_start) + len("\n    }")
+html = html[:paused_start] + html[paused_end:]
 html = replace_once(
     html, '''document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden" && stateDirty){
@@ -683,26 +670,21 @@ html = replace_once(
   }
 });''',
     '''document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState!=="hidden" || !stateDirty || !autosaveEnabled || !window.cpWebAutoSaveSyncEnabled())return;
+  if(document.visibilityState!=="hidden" || !stateDirty || !autosaveEnabled)return;
   // Capture the active field before a mobile browser suspends this page.
   void cpRunAutosaveCheckpoint().catch(error=>console.warn("Cloud background checkpoint:",error));
   try{writeLocalBackup(getPersistentSnapshot());}catch{}
 });''',
 )
 html = replace_once(
-    html, '''window.addEventListener("beforeunload",event=>{
-  if(window.__cpNativeCloseApproved) return;
-  if(!stateDirty) return;''',
-    '''window.addEventListener("beforeunload",event=>{
-  if(window.__cpNativeCloseApproved || !window.cpWebAutoSaveSyncEnabled()) return;
-  if(!stateDirty) return;''',
+    html, "async function fileSaveTournament(silent=false){",
+    "async function fileSaveTournament(silent=false,options){",
 )
-# Browser-only Save As fallback. Keep the desktop source and native picker path
-# unchanged. Safari/Firefox can download the same sanitized tournament JSON.
-html = replace_once(
-    html, "async function fileSaveAsTournament(){",
-    '''function cpWebDownloadTournamentBackup(snapshot,name){
-  const filename=cpSafeTournamentFileName(name);
+# Save As is a portable recovery export in the browser. Native Windows keeps
+# its managed file workflow, and the Web workspace keeps writing to Cloud.
+save_as_start = html.index("async function fileSaveAsTournament(){")
+save_as_end = html.index("async function fileOpenTournament(){", save_as_start)
+html = html[:save_as_start] + '''function cpWebDownloadTournamentBackup(snapshot,filename){
   const blob=new Blob([JSON.stringify(cpSnapshotForExternalFile(snapshot),null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob);
   const link=document.createElement("a");
@@ -716,47 +698,39 @@ html = replace_once(
     // Safari can consume the object URL asynchronously after the click.
     setTimeout(()=>{link.remove();URL.revokeObjectURL(url);},60000);
   }
-  return filename;
 }
 
-async function cpWebSaveAsDownload(saveContext){
-  if(!cpIsTournamentContextCurrent(saveContext)) throw new Error("Tournament changed before Save As.");
-  // Capture active fields without waiting before initiating the download.
-  saveAll();
-  const filename=cpWebDownloadTournamentBackup(getPersistentSnapshot(),saveContext.name);
-  // Use the ordinary serialized persistence checkpoint, not a second store.
-  // Never bind a downloaded copy as a writable native file or clear dirty
-  // state independently of the checkpoint.
-  const saved=await fileSaveTournament(true);
-  if(cpIsTournamentContextCurrent(saveContext)){
-    setStatus(saved
-      ? "Download requested: "+filename+" — workspace saved. Check your browser downloads."
-      : "Download requested: "+filename+" — workspace save failed. Check your downloads and retry Save.");
-    if(!saved) showAppMessage?.("A download was requested, but the workspace could not be saved. Check your downloads and retry Save.",{title:"Save As",type:"warning"});
-  }
-  return saved;
-}
-
-async function fileSaveAsTournament(){''',
-)
-html = replace_once(
-    html,
-    '''    try{ saveAll(); }catch{}
-
-    const handle=await cpNativeSaveAsPicker(saveContext.name);''',
-    '''    if(typeof window.showSaveFilePicker!=="function"){
-      await cpWebSaveAsDownload(saveContext);
+async function fileSaveAsTournament(){
+  closeFileMenu();
+  if(!data?.currentTournament){fileNewTournament();return;}
+  if(blockTournamentChangeDuringChessResultsAction()) return;
+  cpBeginTournamentScopedOperation("Save As");
+  const saveContext=cpCaptureTournamentContext();
+  try{
+    // Capture active fields without waiting before using browser activation.
+    saveAll();
+    window.cpWebCaptureTournament();
+    const snapshot=getPersistentSnapshot();
+    snapshot.data.tournaments={ [saveContext.name]: snapshot.data.tournaments[saveContext.name] };
+    const filename=cpSafeTournamentFileName(saveContext.name);
+    if(typeof window.showSaveFilePicker!=="function"){
+      cpWebDownloadTournamentBackup(snapshot,filename);
+      setStatus("Download requested: "+filename+". Check your browser downloads.");
       return;
     }
-    try{ saveAll(); }catch{}
+    const handle=await cpNativeSaveAsPicker(saveContext.name);
+    if(!handle)return;
+    if(!cpIsTournamentContextCurrent(saveContext)) throw new Error("Tournament changed while Save As was open.");
+    await cpWriteNativeTournamentFile(snapshot,handle);
+    setStatus("Saved tournament copy: "+(handle.name||filename));
+  }catch(error){
+    if(error?.name!=="AbortError") await appAlert(error.message,"Save As","error");
+  }finally{
+    cpEndTournamentScopedOperation();
+  }
+}
 
-    const handle=await cpNativeSaveAsPicker(saveContext.name);''',
-)
-
-html = replace_once(
-    html, "async function fileSaveTournament(silent=false){",
-    "async function fileSaveTournament(silent=false,options){",
-)
+''' + html[save_as_end:]
 html = replace_once(
     html, "  const ok=await writePersistentState(!silent,true);",
     "  const ok=await writePersistentState(!silent,true,options);",
@@ -824,31 +798,74 @@ html = replace_once(
     """    if((!force || window.cpDesktopWebAllowed) && !idbOk && !localOk && !managedFileOk) throw new Error("All available save locations failed.");
     if(!job.skipCloudAutosave && globalSnapshotCurrent() && (idbOk || localOk || managedFileOk)) window.cpWebQueueAutosave?.(snapshot);""",
 )
-# Pairings uses the same Cloud lock as the organizer list to avoid competing PUTs.
+# Explicit browser file imports go through the private catalog. A linked file
+# opens the committed revision and retains its local content for recovery.
 html = replace_once(
-    html, 'const result=await window.cpCloudDownloadWebResults();',
-    '''const result=await window.cpWebRunCloudExclusive(async()=>{
-      if(!window.cpWebAutoSaveSyncEnabled() && getCurrentTournament() && !await fileSaveTournament(true)){
-        throw new Error("Save the tournament before synchronizing it.");
-      }
-      return window.cpCloudDownloadWebResults();
-    });''',
+    html, '    if(!loadAndNormalizeSnapshotObject(snapshot)){\n      throw new Error("The selected tournament file is malformed',
+    '''    if(await window.cpWebOpenLinkedFile(snapshot))return true;
+    if(!await appConfirm("Import this file into your private workspace?","Open Tournament","question"))return false;
+    if(!loadAndNormalizeSnapshotObject(snapshot)){
+      throw new Error("The selected tournament file is malformed''',
 )
 html = replace_once(
-    html,
-    '  saveData();\n  populatePairingsRoundMenu();\n  setVal("pairingsRound",String(round));\n  t.pairings.round=String(round);',
-    '  saveData();\n  if(window.cpDesktopWebAllowed) setTimeout(()=>{ window.cpWebFlushPairingNow?.(); },0);\n  populatePairingsRoundMenu();\n  setVal("pairingsRound",String(round));\n  t.pairings.round=String(round);',
+    html, "    // ChessPublisher's own backup remains available.\n    writeLocalBackup(getPersistentSnapshot());",
+    "    writeLocalBackup(getPersistentSnapshot());\n    window.cpWebCreateTournament(resolvedName,tournament);",
 )
 html = replace_once(
-    html,
-    '    const count=Math.max(0,Number(result?.applied)||0);',
-    '''    if(result?.conflict){
-      setStatus(getLanguage()==="bg"?"\\u041a\\u043e\\u043d\\u0444\\u043b\\u0438\\u043a\\u0442 \\u0432 Cloud \\u0438\\u0437\\u0438\\u0441\\u043a\\u0432\\u0430 \\u0440\\u0430\\u0437\\u0440\\u0435\\u0448\\u0430\\u0432\\u0430\\u043d\\u0435 \\u043f\\u0440\\u0435\\u0434\\u0438 \\u0442\\u0435\\u0433\\u043b\\u0435\\u043d\\u0435 \\u043d\\u0430 \\u0440\\u0435\\u0437\\u0443\\u043b\\u0442\\u0430\\u0442\\u0438.":"Cloud conflict must be resolved before pairing.");
-      if(typeof appAlert==="function") await appAlert("Resolve the Cloud conflict before generating the next round.","SYNC","warning");
-      return;
-    }
-    const count=Math.max(0,Number(result?.applied)||0);''',
+    html, '  cpResetTournamentDocumentBinding("","close-tournament");',
+    '  cpResetTournamentDocumentBinding("","close-tournament");\n  window.cpWebCloseTournament();',
 )
+# A full browser backup belongs in recovery storage. Opening a linked
+# tournament file already resolves its committed Cloud revision.
+backup_start = html.index("function importBackup(event){")
+backup_end = html.index("/* =========================================================\n   NEXT ROUND PLAYER STATUS", backup_start)
+html = html[:backup_start] + '''async function importBackup(event){
+  const input=event.target;
+  const file=input.files[0];
+  if(!file)return;
+  try{
+    const snapshot=JSON.parse(await file.text());
+    if(!snapshot?.data?.tournaments && !snapshot?.tournaments)throw new Error("Invalid backup.");
+    window.cpWebKeepImportedRecovery(snapshot);
+    setStatus("Backup retained in browser recovery. Download it from your account menu.");
+  }catch(error){
+    await appAlert(error.message,"Backup Recovery","error");
+  }finally{
+    input.value="";
+  }
+}
+
+''' + html[backup_end:]
+html = replace_once(
+    html, '>Restore Backup</button>', '>Keep Backup for Recovery</button>',
+)
+
+# Recent Tournaments keeps its menu and dialog but lists account cloud IDs.
+html = replace_once(
+    html, '    const items=await listServerTournaments();\n    const list=document.getElementById("tournamentFileList");',
+    '''    const catalog=await window.cpCloudRefreshList();
+    const items=catalog.filter(tournament=>Number(tournament.revision)>0)
+      .map(tournament=>({id:tournament.id,name:tournament.name,modified:tournament.updatedAt}));
+    const list=document.getElementById("tournamentFileList");''',
+)
+recent_open_start = html.index("async function confirmTournamentFileOpen(){")
+recent_open_end = html.index("async function fileCloseTournament", recent_open_start)
+html = html[:recent_open_start] + '''async function confirmTournamentFileOpen(){
+  if(!tournamentFileSelectionId || blockTournamentChangeDuringChessResultsAction()) return;
+  const id=tournamentFileSelectionId;
+  closeTournamentFileModal();
+  try{await window.cpCloudOpenTournament(id);}
+  catch(error){await appAlert(error.message,"Open Tournament","warning");}
+}
+
+''' + html[recent_open_end:]
+# Companion scores are received from the authoritative revision automatically.
+html, removed = re.subn(r'(?m)^ +<button id="pairingsDownloadWebResultsBtn"[^\n]*\n', '', html)
+if removed != 1:
+    raise SystemExit("Expected one legacy Web results button.")
+a = html.index("async function downloadWebEnteredResults(){")
+b = html.index("function setLiveResultByHotkey", a)
+html = html[:a] + html[b:]
 html = replace_once(
     html, '    try{window.cpWebStorage.setItem(STORAGE_KEY,JSON.stringify(data));}catch(err){console.warn("Core local save after rename failed:",err);}',
     """    try{window.cpWebStorage.setItem(STORAGE_KEY,JSON.stringify(data));}catch(err){console.warn("Core local save after rename failed:",err);}
@@ -886,16 +903,21 @@ html = replace_once(
 )
 html = replace_once(
     html, '    const opened=await window.cpCloudOpenTournament(id);',
-    '    const opened=await (window.cpWebRunCloudExclusive ? window.cpWebRunCloudExclusive(()=>window.cpCloudOpenTournament(id)) : window.cpCloudOpenTournament(id));',
+    '    const opened=await window.cpCloudOpenTournament(id);',
 )
-html = replace_once(
-    html, 'if(savedNewTournament&&typeof window.cpCloudSyncCurrent==="function"){',
-    'if(savedNewTournament&&!window.cpDesktopWebAllowed&&typeof window.cpCloudSyncCurrent==="function"){',
-)
-html = replace_once(
-    html, 'if(typeof window.cpCloudSyncCurrent==="function"){\n    setTimeout(()=>window.cpCloudSyncCurrent',
-    'if(!window.cpDesktopWebAllowed&&typeof window.cpCloudSyncCurrent==="function"){\n    setTimeout(()=>window.cpCloudSyncCurrent',
-)
+a = html.index("    // beta.33: creating a desktop tournament")
+b = html.index("  }finally{cpEndTournamentScopedOperation();}", a)
+html = html[:a] + "    if(savedNewTournament)window.cpWebCreateTournament(name,tournament);\n" + html[b:]
+selection_start = html.index("  if(!data.tournaments[name]) return;", html.index("async function changeTournament"))
+selection_end = html.index("function newTournamentPrompt", selection_start)
+selection_body = html[selection_start:selection_end]
+selection_tail = selection_body.index("  // UI-only tournament switch refresh")
+html = html[:selection_start] + '''  const id=data.tournaments[name]?.cloud?.cloudTournamentId;
+  if(!id)return;
+  try{await window.cpCloudOpenTournament(id);}
+  catch(error){setStatus(error.message);refreshEverything();return;}
+
+''' + selection_body[selection_tail:] + html[selection_end:]
 html = replace_once(
     html, 'chessResultsLog("No TNR was consumed by this failed attempt.","warn");',
     'chessResultsLog("No TNR was saved locally. Retry reuses the same tournament identity.","warn");',
@@ -1020,12 +1042,12 @@ html = replace_once(
       if(!persistenceReady){
         throw new Error("Tournament storage is not available. TNR creation was cancelled so no Chess-Results number is consumed.");
       }''',
-    '      await window.cpWebSyncPublicationCheckpoint(t);',
+    '      await window.cpWebConfirmPublication(t);',
 )
 html = replace_once(
     html,
     '    await chessResultsLocalJson("/chessresults/publish",{key:cr.key,xml:built.xml});',
-    '''    await window.cpWebSyncPublicationCheckpoint(t);
+    '''    await window.cpWebConfirmPublication(t);
     await chessResultsLocalJson("/chessresults/publish",{key:cr.key,xml:built.xml});
     published=true;''',
 )
@@ -1038,7 +1060,7 @@ html = replace_once(
     html,
     '''    setChessResultsUiMessage(`Published successfully. TNR ${cr.key} • ${built.players} players • ${built.pairings} pairing records • ${built.rankingRecords||0} ranking-history records.`,"ok");
     setStatus(`Chess-Results published: TNR ${cr.key}.`);''',
-    '''    const cloudRevision=await window.cpWebSyncPublicationCheckpoint(t);
+    '''    const cloudRevision=await window.cpWebConfirmPublication(t);
     publicationMessage=[`Published and saved to private Cloud. TNR ${cr.key} • ${built.players} players • Cloud revision r${cloudRevision}.`,"ok"];
     setStatus(`Chess-Results published: TNR ${cr.key} · Cloud r${cloudRevision}.`);''',
 )
@@ -1048,7 +1070,7 @@ html = replace_once(
     const hasSavedKey=/^\d+$/.test(String(cr.key||""));''',
     r'''    const message=err?.message||String(err);
     if(published){
-      const notice="Chess-Results accepted the upload. The publication details are waiting for private Cloud sync. Use Pairings → SYNC to confirm them. "+message;
+      const notice="Chess-Results accepted the upload. The publication details are waiting for an automatic private save. "+message;
       publicationMessage=[notice,"warn"];
       setStatus(notice);
       return;
@@ -1071,7 +1093,6 @@ html = replace_once(
 )
 html = replace_once(
     html, "<head>", '<head>\n'
-    f'<script src="./auto-save-sync.js{asset_version("auto-save-sync.js")}"></script>\n'
     f'<script src="./host.js{asset_version("host.js")}"></script>\n'
     f'<script src="./fide-cache.js{asset_version("fide-cache.js")}"></script>',
 )
@@ -1290,7 +1311,6 @@ adapters = [
     "webview/HubAdapter.js",
     "cloud/client/cloud-workspace-api.js",
     "webview/CloudWorkspaceAdapter.js",
-    "webview/CloudWorkspaceRedesign.js",
 ]
 for relative in adapters:
     js = (desktop / relative).read_text(encoding="utf-8-sig")
@@ -1389,771 +1409,25 @@ for relative in adapters:
     }
 
 """ + js[h_end:]
+    if relative == "webview/HubAdapter.js":
+        js = replace_once(
+            js, "\n        const snapshot=buildSnapshot(captured);\n        const response=await api.createOrganizerTournament",
+            "\n        await window.cpWebConfirmPublication(captured);\n        const snapshot=buildSnapshot(captured);\n        const response=await api.createOrganizerTournament",
+        )
+        js = replace_once(
+            js, "\n      const snapshot=buildSnapshot(captured);",
+            "\n      await window.cpWebConfirmPublication(captured);\n      const snapshot=buildSnapshot(captured);",
+        )
+        js = replace_once(
+            js, '        meta.deleted=false;\n        try{saveData();}catch(_){}\n        log(result?.unchanged?',
+            '        meta.deleted=false;\n        try{saveData();}catch(_){}\n        await window.cpWebConfirmPublication(captured);\n        log(result?.unchanged?',
+        )
     if relative == "webview/CloudWorkspaceAdapter.js":
-        js = replace_once(js, 'try{return window.cpWebStorage.getItem(AUTO_SYNC_KEY)!=="0";}catch(_){return true;}', "return window.cpWebAutoSaveSyncEnabled();")
-        js = replace_once(
-            js, '        if(showMain&&document.getElementById("tabMain")&&typeof showTab==="function")showTab("main",document.getElementById("tabMain"));',
-            '''        if(showMain){
-          cpFinishStartupOpenFromNewDialog();
-          closeNewTournamentDialog();
-          if(document.getElementById("tabMain")&&typeof showTab==="function")showTab("main",document.getElementById("tabMain"));
-        }''',
-        )
-        js = replace_once(
-            js, '    async function getOrganizerToken(){',
-            '    window.cpWebOnAuthCleared?.(()=>{tokenCache="";organizerInfo=null;workspaceInfo=null;});\n    async function getOrganizerToken(){',
-        )
-        js = replace_once(
-            js, """    async function persistCurrentSyncBaseDurably(tournament,before,message){
-      if(tournament!==currentTournament()){""",
-            """    async function persistWebSyncMeta(tournament,before,message){
-      if(typeof writePersistentState!=="function"){
-        restoreCommonBase(ensureCloudMeta(tournament),before);
-        throw new Error(message||"Web storage checkpoint is unavailable.");
-      }
-      // Only this metadata checkpoint skips upload. A registration captured
-      // while it waits on IndexedDB still needs to reach Cloud.
-      if(!await writePersistentState(false,true,{skipCloudAutosave:true})){
-        restoreCommonBase(ensureCloudMeta(tournament),before);
-        throw new Error(message||"Web storage checkpoint failed.");
-      }
-      return true;
-    }
-
-    async function persistCurrentSyncBaseDurably(tournament,before,message){
-      if(tournament!==currentTournament()){""",
-        )
-        js = replace_once(
-            js, '    async function ensureRemoteTournament(token,name,tournament){',
-            '    async function ensureRemoteTournament(token,name,tournament,{quietWeb=false}={}){',
-        )
-        js = replace_once(
-            js, '          meta.ownerId=text(organizerInfo.id);\n          persistCloudMeta();',
-            '          meta.ownerId=text(organizerInfo.id);\n          if(!quietWeb)persistCloudMeta();',
-        )
-        js = replace_once(
-            js, '      if(!meta.cloudTournamentId)throw new Error("Cloud Workspace did not return a tournament ID.");\n      persistCloudMeta();',
-            '      if(!meta.cloudTournamentId)throw new Error("Cloud Workspace did not return a tournament ID.");\n      if(!quietWeb)persistCloudMeta();',
-        )
-        js = replace_once(js, 'renderAccount();renderCurrent();startPersistenceMonitor();', 'renderAccount();renderCurrent();')
-        js = replace_once(js, 'if(startupSweepDone||!autoSyncEnabled())return;', 'if(window.cpWebQueueAutosave||startupSweepDone||!autoSyncEnabled())return;')
-        js = replace_once(
-            js, 'async function syncTournamentByName(name,{force=false,quiet=false,allowPull=!quiet}={}){',
-            'async function syncTournamentByName(name,{force=false,quiet=false,allowPull=!quiet,savedTournament}={}){',
-        )
-        js = replace_once(
-            js, 'if(name===currentName()&&typeof unified==="function"',
-            'if(!savedTournament&&name===currentName()&&typeof unified==="function"',
-        )
-        js = replace_once(
-            js, '          const meta=await ensureRemoteTournament(token,name,tournament);',
-            '          const meta=await ensureRemoteTournament(token,name,tournament,{quietWeb:!!savedTournament});',
-        )
-        js = replace_once(
-            js, 'const snapshot=cloudScopedSnapshot(name,tournament);',
-            'const snapshot=cloudScopedSnapshot(name,savedTournament?{...savedTournament,cloud:{...meta}}:tournament);',
-        )
-        js = replace_once(
-            js, 'const contentHash=await tournamentContentHash(name,tournament);',
-            'const contentHash=savedTournament?await snapshotContentHash(snapshot):await tournamentContentHash(name,tournament);',
-        )
-        js = replace_once(
-            js,
-            '    async function resolveBaseFingerprint(token,meta,{remoteResponse=null,remoteRevision=0,remoteHash="",fallbackName=""}={}){',
-            '''    // A write can reach Cloud even if its reply never reaches this tab.
-    // Keep only fingerprints, tied to the live local tournament and its base.
-    const webAutosaveAttempts=new WeakMap();
-
-    function rememberWebAutosave(meta,baseRevision,fingerprint){
-      const {cloudTournamentId,internalId,baseRevision:localRevision}=meta;
-      const revision=baseRevision+1;
-      const attempt=webAutosaveAttempts.get(meta);
-      if(attempt?.revision===revision&&attempt.localRevision===localRevision&&
-        attempt.cloudTournamentId===cloudTournamentId&&attempt.internalId===internalId){
-        attempt.fingerprints.add(fingerprint);
-      }else{
-        webAutosaveAttempts.set(meta,{cloudTournamentId,internalId,localRevision,revision,fingerprints:new Set([fingerprint])});
-      }
-    }
-
-    function confirmedWebAutosaveBase(meta,remoteResponse,remoteRevision,remoteHash){
-      const attempt=webAutosaveAttempts.get(meta),row=remoteResponse?.tournament;
-      if(remoteResponse?.ok!==true||!remoteResponse.snapshot||!attempt||attempt.revision!==remoteRevision||
-        attempt.localRevision!==meta.baseRevision||attempt.cloudTournamentId!==meta.cloudTournamentId||
-        attempt.internalId!==meta.internalId||text(row?.id)!==attempt.cloudTournamentId||
-        text(row?.localKey)!==attempt.internalId||!attempt.fingerprints.has(remoteHash))return null;
-      return {hash:remoteHash,revision:remoteRevision,source:"confirmed-web-autosave"};
-    }
-
-    async function resolveBaseFingerprint(token,meta,{remoteResponse=null,remoteRevision=0,remoteHash="",fallbackName=""}={}){
-      const confirmed=confirmedWebAutosaveBase(meta,remoteResponse,remoteRevision,remoteHash);
-      if(confirmed)return confirmed;''',
-        )
-        js = replace_once(
-            js, '    function cloudErrorText(error){',
-            '''    function sameWebTournamentContent(first,second){
-      const local=tournamentContentForFingerprint(first),remote=tournamentContentForFingerprint(second);
-      const matchDefault=(a,b,key,value)=>{
-        if(!a||!b)return;
-        if(!Object.hasOwn(a,key)&&b[key]===value)delete b[key];
-        else if(!Object.hasOwn(b,key)&&a[key]===value)delete a[key];
-      };
-      // These values are materialized by the browser for older snapshots.
-      // Keep explicitly different values, player identities and pairings in the comparison.
-      matchDefault(local,remote,"playerKeySchema",2);
-      matchDefault(local.pairings,remote.pairings,"showScheduleOnPrint",false);
-      matchDefault(local.pairings?.engine,remote.pairings?.engine,"rankCorrectionNeedsResort",false);
-      const beforePairing=t=>!t.pairings?.engine?.firstRoundRegistrationLocked&&
-        !Number(t.pairings?.engine?.lastGeneratedRound)&&
-        !Object.values(t.pairings?.liveBoards||{}).some(boards=>Array.isArray(boards)&&boards.length);
-      const beforeFirstRound=[local,remote].every(beforePairing);
-      const localEngine=local.pairings?.engine,remoteEngine=remote.pairings?.engine;
-      // The pinned loader clears these legacy presence caches. Player
-      // attendance, join rounds and the Round 1 lock are separate fields.
-      if(localEngine&&remoteEngine){
-        const defaults={registrationsDirty:false,syncedAbsent:{},registrationSyncedAt:"",
-          registrationSyncedForRound:0,registrationSyncedSignature:""};
-        const cleared=engine=>Object.entries(defaults).every(([key,value])=>
-          JSON.stringify(engine[key]??value)===JSON.stringify(value));
-        if(cleared(localEngine)||cleared(remoteEngine)){
-          for(const key of Object.keys(defaults)){delete localEngine[key];delete remoteEngine[key];}
-        }
-      }
-      for(const tournament of [local,remote]){
-        // Earlier browser versions could populate fallback lots by displaying
-        // registration. Confirmed draws and all lots after pairing stay significant.
-        if(beforeFirstRound)delete tournament.pairings?.standingsLots;
-        const byes=tournament.pairings?.engine?.manualByes;
-        for(const [round,rows] of Object.entries(byes||{})){
-          if(rows&&typeof rows==="object"&&!Array.isArray(rows)&&!Object.keys(rows).length)delete byes[round];
-        }
-      }
-      if(Array.isArray(local.players)&&Array.isArray(remote.players)&&local.players.length===remote.players.length){
-        const compareNumbers=local.players.some((player,index)=>Object.hasOwn(player,"pairingNumber")!==Object.hasOwn(remote.players[index],"pairingNumber"));
-        const lastRound=Math.max(getLatestGeneratedRoundForTournament(local),getLatestGeneratedRoundForTournament(remote));
-        const expectedLocal=compareNumbers?clone(local):null,expectedRemote=compareNumbers?clone(remote):null;
-        if(compareNumbers){
-          ensurePairingNumbers(expectedLocal,{preserveAssigned:true});
-          ensurePairingNumbers(expectedRemote,{preserveAssigned:true});
-        }
-        for(let i=0;i<local.players.length;i++){
-          const lp=local.players[i],rp=remote.players[i];
-          matchDefault(lp,rp,"hpbEligible",true);
-          const localHasNumber=Object.hasOwn(lp,"pairingNumber");
-          if(!compareNumbers||localHasNumber===Object.hasOwn(rp,"pairingNumber"))continue;
-          const lateEntry=lastRound>0&&text(lp.localKey)&&lp.localKey===rp.localKey&&
-            [lp,rp].every(player=>getPlayerJoinRound(player)>lastRound)&&
-            [local,remote].every(t=>!Object.values(t.pairings?.liveBoards||{}).some(boards=>
-              Array.isArray(boards)&&boards.some(board=>board?.whiteKey===lp.localKey||board?.blackKey===lp.localKey)));
-          if(beforeFirstRound||lateEntry){
-            const expected=localHasNumber?expectedRemote:expectedLocal;
-            matchDefault(lp,rp,"pairingNumber",expected.players[i].pairingNumber);
-          }
-        }
-      }
-      return JSON.stringify(canonicalValue(local))===JSON.stringify(canonicalValue(remote));
-    }
-
-    async function comparableWebLocalHash(token,tournament,localHash,meta,base,response,remoteHash){
-      if(localHash===remoteHash||localHash===base.hash||!response?.snapshot)return localHash;
-      if(sameWebTournamentContent(tournament,snapshotTournament(response.snapshot).tournament))return remoteHash;
-      if(!base.hash||!base.revision||remoteHash===base.hash)return localHash;
-
-      // An existing browser copy may contain defaults that were absent in the
-      // common revision. Compare against that exact immutable revision before
-      // deciding whether there really are local changes.
-      try{
-        const historical=await api.getRevision(token,meta.cloudTournamentId,base.revision);
-        const snapshot=historicalSnapshotFromResponse(historical);
-        if(snapshot&&await snapshotContentHash(snapshot)===base.hash&&
-          sameWebTournamentContent(tournament,snapshotTournament(snapshot).tournament))return base.hash;
-      }catch(error){
-        console.warn("Could not check the earlier Cloud version for browser defaults:",error);
-      }
-      return localHash;
-    }
-
-    function cloudErrorText(error){''',
-        )
-        js = replace_once(
-            js,
-            '''            const decision=decideReconciliation({
-              localHash:contentHash,baseHash:base.hash,remoteHash,''',
-            '''            const comparedLocalHash=savedTournament
-              ?await comparableWebLocalHash(token,savedTournament,contentHash,meta,base,remoteResponse,remoteHash):contentHash;
-            const decision=decideReconciliation({
-              localHash:comparedLocalHash,baseHash:base.hash,remoteHash,''',
-        )
-        js = replace_once(
-            js, '    async function syncTournamentByName(name,{force=false,quiet=false,allowPull=!quiet,savedTournament}={}){',
-            '''    async function confirmWebAutosave(token,meta,baseRevision,contentHash,result){
-      const error=()=>new apiLib.CloudWorkspaceApiError("Cloud did not confirm the browser save. The local copy is ready to retry.",{code:"cloud_save_unconfirmed"});
-      const id=text(meta.cloudTournamentId),internalId=text(meta.internalId);
-      const revision=Number(result?.revision??result?.tournament?.revision);
-      if(result?.ok!==true||!Number.isSafeInteger(revision)||revision<=baseRevision)throw error();
-      const returnedId=text(result.cloudTournamentId||result.tournamentId||result.tournament?.id);
-      const returnedInternalId=text(result.internalId||result.tournament?.localKey);
-      const returnedHash=text(result.contentFingerprint||result.tournament?.contentFingerprint).toLowerCase();
-      if((returnedId&&returnedId!==id)||(returnedInternalId&&returnedInternalId!==internalId))throw error();
-      if(returnedId&&returnedInternalId&&returnedHash===contentHash)return {...result,cloudTournamentId:id,internalId};
-
-      // Older successful responses may lack a compatible fingerprint. Confirm
-      // the same identity and content by reading the current snapshot.
-      const latest=await api.getCurrentSnapshot(token,id),row=latest?.tournament;
-      const confirmedRevision=Number(row?.revision);
-      if(latest?.ok!==true||text(row?.id)!==id||text(row?.localKey)!==internalId||
-        !Number.isSafeInteger(confirmedRevision)||confirmedRevision<revision||!latest.snapshot||
-        await snapshotContentHash(latest.snapshot)!==contentHash)throw error();
-      return {...result,revision:confirmedRevision,tournament:row,cloudTournamentId:id,internalId,
-        contentFingerprint:contentHash,checksum:row.checksum,updatedAt:row.updatedAt};
-    }
-
-    async function syncTournamentByName(name,{force=false,quiet=false,allowPull=!quiet,savedTournament}={}){''',
-        )
-        js = replace_once(
-            js,
-            '''          const result=await api.putSnapshot(token,{
-            tournamentId:meta.cloudTournamentId,
-            baseRevision,
-            snapshot,
-            deviceId:deviceId(),
-            deviceLabel:deviceLabel()
-          });''',
-            '''          if(savedTournament)rememberWebAutosave(meta,baseRevision,contentHash);
-          const reply=await api.putSnapshot(token,{
-            tournamentId:meta.cloudTournamentId,
-            baseRevision,
-            snapshot,
-            deviceId:deviceId(),
-            deviceLabel:deviceLabel()
-          });
-          const result=savedTournament?await confirmWebAutosave(token,meta,baseRevision,contentHash,reply):reply;''',
-        )
-        js = replace_once(
-            js, '              if(name===currentName()){\n                await persistCurrentSyncBaseDurably(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved to the managed tournament file.");\n              }else{\n                persistCloudMeta();\n              }',
-            '              if(savedTournament){\n                await persistWebSyncMeta(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved locally.");\n                webAutosaveAttempts.delete(meta);\n              }else if(name===currentName()){\n                await persistCurrentSyncBaseDurably(tournament,before,"Desktop and Cloud already match, but the repaired schema-7 common base could not be saved to the managed tournament file.");\n              }else{\n                persistCloudMeta();\n              }',
-        )
-        js = replace_once(
-            js, '            baseRevision=remoteRevision;\n          }else if(baseRevision>0){',
-            '''            if(savedTournament&&base.source==="confirmed-web-autosave"){
-              // Save the proven base before sending the newer edit. A second
-              // interrupted response must leave the first confirmation intact.
-              const before=captureCommonBase(meta);
-              updateSyncBase(meta,{revision:remoteRevision,contentHash:remoteHash,checksum:remote.checksum,updatedAt:remote.updatedAt});
-              await persistWebSyncMeta(tournament,before,"The recovered Cloud revision could not be saved locally.");
-              webAutosaveAttempts.delete(meta);
-            }
-            baseRevision=remoteRevision;
-          }else if(baseRevision>0){''',
-        )
-        js = replace_once(
-            js, '          if(name===currentName()){\n            await persistCurrentSyncBaseDurably(\n              tournament,\n              before,\n              `Cloud accepted revision ${acceptedRevision}, but the new common base could not be saved to the managed tournament file. The Cloud revision is preserved; the next SYNC will repair the base from equal schema-7 content.`\n            );\n          }else{\n            persistCloudMeta();\n          }',
-            '          if(savedTournament){\n            await persistWebSyncMeta(\n              tournament,\n              before,\n              `Cloud accepted revision ${acceptedRevision}, but the new common base could not be saved locally.`\n            );\n            webAutosaveAttempts.delete(meta);\n          }else if(name===currentName()){\n            await persistCurrentSyncBaseDurably(\n              tournament,\n              before,\n              `Cloud accepted revision ${acceptedRevision}, but the new common base could not be saved to the managed tournament file. The Cloud revision is preserved; the next SYNC will repair the base from equal schema-7 content.`\n            );\n          }else{\n            persistCloudMeta();\n          }',
-        )
-        js = replace_once(
-            js, '    async function foreground(label,fn){\n      if(window.__cpOnlineCloudBusy){',
-            '    async function foreground(label,fn){\n      await window.cpWebWaitAutosaveIdle?.();\n      if(window.__cpOnlineCloudBusy){',
-        )
-        js = replace_once(
-            js, 'Another Online & Cloud operation is already running.',
-            'Another Cloud sync operation is already running.',
-        )
-        js = replace_once(
-            js, 'await appAlert(cloudErrorText(error),"Online & Cloud","error")',
-            'await appAlert(cloudErrorText(error),"Cloud Sync","error")',
-        )
-        js = js.replace('Organizer Token is not connected.', 'Sign in with Google to synchronize with Cloud.')
-        js = replace_once(
-            js, '    window.cpCloudSyncAllLocal=syncAllLocal;',
-            '    window.cpCloudSyncAllLocal=syncAllLocal;\n'
-            '    window.cpWebBackupTournament=(name,savedTournament)=>syncTournamentByName(name,{quiet:true,allowPull:false,savedTournament});\n'
-            '    window.cpCloudListRevisions=async id=>{const token=await getOrganizerToken();if(!token)throw new Error("Sign in with Google first.");return api.listRevisions(token,id);};\n'
-            '    window.cpCloudRestoreRevision=restoreRevision;',
-        )
-        js = replace_once(
-            js, '    window.ChessPublisherCloudSyncInternals=Object.freeze({',
-            '    window.ChessPublisherCloudSyncInternals=Object.freeze({\n      hasUnconfirmedWebAutosave:meta=>webAutosaveAttempts.has(meta),sameWebTournamentContent,comparableWebLocalHash,',
-        )
-        js = replace_once(
-            js,
-            '''        if(typeof refreshEverything==="function")refreshEverything();
-        const saved=typeof fileSaveTournament==="function"?await fileSaveTournament(true):false;''',
-            '''        if(typeof refreshEverything==="function")cpWebRenderCloudTournament(refreshEverything);
-        const saved=typeof fileSaveTournament==="function"?await fileSaveTournament(true):false;''',
-        )
-        cwa_inject_start = "    function injectUi(){"
-        cwa_inject_end = "    window.ChessPublisherCloudSyncInternals=Object.freeze({"
-        if js.count(cwa_inject_start) != 1 or js.count(cwa_inject_end) != 1:
-            raise SystemExit("Unable to locate CloudWorkspaceAdapter.js injectUi() block.")
-        c_start = js.index(cwa_inject_start)
-        c_end = js.index(cwa_inject_end, c_start)
-        js = js[:c_start] + """    function injectUi(){
-      try{
-        if(data?.preferences?.activeTab==="cloudWorkspace"||data?.preferences?.activeTab==="hub"){
-          data.preferences.activeTab="main";
-          if(typeof saveData==="function")saveData();
-        }
-      }catch(_){ }
-      for(const selectorId of ["mainTournamentSelect","registrationTournamentSelect","pairingsTournamentSelect","chessResultsTournamentSelect","standingsTournamentSelect","scheduleTournamentSelect","exportTournamentSelect"]){
-        document.getElementById(selectorId)?.addEventListener("change",()=>setTimeout(renderCurrent,0));
-      }
-      renderAccount();renderCurrent();
-      log("Private Cloud sync ready.");
-    }
-
-""" + js[c_end:]
-    if relative == "webview/CloudWorkspaceRedesign.js":
-        js = replace_once(
-            js, '    async function getToken(){',
-            '    window.cpWebOnAuthCleared?.(()=>{tokenCache="";});\n    async function getToken(){',
-        )
-        # A player can be saved while Cloud fingerprints or history are being read.
-        # Apply the decision only to the same tournament revision that was compared.
-        js = replace_once(
-            js, '    async function pullCloudToDesktop(){',
-            '''    function assertWebSyncLocalCurrent(name,tournament,revision){
-      if(currentName()!==name||currentTournament()!==tournament||cpStateRevision!==revision){
-        throw new Error("The local tournament changed during Cloud sync. Your changes were preserved. Run SYNC again.");
-      }
-    }
-
-    async function pullCloudToDesktop({canApply}={}){''',
-        )
-        js = replace_once(
-            js,
-            '      try{if(typeof refreshEverything==="function")refreshEverything();}catch(_){ }\n      if(typeof fileSaveTournament==="function"){',
-            '      try{if(typeof refreshEverything==="function")cpWebRenderCloudTournament(refreshEverything);}catch(_){ }\n      if(typeof fileSaveTournament==="function"){',
-        )
-        js = replace_once(
-            js,
-            '''      const rt=remoteTournament(response);
-      const localHash=await localFingerprint(name,t);
-      const remoteHash=await remoteFingerprint(response);
-      const base=await resolvedBase(token,meta,response,remoteRevision,remoteHash,name);''',
-            '''      const rt=remoteTournament(response);
-      const localStateRevision=cpStateRevision;
-      const localHash=await localFingerprint(name,t);
-      const remoteHash=await remoteFingerprint(response);
-      const base=await resolvedBase(token,meta,response,remoteRevision,remoteHash,name);
-      const comparedLocalHash=await core.comparableWebLocalHash(token,t,localHash,meta,base,response,remoteHash);
-      if(canApply&&!canApply())return {ok:true,skipped:true};
-      assertWebSyncLocalCurrent(name,t,localStateRevision);''',
-        )
-        js = replace_once(
-            js,
-            '''      const remote=response.tournament||{};
-      const remoteRevision=Math.max(0,Number(remote.revision)||0);
-      const localHash=await localFingerprint(name,t);
-      const remoteHash=await remoteFingerprint(response);
-      const base=await resolvedBase(token,meta,response,remoteRevision,remoteHash,name);''',
-            '''      const remote=response.tournament||{};
-      const remoteRevision=Math.max(0,Number(remote.revision)||0);
-      const localStateRevision=cpStateRevision;
-      const localHash=await localFingerprint(name,t);
-      const remoteHash=await remoteFingerprint(response);
-      const base=await resolvedBase(token,meta,response,remoteRevision,remoteHash,name);
-      const comparedLocalHash=await core.comparableWebLocalHash(token,t,localHash,meta,base,response,remoteHash);
-      if(canApply&&!canApply())return {ok:true,skipped:true};
-      assertWebSyncLocalCurrent(name,t,localStateRevision);''',
-        )
-        js = js.replace(
-            'assertWebSyncLocalCurrent(name,t,localStateRevision);\n      const decision=reconcileDecision({\n        localHash,',
-            'assertWebSyncLocalCurrent(name,t,localStateRevision);\n      const decision=reconcileDecision({\n        localHash:comparedLocalHash,',
-        )
-        js = replace_once(
-            js, '      if(merge&&Array.isArray(merge.conflicts)&&merge.conflicts.length===0){',
-            '''      if(canApply&&!canApply())return {ok:true,skipped:true};
-      assertWebSyncLocalCurrent(name,t,localStateRevision);
-      if(merge&&Array.isArray(merge.conflicts)&&merge.conflicts.length===0){''',
-        )
-        js = replace_once(
-            js,
-            'async function commitLocalTournament(oldName,tournament,{baseRevision,baseFingerprint,remoteChecksum',
-            'async function commitLocalTournament(oldName,tournament,{canApply,expectedContentFingerprint,rollbackOnSaveFailure,baseRevision,baseFingerprint,remoteChecksum',
-        )
-        js = replace_once(
-            js,
-            '''      if(oldName!==newName)delete data.tournaments[oldName];
-      data.tournaments[newName]=clean;data.currentTournament=newName;
-      try{if(typeof cpResetTournamentDocumentBinding==="function")cpResetTournamentDocumentBinding(newName,"cloud-directional-merge");}catch(_){ }
-      try{if(typeof normalizeData==="function")normalizeData();}catch(_){ }''',
-            '''      if(currentName()!==oldName)throw new Error("The active tournament changed during Cloud reconciliation. No data was overwritten.");
-      const originalData=data;
-      const beforePull=expectedContentFingerprint?JSON.stringify(data):"";
-      if(beforePull||rollbackOnSaveFailure)data=JSON.parse(beforePull||JSON.stringify(data));
-      if(oldName!==newName)delete data.tournaments[oldName];
-      data.tournaments[newName]=clean;data.currentTournament=newName;
-      if(beforePull){
-        let normalizedData;
-        try{
-          if(typeof normalizeData==="function")normalizeData();
-          normalizedData=data;
-        }finally{data=originalData;}
-        if(await localFingerprint(newName,normalizedData.tournaments[newName])!==expectedContentFingerprint&&
-          !core.sameWebTournamentContent(normalizedData.tournaments[newName],tournament)){
-          throw new Error("This Cloud snapshot changes during browser normalization. The local tournament and sync base were preserved.");
-        }
-        if(data!==originalData||JSON.stringify(data)!==beforePull){
-          throw new Error("The local tournament changed during the pull. Retry SYNC.");
-        }
-        if(canApply&&!canApply())throw new Error("Finish the local edit before refreshing from Cloud.");
-        data=normalizedData;
-      }
-      try{if(typeof cpResetTournamentDocumentBinding==="function")cpResetTournamentDocumentBinding(newName,"cloud-directional-merge");}catch(_){ }
-      if(!beforePull){try{if(typeof normalizeData==="function")normalizeData();}catch(_){ }}''',
-        )
-        js = replace_once(
-            js,
-            'const clean=await commitLocalTournament(name,imported,{baseRevision:remoteRevision,baseFingerprint:remoteHash,',
-            'const clean=await commitLocalTournament(name,imported,{canApply,expectedContentFingerprint:remoteHash,rollbackOnSaveFailure:true,baseRevision:remoteRevision,baseFingerprint:remoteHash,',
-        )
-        js = replace_once(
-            js, 'const clean=await commitLocalTournament(name,merged,{\n          baseRevision:remoteRevision,',
-            'const clean=await commitLocalTournament(name,merged,{\n          rollbackOnSaveFailure:true,\n          baseRevision:remoteRevision,',
-        )
-        js = replace_once(
-            js,
-            '        const saved=await fileSaveTournament(true);if(!saved)throw new Error("Merged/Pulled tournament could not be saved locally.");',
-            '''        const candidate=data;
-        if(expectedContentFingerprint&&!core.sameWebTournamentContent(candidate.tournaments[newName],tournament)){
-          data=originalData;
-          cpResetTournamentDocumentBinding(oldName,"cloud-pull-rollback");
-          cpWebRenderCloudTournament(refreshEverything);
-          throw new Error("This Cloud snapshot changes when displayed. The previous tournament was preserved.");
-        }
-        let save;
-        if(expectedContentFingerprint){
-          cpStateRevision++;
-          // A validated pull is already in Cloud. Persist locally without
-          // enqueueing it as a new browser upload.
-          save=writePersistentState(false,true,{skipCloudAutosave:true});
-        }else{
-          save=fileSaveTournament(true);
-        }
-        const revision=cpStateRevision;
-        let saved=false;
-        try{saved=await save;}
-        finally{
-          if(!saved&&rollbackOnSaveFailure&&data===candidate&&cpStateRevision===revision){
-            data=originalData;cpStateRevision++;stateDirty=true;
-            cpResetTournamentDocumentBinding(oldName,"cloud-conflict-rollback");
-            cpWebRenderCloudTournament(refreshEverything);
-          }
-        }
-        if(!saved)throw new Error("Merged/Pulled tournament could not be saved locally.");
-        if(expectedContentFingerprint)window.cpWebFinishTournamentPull?.(oldName,clean.cloud.internalId,baseRevision);''',
-        )
-        js = replace_once(
-            js, 'if(confirmedLocalHash!==remoteHash)throw new Error("Pulled Cloud state was saved, but the durable Desktop tournament does not match the Cloud fingerprint.");',
-            'if(confirmedLocalHash!==remoteHash&&!core.sameWebTournamentContent(clean,imported))throw new Error("Pulled Cloud state was saved, but the browser tournament does not match the Cloud fingerprint.");',
-        )
-        js = replace_once(
-            js, 'persistMeta();renderStatus();return {ok:true,pulled:true,revision:remoteRevision};',
-            'renderStatus();return {ok:true,pulled:true,revision:remoteRevision};',
-        )
-        js = replace_once(
-            js, 'await commitLocalTournament(p.localName,clone(p.remote),{',
-            'await commitLocalTournament(p.localName,clone(p.remote),{rollbackOnSaveFailure:true,',
-        )
-        js = replace_once(
-            js, 'await commitLocalTournament(p.localName,merged,{baseRevision:p.remoteRevision,',
-            'await commitLocalTournament(p.localName,merged,{rollbackOnSaveFailure:true,baseRevision:p.remoteRevision,',
-        )
-        js = replace_once(
-            js,
-            '    async function resolveMissingBaseWholeTournament(side){\n      const p=pendingConflict;if(!p)throw new Error("No synchronization conflict is pending.");',
-            '''    function webConflictReviewContent(tournament){
-      const content=core.tournamentContentForFingerprint(tournament);
-      // The background checker can refresh its derived report during review.
-      // Its signature is checked against the tournament when the report is used.
-      delete content.pairings?.engine?.lastTieBreakChecker;
-      return content;
-    }
-
-    function assertWebConflictReviewCurrent(conflict){
-      const current=currentTournament(), reviewed=conflict.local;
-      if(pendingConflict?.remoteRevision!==conflict.remoteRevision||pendingConflict?.remoteHash!==conflict.remoteHash||
-        !current||currentName()!==conflict.localName||
-        current.cloud?.internalId!==reviewed?.cloud?.internalId||
-        current.cloud?.cloudTournamentId!==reviewed?.cloud?.cloudTournamentId||
-        current.cloud?.baseRevision!==reviewed?.cloud?.baseRevision||
-        !equal(webConflictReviewContent(current),webConflictReviewContent(reviewed))){
-        throw new Error("The local tournament changed while you were reviewing the conflict. Run SYNC again to review the latest version.");
-      }
-    }
-
-    async function resolveMissingBaseWholeTournament(side,p=pendingConflict){
-      if(!p)throw new Error("No synchronization conflict is pending.");
-      assertWebConflictReviewCurrent(p);''',
-        )
-        js = replace_once(
-            js,
-            '''    async function saveResolvedConflict(choices){
-      if(!pendingConflict)throw new Error("No synchronization conflict is pending.");
-      const p=pendingConflict;if(!p.base)throw new Error("The base revision is unavailable; automatic field-level merge cannot be completed safely.");''',
-            '''    async function saveResolvedConflict(choices,p){
-      assertWebConflictReviewCurrent(p);
-      if(!p.base)throw new Error("The base revision is unavailable; automatic field-level merge cannot be completed safely.");''',
-        )
-        js = replace_once(
-            js,
-            '    function openConflictDialog(){\n      if(!pendingConflict)return;\n      const merge=pendingConflict.merge;',
-            '    function openConflictDialog(){\n      const reviewed=pendingConflict;if(!reviewed)return;\n      const merge=reviewed.merge;',
-        )
-        js = replace_once(
-            js, '      const resolve=document.getElementById("cloudResolveConflictBtn");if(resolve)resolve.hidden=state!=="CONFLICT";\n      try{renderSimpleCloudControls();}catch(_){ }\n    }',
-            '      const resolve=document.getElementById("cloudResolveConflictBtn");if(resolve)resolve.hidden=state!=="CONFLICT";\n      try{renderSimpleCloudControls();}catch(_){ }\n      try{document.dispatchEvent(new CustomEvent("cp:cloud-status-updated",{detail:{state,message:currentStatus.message,friendlyMessage:simpleCloudMessage(),remoteRevision:currentStatus.remoteRevision}}));}catch(_){ }\n    }',
-        )
-        js = replace_once(
-            js, '          try{await resolveMissingBaseWholeTournament(side);overlay.remove();}',
-            '          try{await window.cpWebResolveCloudConflict(()=>resolveMissingBaseWholeTournament(side,reviewed));overlay.remove();}',
-        )
-        js = replace_once(
-            js, 'if(btn.dataset.action==="save"){btn.disabled=true;try{await saveResolvedConflict(choices);overlay.remove();}',
-            'if(btn.dataset.action==="save"){btn.disabled=true;try{await window.cpWebResolveCloudConflict(()=>saveResolvedConflict(choices,reviewed));overlay.remove();}',
-        )
-        js = js.replace('Organizer Token is not connected.', 'Sign in with Google to synchronize with Cloud.')
-        # Background reception may report a real conflict but must not interrupt
-        # arbitration with the legacy Desktop conflict modal. Explicit review
-        # continues to use the unchanged resolver.
-        js = replace_once(
-            js, '    async function syncCurrent(){',
-            '''    async function syncCurrent({quietConflict=false,canApply}={}){
-      if(canApply&&!canApply())return {ok:true,skipped:true};''',
-        )
-        js = replace_once(
-            js,
-            '      const prepared=await prepareRemoteForPush(token,name,t,{unified:true});const meta=prepared.meta;',
-            '      const meta=canApply?metaOf(t):(await prepareRemoteForPush(token,name,t,{unified:true})).meta;',
-        )
-        js = replace_once(
-            js, '      if(!response?.snapshot){\n        return pushDesktopToCloud({unified:true});',
-            '''      if(!response?.snapshot){
-        if(canApply)throw new Error("The confirmed Cloud snapshot is temporarily unavailable.");
-        return pushDesktopToCloud({unified:true});''',
-        )
-        js = js.replace('const pulled=await pullCloudToDesktop();', 'const pulled=await pullCloudToDesktop({canApply});')
-        js = replace_once(js, 'if(pulled?.conflict){try{openConflictDialog();}', 'if(pulled?.conflict){try{if(!quietConflict)openConflictDialog();}')
-        # Resolve only well-defined Web metadata and safe pre-round roster
-        # additions. Never relax the shared schema-7 fingerprint or engines.
-        js = replace_once(
-            js, '    function mergeThreeWay(base,local,remote,path=[]){',
-            '''    function mergeWebRootMetadata(base,local,remote){
-      if(!base||!local||!remote||typeof base!=="object"||typeof local!=="object"||typeof remote!=="object")return [local,remote];
-      local=clone(local);remote=clone(remote);
-      const b=base.chessResults,l=local.chessResults,r=remote.chessResults;
-      // Publication identity is not mergeable metadata. A reset/new TNR,
-      // changed credentials or different assignment must remain reviewable.
-      const identity=c=>[c?.key,c?.createdAt,c?.clientId,c?.mode,c?.federation,c?.sourceId,c?.creatorId].map(text);
-      if(b&&l&&r&&text(b.key)&&text(b.createdAt)&&equal(identity(b),identity(l))&&equal(identity(b),identity(r))){
-        const validCount=x=>Number.isSafeInteger(x)&&x>=0;
-        if([b.publishCount,l.publishCount,r.publishCount].every(validCount)&&l.publishCount>=b.publishCount&&r.publishCount>=b.publishCount){
-          l.publishCount=r.publishCount=Math.max(l.publishCount,r.publishCount);
-        }
-        const stamp=x=>x===""?0:Date.parse(x);
-        const times=[b.lastUpload,l.lastUpload,r.lastUpload].map(stamp);
-        if(times.every(Number.isFinite)&&times[1]>=times[0]&&times[2]>=times[0]){
-          l.lastUpload=r.lastUpload=times[1]>=times[2]?l.lastUpload:r.lastUpload;
-        }
-        const validLog=x=>x===undefined||Array.isArray(x)&&x.every(e=>e&&typeof e.at==="string"&&typeof e.type==="string"&&typeof e.message==="string");
-        if([b.activityLog,l.activityLog,r.activityLog].every(validLog)){
-          const entries=new Map();
-          for(const e of [...(b.activityLog||[]),...(l.activityLog||[]),...(r.activityLog||[])])entries.set(stable(e),e);
-          const log=[...entries.values()].sort((a,b)=>text(a.at).localeCompare(text(b.at))||stable(a).localeCompare(stable(b))).slice(-120);
-          l.activityLog=clone(log);r.activityLog=clone(log);
-        }
-      }
-      const preSwiss=t=>/swiss/i.test(text(t?.settings?.tournamentFormat))&&
-        !t?.pairings?.engine?.firstRoundRegistrationLocked&&
-        !Object.values(t?.pairings?.liveBoards||{}).some(boards=>Array.isArray(boards)&&boards.length);
-      const beforeRoundOne=[base,local,remote].every(preSwiss);
-      let mergedRoster=false;
-      if(beforeRoundOne&&Array.isArray(base.players)&&Array.isArray(local.players)&&Array.isArray(remote.players)){
-        const bk=stableArrayKeys(base.players,["players"]),lk=stableArrayKeys(local.players,["players"]),rk=stableArrayKeys(remote.players,["players"]);
-        // Only additive edits, with unchanged order of all original players.
-        // Never guess about removals, TPN collisions, or historical rosters.
-        if(bk&&lk&&rk&&lk.length>=bk.length&&rk.length>=bk.length&&
-          equal(lk.filter(k=>bk.includes(k)),bk)&&equal(rk.filter(k=>bk.includes(k)),bk)&&
-          !equal(lk,rk)){
-          const lm=new Map(lk.map((k,i)=>[k,local.players[i]])),rm=new Map(rk.map((k,i)=>[k,remote.players[i]]));
-          const out=[];let safe=true;
-          for(let i=0;i<bk.length;i++){
-            const result=mergeThreeWay(base.players[i],lm.get(bk[i]),rm.get(bk[i]),["players",String(i)]);
-            if(result.conflicts.length){safe=false;break;}out.push(result.value);
-          }
-          for(const k of [...new Set([...lk,...rk])].filter(k=>!bk.includes(k))){
-            if(lm.has(k)&&rm.has(k)&&!equal(lm.get(k),rm.get(k))){safe=false;break;}
-            out.push(clone(lm.get(k)||rm.get(k)));
-          }
-          const uniquePositive=values=>{const used=values.map(Number).filter(n=>Number.isSafeInteger(n)&&n>0);return new Set(used).size===used.length;};
-          if(safe&&uniquePositive(out.map(p=>p.fideId))&&uniquePositive(out.map(p=>p.pairingNumber||p.pairingNo))){
-            local.players=clone(out);remote.players=clone(out);mergedRoster=true;
-          }
-        }
-      }
-      const be=base.pairings?.engine,le=local.pairings?.engine,re=remote.pairings?.engine;
-      if(be&&le&&re){
-        const field="firstRoundRegistrationSyncedSignature";
-        // Never invent an attestation that a merged registration was already
-        // synchronized. Invalidate the cached signature and let existing
-        // registration/resort gates recompute it.
-        if(mergedRoster||(!equal(le[field],re[field])&&!equal(le[field],be[field])&&!equal(re[field],be[field]))){
-          le[field]=re[field]="";
-          if(beforeRoundOne)le.firstRoundRegistrationNeedsResort=re.firstRoundRegistrationNeedsResort=true;
-        }
-      }
-      return [local,remote];
-    }
-    function mergeThreeWay(base,local,remote,path=[]){
-      if(path.length===0)[local,remote]=mergeWebRootMetadata(base,local,remote);''',
-        )
-        cwr_install_start = "    function installUi(){"
-        cwr_install_end = "    const oldOpen=window.cpCloudWorkspaceOpen;"
-        if js.count(cwr_install_start) != 1 or js.count(cwr_install_end) != 1:
-            raise SystemExit("Unable to locate CloudWorkspaceRedesign.js installUi() block.")
-        r_start = js.index(cwr_install_start)
-        r_end = js.index(cwr_install_end, r_start)
-        js = js[:r_start] + """    function installUi(){
-      for(const selectorId of ["mainTournamentSelect","registrationTournamentSelect","pairingsTournamentSelect","chessResultsTournamentSelect","standingsTournamentSelect","scheduleTournamentSelect","exportTournamentSelect"]){
-        const selector=document.getElementById(selectorId);
-        if(selector&&!selector.__cpIronCloudRender){
-          selector.__cpIronCloudRender=true;
-          selector.addEventListener("change",()=>setTimeout(renderSimpleCloudControls,0));
-        }
-      }
-      renderSimpleCloudControls();
-      return true;
-    }
-
-""" + js[r_end:]
-        js = replace_once(
-            js, '    window.cpCloudSyncCurrent=syncCurrent;',
-            '    window.cpCloudSyncCurrent=syncCurrent;\n'
-            '    window.cpCloudSyncUnifiedNow=()=>(window.cpWebRunCloudExclusive?window.cpWebRunCloudExclusive(()=>syncCurrentFromList()):syncCurrentFromList());\n'
-            '    window.cpCloudOpenRowSafely=id=>(window.cpWebRunCloudExclusive?window.cpWebRunCloudExclusive(()=>openCloudRowSafely(id)):openCloudRowSafely(id));\n'
-            '    window.cpCloudGetStatus=()=>({...currentStatus,friendlyMessage:simpleCloudMessage()});\n'
-            '''    // Web-only automatic inbound reconciliation; never changes the pinned Desktop source.
-    window.cpWebProbeRemoteRevision=async({allowPaused=false}={})=>{
-      const name=currentName(),t=currentTournament(),id=text(t?.cloud?.cloudTournamentId);
-      if(!name||!t||!id||(!allowPaused&&!window.cpWebAutoSaveSyncEnabled()))return null;
-      const token=await getToken();if(!token)return null;
-      const response=await api.getTournament(token,id);
-      if(currentName()!==name||currentTournament()!==t||text(t?.cloud?.cloudTournamentId)!==id)return null;
-      const revision=Number(response?.tournament?.revision);
-      if(response?.ok!==true||text(response.tournament?.id)!==id||!Number.isSafeInteger(revision)||revision<0){
-        throw new Error("Cloud did not confirm the tournament revision.");
-      }
-      const baseRevision=Math.max(0,Number(t.cloud.baseRevision)||0);
-      if(revision<=baseRevision)return null;
-      return {id,name,revision};
-    };
-    function canReceiveWebTournament(ticket,t,allowPaused=false){
-      return window.cpDesktopWebAllowed&&(allowPaused||window.cpWebAutoSaveSyncEnabled())&&
-        navigator.onLine&&document.visibilityState==="visible"&&
-        currentName()===ticket.name&&currentTournament()===t&&text(t?.cloud?.cloudTournamentId)===ticket.id&&
-        !(typeof cpHasOpenTournamentScopedModal==="function"&&cpHasOpenTournamentScopedModal())&&
-        !(typeof cpTournamentScopedOperationBusy!=="undefined"&&cpTournamentScopedOperationBusy>0)&&
-        !(typeof chessResultsActionBusy!=="undefined"&&chessResultsActionBusy)&&
-        !(typeof manualPairingMode!=="undefined"&&manualPairingMode)&&
-        !window.cpWebHasFocusedTournamentEdit?.();
-    }
-    // The guest Worker writes the canonical board.result value, not a fully
-    // normalized browser document. A clean local common base can receive that
-    // exact delta without running the unrelated whole-document normalizer.
-    // The full portable fingerprint must still match before any local mutation.
-    async function receiveCanonicalBoardResults(ticket){
-      await (typeof cpFlushPersistence==="function"?cpFlushPersistence():Promise.resolve());
-      const name=currentName(),t=currentTournament();
-      const safe=()=>canReceiveWebTournament(ticket,t);
-      if(!t||!safe())return {ok:true,skipped:true};
-      const before=JSON.stringify(t),baseRevision=Number(t.cloud.baseRevision)||0;
-      const baseHash=core.storedBaseFingerprint(t.cloud);
-      if(!baseHash||baseRevision<1)return null;
-      const localHash=await localFingerprint(name,t);
-      const token=await getToken();if(!token)return {ok:true,skipped:true};
-      // Independent local edits are allowed only after proving the immutable
-      // common revision against the stored schema-7 fingerprint.
-      const base=localHash===baseHash?clone(t):await baseTournament(token,t.cloud,baseRevision);
-      if(!base||await localFingerprint(name,base)!==baseHash||
-        text(base.cloud?.internalId)!==text(t.cloud.internalId))return null;
-      const response=await api.getCurrentSnapshot(token,ticket.id),remote=response?.tournament||{};
-      const revision=Number(remote.revision);
-      if(!safe()||JSON.stringify(t)!==before)return {ok:true,skipped:true};
-      if(!Number.isInteger(revision)||revision<ticket.revision||revision<=baseRevision||
-        text(remote.id)!==ticket.id||!response?.snapshot)return {ok:true,skipped:true};
-      const rt=remoteTournament(response);
-      if(rt.name!==name||text(rt.tournament?.cloud?.internalId)!==text(t.cloud.internalId))return null;
-      const candidate=clone(t),remoteProof=clone(base),allowed=new Set(["1 - 0","½ - ½","0 - 1","1F - 0F","0F - 1F","0F - 0F","-"]);
-      const admin=new Set(["PAB","REQUESTED_BYE","ZERO_POINT_BYE","UNPAIRED","ABSENT","WITHDRAWN"]);
-      let changed=0;
-      for(const [round,remoteBoards] of Object.entries(rt.tournament?.pairings?.liveBoards||{})){
-        const baseBoards=remoteProof.pairings?.liveBoards?.[round],localBoards=candidate.pairings?.liveBoards?.[round];
-        if(!Array.isArray(remoteBoards)||!Array.isArray(baseBoards)||remoteBoards.length!==baseBoards.length)return null;
-        const sameBoard=(a,b)=>a&&b&&Number(a.board)===Number(b.board)&&text(a.whiteKey)===text(b.whiteKey)&&text(a.blackKey)===text(b.blackKey);
-        for(let i=0;i<remoteBoards.length;i++){
-          const rb=remoteBoards[i],bb=baseBoards[i];
-          if(!sameBoard(rb,bb))return null;
-          if(rb.result===bb.result)continue;
-          const matches=Array.isArray(localBoards)?localBoards.filter(lb=>sameBoard(rb,lb)):[];
-          if(matches.length!==1)return null;
-          const lb=matches[0];
-          if(!Number.isInteger(Number(rb.board))||Number(rb.board)<1||!text(rb.whiteKey)||!text(rb.blackKey)||
-            admin.has(text(lb.entryType))||candidate.pairings?.finalizedRounds?.[round]||base.pairings?.finalizedRounds?.[round]||
-            lb.adjourned||lb.cpUnusualResult||bb.adjourned||bb.cpUnusualResult||!allowed.has(rb.result))return null;
-          // Different answers to the same board are a real collision. Do not
-          // overwrite either score or a locally changed board definition.
-          const withoutResult=b=>{const c=clone(b);delete c.result;return c;};
-          if(!equal(withoutResult(lb),withoutResult(bb))||
-            (lb.result!==bb.result&&lb.result!==rb.result))return null;
-          bb.result=rb.result;lb.result=rb.result;changed++;
-        }
-      }
-      if(!changed)return null;
-      const remoteHash=await remoteFingerprint(response);
-      if(await localFingerprint(name,remoteProof)!==remoteHash)return null;
-      const mergedHash=await localFingerprint(name,candidate);
-      const localChanges=mergedHash!==remoteHash;
-      if(!safe()||JSON.stringify(t)!==before)return {ok:true,skipped:true};
-      if(typeof writePersistentState!=="function")throw new Error("Local Web checkpoint is unavailable.");
-      core.updateSyncBase(candidate.cloud,{revision,contentHash:remoteHash,checksum:remote.checksum,updatedAt:remote.updatedAt});
-      candidate.cloud.lastPullAt=new Date().toISOString();
-      candidate.cloud.remoteRevision=revision;
-      candidate.cloud.directionalStatus=localChanges?"LOCAL_CHANGES":"IN_SYNC";
-      const committed=JSON.stringify(candidate);
-      data.tournaments[name]=candidate;
-      cpStateRevision++;stateDirty=true;
-      let saved=false;
-      try{saved=await writePersistentState(false,true,{skipCloudAutosave:true});}
-      finally{
-        if(!saved&&data.tournaments[name]===candidate){
-          if(JSON.stringify(candidate)===committed)data.tournaments[name]=t;
-          else core.restoreCommonBase(candidate.cloud,core.captureCommonBase(t.cloud));
-          cpStateRevision++;stateDirty=true;
-        }
-      }
-      if(!saved)throw new Error("Incoming scores could not be saved locally. The previous base remains protected.");
-      if(currentName()===name&&currentTournament()===candidate){
-        try{renderLivePairings(true);}catch(error){console.warn("Incoming score pairings refresh:",error);}
-        try{cpWebRenderCloudTournament(refreshFinalStandings);}catch(error){console.warn("Incoming score standings refresh:",error);}
-        try{updateGacruxPanel();}catch(error){console.warn("Incoming score controls refresh:",error);}
-        try{resetFinalStandingsPromptIfNeeded();}catch(_){}
-        try{window.scheduleTieBreakCheckerAutoCheck?.(250);}catch(_){}
-        markStatus(localChanges?"LOCAL_CHANGES":"IN_SYNC",`Received ${changed} arbiter result change(s) · Cloud revision r${revision}`,{remoteRevision:revision});
-      }
-      return {ok:true,received:changed,revision,resultOnly:true,localChanges,savedTournament:JSON.parse(committed)};
-    }
-    window.cpWebReceiveRemoteRevision=async(ticket,{pullOnly=false}={})=>{
-      const t=currentTournament();
-      const canApply=()=>canReceiveWebTournament(ticket,t,pullOnly);
-      if(!t||!canApply())return {ok:true,skipped:true};
-      if(Math.max(0,Number(t.cloud?.baseRevision)||0)>=ticket.revision)return {ok:true,skipped:true};
-      if(pullOnly)return pullCloudToDesktop({canApply});
-      const received=await receiveCanonicalBoardResults(ticket);
-      if(received)return received;
-      if(currentTournament()!==t||currentName()!==ticket.name||!window.cpWebAutoSaveSyncEnabled())return {ok:true,skipped:true};
-      return syncCurrent({quietConflict:true,canApply});
-    };''',
-        )
+        # Reuse the pinned portable snapshot codec. The Desktop UI, backup
+        # monitor and reconciliation entry points are absent from this build.
+        a = js.index("    // Export the non-UI entry points")
+        b = js.index("  }catch(error){console.error", a)
+        js = js[:a] + js[b:]
     target = output / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(js, encoding="utf-8")
@@ -2327,6 +1601,11 @@ for before, after in (
 ):
     html = replace_once(html, before, after)
 
+mutation_source = (Path(__file__).resolve().parents[3] / "src/cloud/workspaceMutations.js").read_text()
+(output / "workspace-mutations.js").write_text(
+    "(() => {\n" + re.sub(r"(?m)^export (?=function )", "", mutation_source)
+    + "\nwindow.cpWorkspaceMutations = { tournamentOperations, applyTournamentOperations };\n})();\n"
+)
 scripts = "\n".join(f'<script src="./{relative}{asset_version(relative)}"></script>' for relative in adapters)
 cr_v = asset_version("chess-results-browser-adapter.js")
 eng_v = asset_version("engine-adapter.js")
@@ -2340,6 +1619,7 @@ html = replace_once(
     "\n" + scripts
     + f'\n<script src="./chess-results-browser-adapter.js{cr_v}"></script>'
     + f'\n<script src="./engine-adapter.js{eng_v}"></script>'
+    + f'\n<script src="./workspace-mutations.js{asset_version("workspace-mutations.js")}"></script>'
     + f'\n<script src="./autosave.js{asset_version("autosave.js")}"></script>'
     + f'\n<script src="./registration-ui.js{reg_v}"></script>'
     + f'\n<script src="./workspace-ui.js{ws_js_v}"></script>'
@@ -2348,10 +1628,19 @@ html = replace_once(
     + f'\n<script src="./pdf-export.js{pdf_js_v}"></script>'
     + '\n</body>\n</html>',
 )
+pwa_head = (
+    '<link rel="manifest" href="./workspace.webmanifest">\n'
+    f'<script defer src="./workspace-pwa.js{asset_version("workspace-pwa.js")}"></script>'
+)
+html = replace_once(html, "</head>", pwa_head + "\n</head>")
 (output / "workspace.html").write_text(html, encoding="utf-8")
 login = Path(__file__).with_name("login.html").read_text(encoding="utf-8")
 for relative in ("login.mjs", "login.css"):
     login = replace_once(login, f'"./{relative}"', f'"./{relative}{asset_version(relative)}"')
+login = replace_once(login, "</head>", pwa_head + "\n</head>")
 (output / "index.html").write_text(login, encoding="utf-8")
+template = Path(__file__).with_name("workspace-sw.js").read_text()
+build_id = hashlib.sha256((html + login + template).encode()).hexdigest()[:16]
+(output / "sw.js").write_text(replace_once(template, "__CP_WORKSPACE_BUILD__", build_id), encoding="utf-8")
 (output / "USER-MANUAL-EN.html").write_bytes((desktop / "USER-MANUAL-EN.html").read_bytes())
 (output / "LICENSE.txt").write_bytes((desktop / "LICENSE").read_bytes())

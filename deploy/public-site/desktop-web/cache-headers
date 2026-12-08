@@ -6,3 +6,7 @@
   Cache-Control: no-store
 /app/workspace.html
   Cache-Control: no-store
+/app/sw.js
+  Cache-Control: no-store
+/app/workspace.webmanifest
+  Cache-Control: no-store

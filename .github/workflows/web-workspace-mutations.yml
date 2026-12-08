@@ -1,0 +1,27 @@
+name: Web workspace mutations
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/patch-web-workspace-mutations.py'
+      - 'scripts/audit-private-roster.mjs'
+      - 'scripts/backup-private-cloud-revisions.mjs'
+      - 'src/cloud/workspaceMutations.js'
+      - 'workers/hub-api/**'
+      - 'tests/cloud/web-workspace-mutations.test.mjs'
+      - 'tests/cloud/web-workspace-worker-runtime.mjs'
+      - '.github/workflows/web-workspace-mutations.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/cloud/web-workspace-mutations.test.mjs

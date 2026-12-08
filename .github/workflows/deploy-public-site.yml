@@ -7,14 +7,25 @@ on:
     paths:
       - 'deploy/public-site/**'
       - 'production-web/web/chess-results-browser-adapter.js'
+      - 'src/cloud/workspaceMutations.js'
       - '.github/workflows/deploy-public-site.yml'
   pull_request:
     branches:
       - main
     paths:
       - 'deploy/public-site/**'
+      - 'src/cloud/workspaceMutations.js'
       - '.github/workflows/deploy-public-site.yml'
   workflow_dispatch:
+    inputs:
+      deploy_accepted_workspace:
+        description: 'Deploy the accepted Web workspace from main'
+        type: boolean
+        default: false
+      inspect_hub_production:
+        description: 'Read the active Hub Worker and D1 schema before cutover'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +35,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  inspect-hub:
+    if: github.event_name == 'workflow_dispatch' && inputs.inspect_hub_production && !inputs.deploy_accepted_workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated Worker test runtime
+        run: npm install --prefix "$RUNNER_TEMP/workspace-worker" --no-save --no-package-lock miniflare@4.20260730.0
+      - name: Inspect production Hub without changing Cloudflare state
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+        run: python3 scripts/inspect-web-workspace-production.py "$RUNNER_TEMP/workspace-worker"
+
   validate-and-deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -284,9 +313,16 @@ jobs:
           print('HTML parse gate: PASS')
           PY
 
+      - name: Check cloud-first production readiness
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_accepted_workspace
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error https://api.chess-publisher.org/api/v1/cloud/web-mutations-capability |
+            jq -e '.ok == true and .contract == "web-mutations-v1"'
+
       - name: Check Cloudflare deployment credentials
         id: cf
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_accepted_workspace
         shell: bash
         run: |
           if [[ -n "${CF_API_TOKEN}" && -n "${CF_ACCOUNT_ID}" ]]; then
@@ -298,7 +334,7 @@ jobs:
           fi
 
       - name: Deploy public website Worker assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cf.outputs.configured == 'true'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_accepted_workspace && steps.cf.outputs.configured == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -307,7 +343,7 @@ jobs:
           command: deploy --name white-meadow-8069 --assets ./site --compatibility-date 2026-09-08
 
       - name: Verify production v42
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cf.outputs.configured == 'true'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_accepted_workspace && steps.cf.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -346,7 +382,7 @@ jobs:
           echo 'PUBLIC WEBSITE + STABLE 1.06.00 + HUB LIVE GATE: PASS'
 
       - name: Verify live desktop web workspace
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cf.outputs.configured == 'true'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_accepted_workspace && steps.cf.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail

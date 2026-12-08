@@ -38,7 +38,7 @@ try {
     if (!sessionStorage.getItem('cp.desktop-web.session')) {
       sessionStorage.setItem('cp.desktop-web.session', JSON.stringify({ authMode: 'cookie', scope, user: u }));
     }
-  }, { user, scope: 'p'.repeat(64) });
+  }, { user, scope: 'a'.repeat(64) });
   await page.goto(new URL('workspace.html', url).href);
   const name = page.getByRole('textbox', { name: 'Tournament name', exact: true });
   try {
@@ -78,8 +78,6 @@ try {
     tournament.pairings.round = '2';
     tournament.pairings.exportOptions = { ...pairingsExportDefaults(), resultMode: 'none' };
     refreshEverything();
-    // Stage the production print root, then let Chromium produce the PDF below.
-    window.print = () => { document.body.dataset.printRequested = 'true'; };
   });
 
   const dialog = page.locator('#cpPdfDialog');
@@ -89,24 +87,19 @@ try {
   async function verifyPrint(filename, documentTitle, { singlePage = false, report = '.cp-pdf-report' } = {}) {
     const printedReport = printRoot.locator(report);
     const originalTitle = await page.title();
+    await page.evaluate(() => {
+      // Capture the title when the browser is asked to print. The headless
+      // renderer produces the PDF separately from this intercepted request.
+      window.print = () => { document.body.dataset.printRequested = document.title; };
+    });
     await dialog.getByRole('button', { name: 'Print / Save PDF' }).click();
     await page.waitForFunction(
-      () => document.body.getAttribute('data-print-requested') === 'true',
+      () => document.body.hasAttribute('data-print-requested'),
       null,
       { timeout: 10000 },
     );
-    try {
-      await page.waitForFunction(
-        ({ source, flags }) => new RegExp(source, flags).test(document.title),
-        { source: documentTitle.source, flags: documentTitle.flags },
-        { timeout: 10000 },
-      );
-    } catch (error) {
-      throw new Error(`PDF document title did not match ${documentTitle}; actual title: ${JSON.stringify(await page.title())}`, { cause: error });
-    }
-    assert.equal(await page.locator('body').getAttribute('data-print-requested'), 'true');
+    assert.match(await page.locator('body').getAttribute('data-print-requested'), documentTitle);
     assert.equal(await printRoot.innerHTML(), await dialog.locator('.cp-pdf-paper').innerHTML());
-    assert.match(await page.title(), documentTitle);
     await page.emulateMedia({ media: 'print' });
     await printedReport.waitFor({ state: 'visible', timeout: 10000 });
     await dialog.waitFor({ state: 'hidden', timeout: 10000 });
@@ -376,7 +369,6 @@ try {
   await dialog.getByRole('button', { name: 'Actual size' }).click();
   assert.equal(await dialog.getByLabel('Report content').evaluate(element => element.scrollWidth > element.clientWidth), true);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.evaluate(() => { window.print = () => { document.body.dataset.printRequested = 'true'; }; });
   await verifyPrint('standings.pdf', /Sofia Open - Final Standings/, { report: '.cp-exact-report' });
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });

@@ -18,7 +18,13 @@ assert.match(index, /apple-mobile-web-app-capable/);
 assert.match(index, /apple-touch-icon/);
 assert.match(main, /\.\/pwa\/registerPwa/);
 assert.match(app, /PwaInstallPrompt/);
-assert.match(sw, /pathname\.startsWith\('\/api\/'\)/);
+assert.match(sw, /api\|cloud-api/);
+assert.match(sw, /fetch\(request, \{ cache: 'no-store' \}\)/);
+assert.doesNotMatch(sw, /cache\.put\('\/'/);
+const workspaceManifest = JSON.parse(fs.readFileSync('deploy/public-site/desktop-web/workspace.webmanifest', 'utf8'));
+assert.equal(workspaceManifest.display, 'standalone');
+assert.equal(workspaceManifest.scope, './');
+assert.equal(workspaceManifest.start_url, './');
 for (const file of ['public/icons/chess-publisher-icon-192.png', 'public/icons/chess-publisher-icon-512.png', 'public/icons/chess-publisher-maskable-512.png']) {
   const bytes = fs.readFileSync(file);
   assert(bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])), `${file} is not a PNG`);

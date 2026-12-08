@@ -1,5 +1,20 @@
 # Chess-Publisher Web — Project State
 
+
+## Cloud-first Web workspace candidate (2026-12-07)
+
+Issue #131 replaces generated Web synchronization with a server-confirmed revision workflow and an account-scoped recovery journal. The Worker uses the existing tournament history, guards edits, and records a durable receipt in the same D1 batch as each revision. The desktop-derived pairing and native compatibility baselines remain pinned. The organizer page no longer offers manual reconciliation. The deployed Companion route remains a guest results portal.
+
+The generated Web workspace retains imported legacy backups as recovery files. Chromium verifies that importing a stale backup for the current Cloud ID leaves the confirmed roster and head intact. The pinned Hub Worker passed migration compatibility in workerd with an existing tournament, checksum-verified revision export, account isolation, and a code rollback that preserved post-migration registrations. Restoring the candidate also allowed a pending mutation to replay against that retained head.
+
+The guest result acknowledgement excludes the private Cloud snapshot while preserving the confirmed result, revision, and Desktop delivery queue. The Worker fixture reproduces the full-snapshot response before the patch and verifies guest submission, retry, organizer readback, and fenced rollback after the patch.
+
+The cloud-first candidate incorporates the Safari and Firefox Save As change from #130. Web Save As exports the active tournament through the browser picker or a JSON download. Reopening the exported copy uses its existing Cloud identity and keeps the file as recovery material.
+
+Visible Web workspaces check the active Cloud revision once a second and immediately on foreground, page restore, and reconnect. Incoming registrations appear while the receiving device is entering another registration or editing an autosaving setup field. The registration draft and the caret stay in place. Editors awaiting an explicit commit still defer the redraw. The Chromium two-session regression verifies delivery in both directions without reloading or refocusing the receiving page.
+
+Production acceptance remains open. The public Karlovo roster was verified read-only. The actual private backup and comparison, authenticated Android and Safari staging checks, official Chess-Results Test publication, and production bindings verification are pending. The recovery procedure and acceptance steps are in [Web workspace cutover](docs/web-workspace-cutover.md).
+
 ## Keep the existing Chess-Results TNR when republishing (2026-12-07)
 
 Web Publish reuses the existing TNR even when the number is saved only in Tournament Setup. Conflicting TNRs stop before Chess-Results is contacted. Reset Tournament clears rounds and results while retaining the publication identity. When an older reset detached the link, the next Publish requires recovery of the original TNR before proceeding.

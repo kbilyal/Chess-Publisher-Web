@@ -14,10 +14,11 @@ git -C "$work" checkout -q --detach FETCH_HEAD
 test "$(git -C "$work" rev-parse HEAD)" = "$commit"
 
 mkdir -p "$output"
-cp "$source"/{login.css,login.mjs,host.js,fide-cache.js,engine-adapter.js,autosave.js,registration-ui.js,workspace-ui.js,workspace.css,pdf-export.js,pdf-export.css} "$output/"
-cp "$source/../../../src/cloud/autoSaveSyncStore.js" "$output/auto-save-sync.js"
+cp "$source"/{login.css,login.mjs,host.js,fide-cache.js,engine-adapter.js,autosave.js,registration-ui.js,workspace-ui.js,workspace.css,workspace-pwa.js,workspace.webmanifest,pdf-export.js,pdf-export.css} "$output/"
 cp "$source/../../../production-web/web/chess-results-browser-adapter.js" "$output/"
 cp "$browser"/{pairing-format.mjs,pairing-worker.mjs} "$output/"
+mkdir -p "$output/icons"
+cp "$source"/../../../public/icons/chess-publisher-icon-{192,512}.png "$output/icons/"
 cp -R "$browser/runtime" "$output/runtime"
 python "$source/build-workspace.py" "$work" "$output"
 node "$work/TESTS/TRF26-RATING-EXPORT.cjs" "$output/workspace.html"
