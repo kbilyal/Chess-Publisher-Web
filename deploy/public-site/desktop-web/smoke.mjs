@@ -1137,6 +1137,9 @@ try {
   assert.equal(sharedRow.tournament.revision, priorLiveRevision + 1);
 
   // Idle checks read metadata, not the full tournament document on every tick.
+  // The city is visible before the receiver records the new base revision.
+  await reader.waitForFunction(revision => getCurrentTournament()?.cloud?.baseRevision === revision &&
+    !window.__cpOnlineCloudBusy, sharedRow.tournament.revision);
   await reader.evaluate(async () => { await cpFlushPersistence(); await window.cpWebFlushAutosave(); });
   await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
   const readsFor = suffix => request => request.method() === 'GET' &&
