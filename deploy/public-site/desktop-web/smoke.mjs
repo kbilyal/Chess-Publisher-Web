@@ -62,7 +62,7 @@ async function seedGoogleCookieSession(page, user) {
   }, { user, scope });
 }
 
-async function installCloudFixture(page, expectedUser = userA, { authenticated = true } = {}) {
+async function installCloudFixture(page, expectedUser = userA, { authenticated = true, sameOrigin = false } = {}) {
   let isAuthed = authenticated;
   await page.route('https://accounts.google.com/**', route =>
     route.fulfill({ status: 200, contentType: 'application/javascript', body: '' })
@@ -207,6 +207,10 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
   };
   await page.route('https://api.chess-publisher.org/**', handleApiRoute);
   await page.route('https://chess-publisher-hub-api-beta.kyamranbilyal.workers.dev/**', handleApiRoute);
+  if (sameOrigin) {
+    await page.route(`${origin}/api/**`, handleApiRoute);
+    await page.addInitScript(apiOrigin => { window.CP_API_BASE = apiOrigin; }, origin);
+  }
 }
 
 const tournament = snapshot => snapshot?.data?.tournaments?.[snapshot?.data?.currentTournament];
@@ -240,7 +244,7 @@ async function downloadTournamentCopy(page) {
 }
 
 async function crossBrowserSaveOnly() {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, acceptDownloads: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, acceptDownloads: true, serviceWorkers: 'block' });
   const browserErrors = [];
   page.on('pageerror', error => browserErrors.push(error.message));
   page.on('requestfailed', request => {
@@ -248,7 +252,9 @@ async function crossBrowserSaveOnly() {
     if (target.pathname.startsWith('/api/')) browserErrors.push(`${request.method()} ${target.pathname}: ${request.failure()?.errorText}`);
   });
   await page.bringToFront();
-  await installCloudFixture(page, userA);
+  // Match the isolated stage. WebKit's cross-origin fixture requests may reach
+  // the real API instead of Playwright's interception, with no organizer cookie.
+  await installCloudFixture(page, userA, { sameOrigin: true });
   await seedGoogleCookieSession(page, userA);
   await page.goto(new URL('workspace.html', url).href);
   await page.locator('#firstTournamentName').waitFor();
