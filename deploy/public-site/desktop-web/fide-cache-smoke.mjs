@@ -253,6 +253,7 @@ try {
   const secondId = '3000001';
   const unratedId = '3000002';
   const unmatchedId = '9990000';
+  await page.waitForFunction(ids => ids.every(id => fideMainDb.has(id)), [firstId, secondId, unratedId]);
   // The missing ID is absent from both verified lists and the directory.
   await page.route(/https:\/\/(?:api\.chess-publisher\.org|lichess\.org)\/.+9990000/, route =>
     route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } }));

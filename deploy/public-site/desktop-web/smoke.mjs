@@ -1137,6 +1137,10 @@ try {
   assert.equal(sharedRow.tournament.revision, priorLiveRevision + 1);
 
   // Idle checks read metadata, not the full tournament document on every tick.
+  // The city is visible before the receiver records the new base revision.
+  await reader.waitForFunction(revision => getCurrentTournament()?.cloud?.baseRevision === revision &&
+    !window.__cpOnlineCloudBusy, sharedRow.tournament.revision);
+  await reader.evaluate(async () => { await cpFlushPersistence(); await window.cpWebFlushAutosave(); });
   await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
   const readsFor = suffix => request => request.method() === 'GET' &&
     new URL(request.url()).pathname === `/api/v1/cloud/tournaments/${refreshId}${suffix}`;
@@ -1152,6 +1156,12 @@ try {
   assert.equal(idleSnapshotReads, 0, 'An unchanged revision should not require a snapshot read.');
   await currentSearch.clear();
   await currentSearch.blur();
+
+  const manualForm = reader.locator('.cp-reg-manual-collapse-btn[aria-expanded="false"]');
+  if (await manualForm.count()) await manualForm.click();
+  const registrationDraft = reader.locator('#manualName');
+  await registrationDraft.fill('Unsubmitted registration');
+  await registrationDraft.evaluate(input => input.setSelectionRange(2, 8));
 
   // Hold the local write that saves a confirmed Cloud revision, then add a
   // player and let both the registration checkpoint and the debounce capture.
@@ -1188,9 +1198,11 @@ try {
   assert.equal(await writer.locator('#appMessageModal').isVisible(), false, 'The same edit captured by autosave must not invalidate its registration checkpoint.');
   assert.deepEqual(sharedRow.snapshot.data.tournaments['Two Device Refresh'].players.map(player => player.name),
     ['First Fixture Player', firstDuringSave, secondDuringSave], 'A registration during a slow sync checkpoint must reach Cloud.');
-  await reader.bringToFront();
-  await reader.waitForFunction(playerName => getCurrentTournament()?.players.some(player => player.name === playerName),
-    secondDuringSave, { timeout: 20000 });
+  await reader.locator('#registeredBody').getByText(secondDuringSave, { exact: true }).waitFor({ timeout: 5000 });
+  assert.deepEqual(await registrationDraft.evaluate(input => [
+    document.activeElement === input, input.value, input.selectionStart, input.selectionEnd
+  ]), [true, 'Unsubmitted registration', 2, 8]);
+  console.log(`Open registration roster updated in ${Date.now() - Date.parse(sharedRow.tournament.updatedAt)}ms after Cloud confirmation, preserving the draft and caret.`);
   // Keep the second device on its original revision until the page reloads.
   await reader.evaluate(() => { window.cpWebProbeRemoteRevision = undefined; window.cpWebQueueAutosave = undefined; });
   await writer.evaluate(() => { window.cpWebProbeRemoteRevision = undefined; window.cpWebQueueAutosave = undefined; });
