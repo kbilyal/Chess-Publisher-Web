@@ -1,0 +1,48 @@
+name: Tournament browser save gate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'deploy/public-site/desktop-web/**'
+      - 'deploy/public-site/pairing-preview/**'
+      - '.github/workflows/tournament-browser-save.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build exact workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash deploy/public-site/pairing-preview/build.sh "$RUNNER_TEMP/cp-browser-engine"
+          mkdir -p "$RUNNER_TEMP/cp-save-site/app"
+          bash deploy/public-site/desktop-web/build.sh "$RUNNER_TEMP/cp-save-site/app" "$RUNNER_TEMP/cp-browser-engine"
+      - name: Install browser engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/cp-preview-test" --no-save playwright-core@1.65.1
+          node "$RUNNER_TEMP/cp-preview-test/node_modules/playwright-core/cli.js" install --with-deps "${{ matrix.browser }}"
+      - name: Verify tournament file saving and reopening
+        shell: bash
+        env:
+          CP_SAVE_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -euo pipefail
+          python -m http.server 8793 --bind 127.0.0.1 --directory "$RUNNER_TEMP/cp-save-site" >"$RUNNER_TEMP/cp-save-http.log" 2>&1 &
+          http_pid=$!
+          trap 'kill "$http_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 6 --retry-connrefused http://127.0.0.1:8793/app/ >/dev/null
+          node deploy/public-site/desktop-web/smoke.mjs http://127.0.0.1:8793/app/ "$RUNNER_TEMP/cp-preview-test"
