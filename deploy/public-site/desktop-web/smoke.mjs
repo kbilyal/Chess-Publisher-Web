@@ -220,6 +220,7 @@ function advanceCloudFixture(row, snapshot) {
   row.snapshot = snapshot;
   row.tournament = { ...row.tournament, revision, updatedAt: new Date().toISOString() };
   row.history.set(revision, structuredClone(snapshot));
+  row.committedAt = performance.now();
   return revision;
 }
 
@@ -299,9 +300,16 @@ async function crossBrowserSaveOnly() {
 
   await page.reload();
   await page.waitForFunction(() => getCurrentTournament()?.players?.length === 4);
+  await page.locator('#tabRegistration').click();
+  if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+  await page.locator('#manualName').fill('Unsubmitted browser entry');
   const newer = structuredClone(row.snapshot);
   tournament(newer).players.push({ name: 'Cloud later registration', localKey: 'cloud-later-entry', pairingNumber: 5 });
   const revision = advanceCloudFixture(row, newer);
+  await page.locator('#registeredBody').getByText('Cloud later registration', { exact: true }).waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.locator('#manualName').evaluate(input => [
+    document.activeElement === input, input.value
+  ]), [true, 'Unsubmitted browser entry']);
   await page.locator('#fileMenuRoot > .menu-button').click();
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
@@ -320,7 +328,7 @@ async function crossBrowserSaveOnly() {
   assert.equal(row.tournament.revision, revision);
   assert.equal(await page.evaluate(() => cpNativeTournamentFileHandle), null);
   await page.close();
-  console.log(browserName + ': Save As downloads a backup and opening that backup retrieves the latest Cloud revision.');
+  console.log(browserName + ': Open roster refreshes while editing, Save As downloads a backup, and opening that backup retrieves the latest Cloud revision.');
 }
 
 async function fullCloudSmoke() {
@@ -632,10 +640,39 @@ async function fullCloudSmoke() {
   };
   await expectPlayer(phone, 'Alpha One');
   const playerIds = tournament(original.snapshot).players.map(player => player.localKey);
-  await register(page, 'Desktop Added');
-  await expectPlayer(phone, 'Desktop Added');
-  await register(phone, 'Phone Added');
-  await expectPlayer(page, 'Phone Added');
+  await phone.locator('#tabRegistration').click();
+  const phoneForm = phone.locator('.cp-reg-manual-collapse-btn[aria-expanded="false"]');
+  if (await phoneForm.count()) await phoneForm.click();
+  await phone.locator('#manualName').fill('Unsubmitted phone entry');
+  await phone.locator('#manualName').evaluate(input => input.setSelectionRange(3, 10));
+
+  async function expectLiveRegistration(sender, receiver, name, { display = false } = {}) {
+    assert.equal(await receiver.evaluate(() => document.visibilityState), 'visible');
+    // Keep both devices in their current foreground state. A reload or calling
+    // bringToFront on the receiver here would hide a stalled automatic refresh.
+    const changed = receiver.waitForFunction(({ name, display }) => display
+      ? document.getElementById('registeredBody').textContent.includes(name)
+      : getCurrentTournament()?.players.some(player => player.name === name), { name, display }, { timeout: 5000 })
+      .then(() => performance.now());
+    const [displayed] = await Promise.all([changed, register(sender, name, false)]);
+    const elapsed = displayed - original.committedAt;
+    assert.ok(elapsed < 2500, `${name} took ${elapsed.toFixed(0)}ms to appear on the receiving device.`);
+    console.log(`${name} arrived on the open receiving device ${Math.round(elapsed)}ms after commit.`);
+  }
+
+  await expectLiveRegistration(page, phone, 'Desktop Added', { display: true });
+  assert.deepEqual(await phone.locator('#manualName').evaluate(input => [
+    document.activeElement === input, input.value, input.selectionStart, input.selectionEnd
+  ]), [true, 'Unsubmitted phone entry', 3, 10]);
+
+  await page.locator('#tabMain').click();
+  await page.locator('#city').fill('Locally edited venue');
+  await page.evaluate(() => window.cpWebFlushAutosave());
+  await page.locator('#city').evaluate(input => input.setSelectionRange(2, 7));
+  await expectLiveRegistration(phone, page, 'Phone Added');
+  assert.deepEqual(await page.locator('#city').evaluate(input => [
+    document.activeElement === input, input.value, input.selectionStart, input.selectionEnd
+  ]), [true, 'Locally edited venue', 2, 7]);
 
   // Capture both registrations against the same cloud revision, then reconnect.
   await Promise.all([page.context().setOffline(true), phone.context().setOffline(true)]);

@@ -638,6 +638,8 @@ html = replace_once(
     html, '    el.addEventListener("change",saveAll);',
     '''    el.addEventListener("change",saveAll);
     if(el.matches('input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], textarea')){
+      // The tournament name still commits only through its rename handler.
+      if(el.id!=="mainTournamentName") el.setAttribute("data-cp-web-input-autosave", "");
       el.addEventListener("input",cpQueueWebFieldAutosave);
     }''',
 )

@@ -11,6 +11,8 @@ The guest result acknowledgement excludes the private Cloud snapshot while prese
 
 The cloud-first candidate incorporates the Safari and Firefox Save As change from #130. Web Save As exports the active tournament through the browser picker or a JSON download. Reopening the exported copy uses its existing Cloud identity and keeps the file as recovery material.
 
+Visible Web workspaces check the active Cloud revision once a second and immediately on foreground, page restore, and reconnect. Incoming registrations appear while the receiving device is entering another registration or editing an autosaving setup field. The registration draft and the caret stay in place. Editors awaiting an explicit commit still defer the redraw. The Chromium two-session regression verifies delivery in both directions without reloading or refocusing the receiving page.
+
 Production acceptance remains open. The public Karlovo roster was verified read-only. The actual private backup and comparison, authenticated Android and Safari staging checks, official Chess-Results Test publication, and production bindings verification are pending. The recovery procedure and acceptance steps are in [Web workspace cutover](docs/web-workspace-cutover.md).
 
 ## Keep the existing Chess-Results TNR when republishing (2026-12-07)

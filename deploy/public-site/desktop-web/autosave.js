@@ -17,7 +17,12 @@
   let storageError;
   let bootPendingId;
   let acknowledged = false;
+  let composingInput;
   const drafts = new Map();
+  const registrationDrafts = new Set([
+    'fideSearch', 'manualName', 'manualRating', 'manualTitle', 'manualFed', 'manualFide', 'manualBirth',
+    'manualGender', 'startingRankSearch'
+  ]);
 
   async function request(route, body, method = body === undefined ? 'GET' : 'POST') {
     const response = await fetch(window.cpWebApiBase + route, {
@@ -212,11 +217,18 @@
       stateDirty = false;
       active = { id: row.id, internalId: row.localKey, revision: row.revision, guard: clone(tournament), projected: model };
       if (render) {
+        const editor = document.activeElement;
+        const value = editor?.value;
+        const selection = typeof editor?.selectionStart === 'number'
+          ? [editor.selectionStart, editor.selectionEnd, editor.selectionDirection] : null;
         cpFinishStartupOpenFromNewDialog();
         document.getElementById('createScreen')?.setAttribute('aria-hidden', 'true');
         const dialog = document.getElementById('createScreen');
         if (dialog) dialog.style.display = 'none';
         cpWebRenderCloudTournament(refreshEverything);
+        if (selection && editor === document.activeElement && editor.value === value) {
+          editor.setSelectionRange(...selection);
+        }
         finishProjection();
         void writePersistentState(false, true, { skipCloudAutosave: true }).catch(console.warn);
       }
@@ -329,8 +341,13 @@
   }
 
   function canRender() {
-    const editable = 'input:not([type="checkbox"]):not([type="radio"]):not([readonly]):not(#fideSearch), textarea:not([readonly]), [contenteditable="true"]';
-    return !document.activeElement?.matches(editable) &&
+    const editor = document.activeElement;
+    const editable = 'input:not([type="checkbox"]):not([type="radio"]):not([readonly]), textarea:not([readonly]), [contenteditable="true"]';
+    // Registration drafts survive a roster redraw. Autosaving fields are
+    // captured before the revision check, except when an IME is composing.
+    const uncommittedEditor = editor?.matches(editable) && !registrationDrafts.has(editor.id) &&
+      (editor === composingInput || !editor.hasAttribute('data-cp-web-input-autosave'));
+    return !uncommittedEditor &&
       !document.querySelector('.cp-app-dialog[open], #playerEditModal[aria-hidden="false"]') &&
       !window.__cpOnlineCloudBusy && !cpTournamentScopedOperationBusy && !chessResultsActionBusy;
   }
@@ -340,18 +357,22 @@
     const revisionAtStart = active?.revision;
     const draftBefore = drafts.get(active?.internalId);
     capture();
-    const result = await drain();
+    const savedHead = await drain();
     const info = active;
-    if (info?.id && !exact && !forceRefresh && !result && acknowledged && !storageError) {
+    let latest = info?.id && savedHead?.tournament.id === info.id ? savedHead : undefined;
+    if (info?.id && !exact && !forceRefresh && !latest && (acknowledged || info.deferredHead) && !storageError) {
       const metadata = await request(path + '/' + encodeURIComponent(info.id));
       const row = metadata.tournament;
-      if (row?.id === info.id && row.localKey === info.internalId && row.revision === info.revision) {
-        const pending = jobs();
-        status(pending.length ? 'saving' : 'saved');
-        return info.revision;
+      if (row?.id === info.id && row.localKey === info.internalId) {
+        if (acknowledged && row.revision === info.revision) {
+          status(jobs().length ? 'saving' : 'saved');
+          return info.revision;
+        }
+        if (row.revision === info.deferredHead?.tournament.revision) latest = info.deferredHead;
       }
     }
-    const latest = info?.id && (exact ? await fetchHead(info.id) : (result || await fetchHead(info.id)));
+    if (info?.id && (exact || !latest)) latest = await fetchHead(info.id);
+    if (active !== info) return;
     if (!info && bootPendingId) {
       await open(bootPendingId);
       bootPendingId = undefined;
@@ -361,24 +382,29 @@
     const activePending = pending.some(job => job.internalId === info?.internalId);
     if (exact && activePending) throw new Error('Tournament edits are still being saved. Wait for confirmation before publishing.');
     if (latest && !activePending) {
-      if (!exact && canRender() && (!acknowledged || latest.tournament.revision !== revisionAtStart)) {
-        const server = source(latest).tournament;
-        if (core.tournamentOperations(info.guard, server).length) adopt(latest);
-        else {
-          info.guard = clone(server);
-          info.revision = latest.tournament.revision;
-          const cloud = getCurrentTournament()?.cloud;
-          if (cloud) Object.assign(cloud, { revision: info.revision, baseRevision: info.revision });
-          acknowledged = true;
-        }
-      } else if (exact) {
+      const renderable = !exact && canRender();
+      if (exact) {
         const server = source(latest).tournament;
         const changes = core.tournamentOperations(info.guard, server);
         if (changes.length || drafts.get(info.internalId) !== draftBefore) {
           throw new Error(drafts.get(info.internalId) || 'The tournament changed on another device. Review the latest tournament before publishing.');
         }
+      } else if (!acknowledged || latest.tournament.revision !== revisionAtStart) {
+        if (!renderable) info.deferredHead = latest;
+        else {
+          info.deferredHead = undefined;
+          const server = source(latest).tournament;
+          if (core.tournamentOperations(info.guard, server).length) adopt(latest);
+          else {
+            info.guard = clone(server);
+            info.revision = latest.tournament.revision;
+            const cloud = getCurrentTournament()?.cloud;
+            if (cloud) Object.assign(cloud, { revision: info.revision, baseRevision: info.revision });
+            acknowledged = true;
+          }
+        }
       }
-      if (exact || canRender() || latest.tournament.revision === revisionAtStart) {
+      if (exact || renderable || latest.tournament.revision === revisionAtStart) {
         acknowledged = true;
         status(pending.length ? 'saving' : 'saved');
       }
@@ -387,8 +413,12 @@
   }
 
   let refreshing;
-  function refresh(forceRefresh = false) {
-    if (refreshing) return refreshing;
+  let refreshRequested = false;
+  function refresh(immediate = false) {
+    if (refreshing) {
+      refreshRequested ||= immediate;
+      return refreshing;
+    }
     refreshing = serial(async () => {
       if (window.__cpOnlineCloudBusy) return;
       if (!ready || closed || document.visibilityState === 'hidden') return;
@@ -398,13 +428,19 @@
       }
       try {
         if (jobs().length) status('saving');
-        await cycle({ forceRefresh });
+        await cycle();
         retries = 0;
       } catch (error) {
         status('retry', drafts.get(active?.internalId) || error.message);
         schedule(Math.min(30000, 1000 * 2 ** Math.min(retries++, 5)));
       }
-    }).finally(() => { refreshing = undefined; });
+    }).finally(() => {
+      refreshing = undefined;
+      if (refreshRequested) {
+        refreshRequested = false;
+        void refresh();
+      }
+    });
     return refreshing;
   }
 
@@ -549,5 +585,12 @@
     else if (ready && !closed) capture();
   });
   document.addEventListener('focusout', () => schedule(0));
-  const poll = setInterval(() => { if (!retries) void refresh(); }, 2500);
+  document.addEventListener('compositionstart', event => { composingInput = event.target; });
+  document.addEventListener('compositionend', () => {
+    composingInput = undefined;
+    schedule(0);
+  });
+  const poll = setInterval(() => {
+    if (!retries && document.visibilityState === 'visible') void refresh();
+  }, 1000);
 })();
