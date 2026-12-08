@@ -75,14 +75,25 @@ def inspect():
     # Parse the transformations against the actual downloaded module. Source and
     # generated modules stay in a private temporary directory and are never logged.
     patcher = Path(__file__).with_name("patch-web-workspace-mutations.py")
+    compatible = True
     with TemporaryDirectory(prefix="cp-hub-preflight-") as temp:
         for label, flags in [("candidate", []), ("rollback", ["--rollback-fence-only"])]:
             module = Path(temp, label + ".mjs")
             module.write_bytes(worker)
-            patch = subprocess.run([sys.executable, patcher, module, *flags], capture_output=True)
-            if patch.returncode or subprocess.run(["node", "--check", module], capture_output=True).returncode:
-                raise RuntimeError(f"The {label} patch did not compile against the downloaded Hub module.")
-    print("Candidate and write-fenced rollback compile against the downloaded Hub module.", flush=True)
+            patch = subprocess.run([sys.executable, patcher, module, *flags], capture_output=True, text=True)
+            if patch.returncode:
+                compatible = False
+                message = patch.stderr.strip()
+                if message.startswith(("Hub Worker source differs at", "Expected one private Cloud router anchor", "Use the original Hub Worker module")):
+                    print(message, flush=True)
+                print(f"The {label} patch could not be applied to the downloaded Hub module.", flush=True)
+            else:
+                check = subprocess.run(["node", "--check", module], capture_output=True, text=True)
+                if check.returncode:
+                    compatible = False
+                    print(f"The {label} patch failed JavaScript syntax validation.", flush=True)
+                else:
+                    print(f"The {label} patch compiles against the downloaded Hub module.", flush=True)
 
     settings = result(script + "/settings", "Hub settings")
     bindings = {binding["name"]: binding for binding in settings["bindings"]}
@@ -105,7 +116,9 @@ def inspect():
     if active_version() != version:
         raise RuntimeError("The Hub's active version changed during preflight. Run the inspection again.")
     migration = "present" if "cloud_web_mutation_receipts" in tables else "pending"
-    print(f"Existing D1 tournament schema verified. Web mutation receipt migration {migration}.")
+    print(f"Existing D1 tournament schema verified. Web mutation receipt migration {migration}.", flush=True)
+    if not compatible:
+        raise RuntimeError("Resolve the Hub bundle differences before attempting cutover.")
 
 
 if __name__ == "__main__":
