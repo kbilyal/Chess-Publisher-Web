@@ -3,8 +3,11 @@
 
   const pending = new Map();
   const blocked = new Map();
-  const receiveInterval = 2000;
-  const editableField = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([readonly]):not(#fideSearch), textarea:not([readonly]), [contenteditable="true"]';
+  const receiveInterval = 1000;
+  const editableField = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([readonly]), textarea:not([readonly]), [contenteditable="true"]';
+  const registrationDraftFields = new Set([
+    'fideSearch', 'manualName', 'manualRating', 'manualFide', 'manualBirth', 'startingRankSearch'
+  ]);
   let timer;
   let running;
   let retryDelay = 2500;
@@ -17,7 +20,11 @@
   let showedConflict = false;
   let statusState = 'ok';
   const automaticEnabled = () => window.cpWebAutoSaveSyncEnabled?.() !== false;
-  window.cpWebHasFocusedTournamentEdit = () => !!document.activeElement?.matches?.(editableField);
+  window.cpWebHasFocusedTournamentEdit = () => {
+    const field = document.activeElement;
+    // These controls stay in place when a confirmed roster is rendered.
+    return !!field?.matches(editableField) && !registrationDraftFields.has(field.id);
+  };
 
   function setCloudStatus(value, state = statusState) {
     if (blocked.size && state !== 'expired') {

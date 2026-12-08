@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Refresh the open Web registration roster (2026-12-08)
+
+The public Web workspace checks the active Cloud revision once a second while visible. Automatic refresh can show a confirmed registration while the receiving device is entering a new registration or filtering the Starting List. The draft and caret stay in place. The browser regression confirms this while a second session saves two registrations during a delayed checkpoint.
+
+The release uses the current private workspace protocol and performs no database migration. The separate cloud-first workspace remains subject to its release gates.
+
 ## Keep the existing Chess-Results TNR when republishing (2026-12-07)
 
 Web Publish reuses the existing TNR even when the number is saved only in Tournament Setup. Conflicting TNRs stop before Chess-Results is contacted. Reset Tournament clears rounds and results while retaining the publication identity. When an older reset detached the link, the next Publish requires recovery of the original TNR before proceeding.
