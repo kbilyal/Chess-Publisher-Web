@@ -249,10 +249,18 @@ async function crossBrowserSaveOnly() {
   await page.locator('#cpNewTournamentCreateBtn').click();
   await page.locator('#main').waitFor();
   assert.equal(await page.locator('#mainTournamentSelect').inputValue(), 'Browser workflow test');
+  await page.waitForFunction(() => getCurrentTournament()?.cloud?.baseRevision > 0);
+  await page.locator('#cpWebCloudSaveStatus').filter({ hasText: 'All changes saved' }).waitFor();
   await page.locator('#tabRegistration').click();
+  await page.locator('#registration.active').waitFor();
   const disclosure = page.locator('.cp-reg-manual-collapse-btn');
-  if (await disclosure.count() && await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
-  await page.locator('#manualName').waitFor();
+  await disclosure.waitFor();
+  if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+  await page.locator('#manualName').waitFor().catch(async error => {
+    console.error('Manual registration form state', await disclosure.getAttribute('aria-expanded'),
+      await page.locator('#registration').getAttribute('class'));
+    throw error;
+  });
   const names = ['Alpha One', 'Beta Two', 'Gamma Three', 'Delta Four'];
   for (const name of names) {
     await page.locator('#manualName').fill(name);
