@@ -63,9 +63,9 @@ def inspect():
         raise RuntimeError("Expected a multipart Hub Worker source response.")
     header = b"Content-Type: multipart/form-data; boundary=" + first[2:] + b"\r\n\r\n"
     parts = list(BytesParser(policy=default).parsebytes(header + raw).iter_parts())
-    modules = [part.get_payload(decode=True) for part in parts]
-    main = [module for module in modules if module and b"export default" in module
-            and b"async function putCloudSnapshot(request, env, tournamentId)" in module]
+    javascript = {"application/javascript+module", "application/javascript", "text/javascript"}
+    modules = [part.get_payload(decode=True) for part in parts if part.get_content_type() in javascript]
+    main = [module for module in modules if module and b"async function putCloudSnapshot(request, env, tournamentId)" in module]
     if len(main) != 1:
         raise RuntimeError(f"Expected a single Hub entrypoint with the snapshot handler among {len(parts)} bundle parts.")
     worker = main[0]
