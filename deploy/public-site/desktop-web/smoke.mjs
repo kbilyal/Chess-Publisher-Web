@@ -1128,10 +1128,10 @@ try {
     await reader.evaluate(async () => {
       window.cpWebQueueAutosave = undefined;
       await cpFlushPersistence();
-      await window.cpWebFlushAutosave();
     });
     await reader.waitForFunction(revision => getCurrentTournament()?.cloud?.baseRevision === revision &&
       !window.__cpOnlineCloudBusy, idleRevision);
+    await reader.evaluate(() => window.cpWebFlushAutosave());
     await reader.waitForResponse(isMetadataResponse);
     reader.on('request', countSnapshotReads);
     await reader.waitForResponse(isMetadataResponse);
@@ -1231,12 +1231,49 @@ try {
   const refreshedRevision = advanceCloudFixture(sharedRow, olderSnapshot);
   const refreshConflicts = [];
   reader.on('console', message => { if (/changed both on this PC/.test(message.text())) refreshConflicts.push(message.text()); });
+  const reloadSnapshotEndpoint = endpoint => endpoint.pathname === `/api/v1/cloud/tournaments/${refreshId}/snapshot`;
+  let reloadSnapshotReads = 0;
+  let receivingReloadRevision = false;
+  await reader.exposeFunction('trackReloadRevision', receiving => { receivingReloadRevision = receiving; });
+  // Count reads in the automatic receive pass. A startup save may do its own
+  // preflight against Cloud and is covered by the separate no-upload assertion.
+  await reader.addInitScript(() => {
+    if (sessionStorage.getItem('cp-smoke-reload') !== '1') return;
+    sessionStorage.removeItem('cp-smoke-reload');
+    Object.defineProperty(window, 'cpWebReceiveRemoteRevision', {
+      configurable: true,
+      set(receive) {
+        Object.defineProperty(window, 'cpWebReceiveRemoteRevision', {
+          configurable: true, writable: true,
+          async value(...args) {
+            await window.trackReloadRevision(true);
+            try { return await receive(...args); }
+            finally { await window.trackReloadRevision(false); }
+          }
+        });
+      }
+    });
+  });
+  await reader.evaluate(() => sessionStorage.setItem('cp-smoke-reload', '1'));
+  const delayReloadSnapshot = async route => {
+    if (route.request().method() === 'GET') {
+      if (receivingReloadRevision) reloadSnapshotReads++;
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    await route.fallback();
+  };
+  await reader.route(reloadSnapshotEndpoint, delayReloadSnapshot);
+  const reloadStarted = performance.now();
   await reader.reload();
   await reader.bringToFront();
   await reader.waitForFunction(revision => {
-    const tournament = getCurrentTournament();
+    const tournament = window.getCurrentTournament?.();
     return tournament?.cloud?.baseRevision === revision && tournament.players.some(player => player.name === 'Second Fixture Player');
   }, refreshedRevision, { timeout: 20000 });
+  await reader.locator('#registeredBody').getByText('Second Fixture Player', { exact: true }).waitFor({ state: 'attached' });
+  console.log(`Cached tournament reload received the new registration in ${Math.round(performance.now() - reloadStarted)}ms with ${reloadSnapshotReads} snapshot GET(s), each delayed by 150ms.`);
+  await reader.unroute(reloadSnapshotEndpoint, delayReloadSnapshot);
+  assert.equal(reloadSnapshotReads, 1, 'Refreshing an older roster must reuse the confirmed snapshot throughout automatic reconciliation.');
   assert.deepEqual(await reader.evaluate(() => getCurrentTournament().players.map(player => player.pairingNumber)),
     [2, 1, 3, 4], 'Filling a missing pairing number during pull must preserve all existing assignments.');
   await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);

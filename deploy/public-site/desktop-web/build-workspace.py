@@ -1729,7 +1729,19 @@ for relative in adapters:
       }
     }
 
-    async function pullCloudToDesktop({canApply}={}){''',
+    async function pullCloudToDesktop({canApply,receivedSnapshot}={}){''',
+        )
+        js = replace_once(
+            js,
+            '''      if(identity.state==="UNLINKED")return {ok:false,blocked:true,state:"UNLINKED",status:markStatus("UNLINKED","This tournament is not in My Cloud Tournaments. Use SYNC first.")};
+      let response;
+      try{response=await api.getCurrentSnapshot(token,meta.cloudTournamentId);}''',
+            '''      if(identity.state==="UNLINKED")return {ok:false,blocked:true,state:"UNLINKED",status:markStatus("UNLINKED","This tournament is not in My Cloud Tournaments. Use SYNC first.")};
+      const receivedRow=receivedSnapshot?.tournament;
+      const reuseSnapshot=receivedRow&&text(receivedRow.id)===text(identity.row?.id)&&
+        Number(receivedRow.revision)>=Number(identity.row?.revision);
+      let response;
+      try{response=reuseSnapshot?receivedSnapshot:await api.getCurrentSnapshot(token,meta.cloudTournamentId);}''',
         )
         js = replace_once(
             js,
@@ -1930,13 +1942,20 @@ for relative in adapters:
         # continues to use the unchanged resolver.
         js = replace_once(
             js, '    async function syncCurrent(){',
-            '''    async function syncCurrent({quietConflict=false,canApply}={}){
+            '''    async function syncCurrent({quietConflict=false,canApply,receivedSnapshot}={}){
       if(canApply&&!canApply())return {ok:true,skipped:true};''',
         )
         js = replace_once(
             js,
-            '      const prepared=await prepareRemoteForPush(token,name,t,{unified:true});const meta=prepared.meta;',
-            '      const meta=canApply?metaOf(t):(await prepareRemoteForPush(token,name,t,{unified:true})).meta;',
+            '''      const prepared=await prepareRemoteForPush(token,name,t,{unified:true});const meta=prepared.meta;
+      let response=null;
+      try{response=await api.getCurrentSnapshot(token,meta.cloudTournamentId);}catch(error){if(error?.status!==404&&error?.code!=="not_found")throw error;}''',
+            '''      const meta=canApply?metaOf(t):(await prepareRemoteForPush(token,name,t,{unified:true})).meta;
+      if(canApply&&!canApply())return {ok:true,skipped:true};
+      let response=receivedSnapshot||null;
+      if(!response){
+        try{response=await api.getCurrentSnapshot(token,meta.cloudTournamentId);}catch(error){if(error?.status!==404&&error?.code!=="not_found")throw error;}
+      }''',
         )
         js = replace_once(
             js, '      if(!response?.snapshot){\n        return pushDesktopToCloud({unified:true});',
@@ -1944,7 +1963,7 @@ for relative in adapters:
         if(canApply)throw new Error("The confirmed Cloud snapshot is temporarily unavailable.");
         return pushDesktopToCloud({unified:true});''',
         )
-        js = js.replace('const pulled=await pullCloudToDesktop();', 'const pulled=await pullCloudToDesktop({canApply});')
+        js = js.replace('const pulled=await pullCloudToDesktop();', 'const pulled=await pullCloudToDesktop({canApply,receivedSnapshot});')
         js = replace_once(js, 'if(pulled?.conflict){try{openConflictDialog();}', 'if(pulled?.conflict){try{if(!quietConflict)openConflictDialog();}')
         # Resolve only well-defined Web metadata and safe pre-round roster
         # additions. Never relax the shared schema-7 fingerprint or engines.
@@ -2073,7 +2092,7 @@ for relative in adapters:
     // normalized browser document. A clean local common base can receive that
     // exact delta without running the unrelated whole-document normalizer.
     // The full portable fingerprint must still match before any local mutation.
-    async function receiveCanonicalBoardResults(ticket){
+    async function receiveCanonicalBoardResults(ticket,token,response){
       await (typeof cpFlushPersistence==="function"?cpFlushPersistence():Promise.resolve());
       const name=currentName(),t=currentTournament();
       const safe=()=>canReceiveWebTournament(ticket,t);
@@ -2082,17 +2101,15 @@ for relative in adapters:
       const baseHash=core.storedBaseFingerprint(t.cloud);
       if(!baseHash||baseRevision<1)return null;
       const localHash=await localFingerprint(name,t);
-      const token=await getToken();if(!token)return {ok:true,skipped:true};
       // Independent local edits are allowed only after proving the immutable
       // common revision against the stored schema-7 fingerprint.
       const base=localHash===baseHash?clone(t):await baseTournament(token,t.cloud,baseRevision);
       if(!base||await localFingerprint(name,base)!==baseHash||
         text(base.cloud?.internalId)!==text(t.cloud.internalId))return null;
-      const response=await api.getCurrentSnapshot(token,ticket.id),remote=response?.tournament||{};
+      const remote=response.tournament;
       const revision=Number(remote.revision);
       if(!safe()||JSON.stringify(t)!==before)return {ok:true,skipped:true};
-      if(!Number.isInteger(revision)||revision<ticket.revision||revision<=baseRevision||
-        text(remote.id)!==ticket.id||!response?.snapshot)return {ok:true,skipped:true};
+      if(revision<=baseRevision)return {ok:true,skipped:true};
       const rt=remoteTournament(response);
       if(rt.name!==name||text(rt.tournament?.cloud?.internalId)!==text(t.cloud.internalId))return null;
       const candidate=clone(t),remoteProof=clone(base),allowed=new Set(["1 - 0","½ - ½","0 - 1","1F - 0F","0F - 1F","0F - 0F","-"]);
@@ -2160,10 +2177,19 @@ for relative in adapters:
       if(!t||!canApply())return {ok:true,skipped:true};
       if(Math.max(0,Number(t.cloud?.baseRevision)||0)>=ticket.revision)return {ok:true,skipped:true};
       if(pullOnly)return pullCloudToDesktop({canApply});
-      const received=await receiveCanonicalBoardResults(ticket);
+      const token=await getToken();if(!token||!canApply())return {ok:true,skipped:true};
+      // Score-only reception and whole-tournament reconciliation can use the
+      // same authenticated revision. Outbound writes still check the head.
+      const receivedSnapshot=await api.getCurrentSnapshot(token,ticket.id);
+      const remote=receivedSnapshot?.tournament,revision=Number(remote?.revision);
+      if(!canApply())return {ok:true,skipped:true};
+      if(receivedSnapshot?.ok!==true||!receivedSnapshot.snapshot||text(remote?.id)!==ticket.id||
+        !Number.isSafeInteger(revision)||revision<ticket.revision){
+        throw new Error("Cloud did not return the confirmed tournament revision.");
+      }
+      const received=await receiveCanonicalBoardResults(ticket,token,receivedSnapshot);
       if(received)return received;
-      if(currentTournament()!==t||currentName()!==ticket.name||!window.cpWebAutoSaveSyncEnabled())return {ok:true,skipped:true};
-      return syncCurrent({quietConflict:true,canApply});
+      return syncCurrent({quietConflict:true,canApply,receivedSnapshot});
     };''',
         )
     target = output / relative
