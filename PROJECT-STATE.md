@@ -4,6 +4,8 @@
 
 A visible Web workspace checks the active tournament for new Cloud revisions even when automatic uploads are paused. A paused session uses the guarded pull path. A focused text field can receive updates until the user edits it, and an unchanged value keeps its selection. A draft or active editor still defers a redraw. The browser regression sends registrations in both directions between independent desktop and mobile Chromium sessions and checks that receiving a revision leaves paused uploads paused.
 
+A registration could reach Cloud before the existing Starting List numbering ran, then save the assigned numbers in a second revision. A second device adding the next player in that gap could see a conflict. The Web registration checkpoint now runs the same numbering before saving. The first confirmed revision includes both the registration and its tournament player number.
+
 ## Catch up when opening a cached Web tournament (2026-12-09)
 
 A startup Cloud revision check could be dropped if the restored browser tab went into the background while the request was in flight. Opening, returning to or reconnecting a Web tab now requests the latest revision. With uploads paused, these checks use the guarded pull path and preserve pending local edits. Chromium covers a delayed startup request and a reconnect, both with uploads paused.

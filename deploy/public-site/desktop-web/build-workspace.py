@@ -620,6 +620,11 @@ html = replace_once(
   const hasAssignedNumber=players.some(player=>Number.isSafeInteger(Number(player.pairingNumber))&&Number(player.pairingNumber)>0);
   if(!generated && (!preserveAssigned || !hasAssignedNumber) && (tournament?.settings?.initialRankSorting||"automatic")==="automatic"){''',
 )
+# The usual roster render assigns numbers. Include those same numbers in the
+# registration checkpoint so another browser never sees a partial revision.
+for registration_label, indent in (("Add Player", "  "), ("Add FIDE Player", "    ")):
+    checkpoint = f'{indent}saveData();\n{indent}if(!await cpPersistCriticalMutation("{registration_label}")) return;'
+    html = replace_once(html, checkpoint, f'{indent}ensurePairingNumbers();\n' + checkpoint)
 html = replace_once(
     html, '  if(text) text.textContent=autosaveEnabled?"Autosave On":"Autosave Off";',
     '  if(text) text.textContent="AutoSave & Sync";',

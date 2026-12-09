@@ -1272,6 +1272,7 @@ try {
   assert.equal(sharedRow.tournament.revision, pausedReloadRevision, 'A paused browser reload must pull without uploading.');
 
   // A restored tab can be backgrounded before its first Cloud request returns.
+  await reader.evaluate(() => { window.cpWebProbeRemoteRevision = undefined; });
   const resumedSnapshot = structuredClone(sharedRow.snapshot);
   resumedSnapshot.data.tournaments['Two Device Refresh'].settings.city = 'Cloud update during browser restore';
   const resumedRevision = advanceCloudFixture(sharedRow, resumedSnapshot);
@@ -1333,21 +1334,41 @@ try {
   const city = reader.locator('#city');
   await city.focus();
   await city.evaluate(input => input.setSelectionRange(2, 7));
+  let unexpectedUploads = 0;
+  const recordReaderUpload = request => {
+    if (request.method() === 'PUT' && new URL(request.url()).pathname === `/api/v1/cloud/tournaments/${refreshId}/snapshot`) {
+      unexpectedUploads++;
+    }
+  };
   const mobileRegistration = 'Registered on the mobile session';
-  await addRefreshPlayer(mobileWriter, mobileRegistration);
-  await reader.waitForFunction(name => getCurrentTournament()?.players.some(player => player.name === name), mobileRegistration, { timeout: 8000 });
-  await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
+  reader.on('request', recordReaderUpload);
+  try {
+    await addRefreshPlayer(mobileWriter, mobileRegistration);
+    await reader.waitForFunction(name => getCurrentTournament()?.players.some(player => player.name === name), mobileRegistration, { timeout: 8000 });
+    await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
+  } finally { reader.off('request', recordReaderUpload); }
   assert.deepEqual(await city.evaluate(input => [document.activeElement === input, input.value, input.selectionStart, input.selectionEnd]),
     [true, 'Cloud update during disconnect', 2, 7]);
   assert.equal(await reader.evaluate(() => window.cpWebAutoSaveSyncEnabled()), false);
-  assert.equal(sharedRow.tournament.revision, reconnectRevision + 1, 'Only the mobile writer may upload this registration.');
+  assert.equal(unexpectedUploads, 0, 'A paused receiver may only read the mobile registration.');
+  const firstMobileRegistration = [...sharedRow.history.values()]
+    .map(snapshot => snapshot.data.tournaments['Two Device Refresh'].players)
+    .find(players => players.some(player => player.name === mobileRegistration));
+  const mobileNumbers = await mobileWriter.evaluate(() => getCurrentTournament().players.map(player => player.pairingNumber));
+  assert.deepEqual(firstMobileRegistration?.map(player => player.pairingNumber), mobileNumbers,
+    'The first registration revision must already include the final Starting List numbers.');
 
-  await reader.locator('.autosave-switch').click();
-  await reader.waitForFunction(() => window.cpWebAutoSaveSyncEnabled());
   await mobileWriter.bringToFront();
   await mobileWriter.locator('[data-reg-pane="starting"]').click();
   const phoneDraft = mobileWriter.locator('#manualName');
   await phoneDraft.fill('Unsubmitted mobile draft');
+  // Verify separate, sequential registrations. Allow any mobile checkpoint
+  // to finish and let the paused desktop session confirm that revision before editing.
+  await mobileWriter.evaluate(async () => { await cpFlushPersistence(); await window.cpWebFlushAutosave(); });
+  await reader.waitForFunction(revision => getCurrentTournament()?.cloud?.baseRevision === revision && !window.__cpOnlineCloudBusy,
+    sharedRow.tournament.revision);
+  await reader.locator('.autosave-switch').click();
+  await reader.waitForFunction(() => window.cpWebAutoSaveSyncEnabled());
   const desktopRegistration = 'Registered on the desktop session';
   await addRefreshPlayer(reader, desktopRegistration);
   await mobileWriter.locator('#registeredBody').getByText(desktopRegistration, { exact: true }).waitFor({ timeout: 8000 });
