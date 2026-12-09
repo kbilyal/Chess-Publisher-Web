@@ -12,6 +12,8 @@ Keep the public Web cache-header and asset-hash checks. On a browser reload with
 
 Keep the cached Web tournament checks for resuming a tab that went into the background during startup and reconnecting a tab after going offline. Both paths must retrieve the newer Cloud revision with uploads paused.
 
+Keep the desktop and mobile session registration checks in both directions. A visible paused receiver must apply confirmed changes with an idle setup field focused, keep its selection, and protect actual drafts. Verify that the first registration revision already includes its Starting List numbers.
+
 Keep the public Web publication regression for an explicit Publish while autosave is paused, an unconfirmed private Cloud save, the same roster on both services, and publication receipt recovery. Verify that an active and a new session open the confirmed Cloud revision.
 
 Keep the two-device registration check with a delayed IndexedDB checkpoint for the previously confirmed Cloud save. Both registrations must reach Cloud and appear in the second browser after reload. Incoming registrations with a missing number must preserve assigned numbers, and late entrants must leave existing boards and results intact.

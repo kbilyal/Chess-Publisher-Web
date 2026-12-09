@@ -589,9 +589,16 @@ html = replace_once(
   if(!t) return 0;''',
     '''let cpWebCloudRenderDepth=0;
 function cpWebRenderCloudTournament(render){
+  const field=document.activeElement;
+  const value=field?.value;
+  const selection=typeof field?.selectionStart==="number"
+    ?[field.selectionStart,field.selectionEnd,field.selectionDirection]:null;
   cpWebCloudRenderDepth++;
   try{return render();}
-  finally{cpWebCloudRenderDepth--;}
+  finally{
+    cpWebCloudRenderDepth--;
+    if(selection&&field===document.activeElement&&field.value===value)field.setSelectionRange(...selection);
+  }
 }
 
 function getStandingsLotValue(player){
@@ -613,6 +620,11 @@ html = replace_once(
   const hasAssignedNumber=players.some(player=>Number.isSafeInteger(Number(player.pairingNumber))&&Number(player.pairingNumber)>0);
   if(!generated && (!preserveAssigned || !hasAssignedNumber) && (tournament?.settings?.initialRankSorting||"automatic")==="automatic"){''',
 )
+# The usual roster render assigns numbers. Include those same numbers in the
+# registration checkpoint so another browser never sees a partial revision.
+for registration_label, indent in (("Add Player", "  "), ("Add FIDE Player", "    ")):
+    checkpoint = f'{indent}saveData();\n{indent}if(!await cpPersistCriticalMutation("{registration_label}")) return;'
+    html = replace_once(html, checkpoint, f'{indent}ensurePairingNumbers();\n' + checkpoint)
 html = replace_once(
     html, '  if(text) text.textContent=autosaveEnabled?"Autosave On":"Autosave Off";',
     '  if(text) text.textContent="AutoSave & Sync";',
@@ -2033,9 +2045,9 @@ for relative in adapters:
             '    window.cpCloudOpenRowSafely=id=>(window.cpWebRunCloudExclusive?window.cpWebRunCloudExclusive(()=>openCloudRowSafely(id)):openCloudRowSafely(id));\n'
             '    window.cpCloudGetStatus=()=>({...currentStatus,friendlyMessage:simpleCloudMessage()});\n'
             '''    // Web-only automatic inbound reconciliation; never changes the pinned Desktop source.
-    window.cpWebProbeRemoteRevision=async({allowPaused=false}={})=>{
+    window.cpWebProbeRemoteRevision=async()=>{
       const name=currentName(),t=currentTournament(),id=text(t?.cloud?.cloudTournamentId);
-      if(!name||!t||!id||(!allowPaused&&!window.cpWebAutoSaveSyncEnabled()))return null;
+      if(!name||!t||!id)return null;
       const token=await getToken();if(!token)return null;
       const response=await api.getTournament(token,id);
       if(currentName()!==name||currentTournament()!==t||text(t?.cloud?.cloudTournamentId)!==id)return null;

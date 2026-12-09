@@ -5,6 +5,7 @@
   const blocked = new Map();
   const receiveInterval = 1000;
   const editableField = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([readonly]), textarea:not([readonly]), [contenteditable="true"]';
+  const textField = 'input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], textarea';
   const registrationDraftFields = new Set([
     'fideSearch', 'manualName', 'manualRating', 'manualFide', 'manualBirth', 'startingRankSearch'
   ]);
@@ -17,13 +18,16 @@
   let nextReceiveAttempt = 0;
   let receiveRetryDelay = receiveInterval;
   let refreshOnLoadPending = false;
+  let editedField;
   let showedConflict = false;
   let statusState = 'ok';
   const automaticEnabled = () => window.cpWebAutoSaveSyncEnabled?.() !== false;
   window.cpWebHasFocusedTournamentEdit = () => {
     const field = document.activeElement;
     // These controls stay in place when a confirmed roster is rendered.
-    return !!field?.matches(editableField) && !registrationDraftFields.has(field.id);
+    if (!field?.matches(editableField) || registrationDraftFields.has(field.id)) return false;
+    // Text fields can receive changes while focused until the user edits them.
+    return editedField === field || !field.matches(textField);
   };
 
   function setCloudStatus(value, state = statusState) {
@@ -151,7 +155,7 @@
 
     if (authBlocked) return false;
     if (!automaticEnabled()) {
-      setCloudStatus('AutoSave & Sync off', 'paused');
+      setCloudStatus('Cloud autosave paused', 'paused');
       return false;
     }
     if (retry) {
@@ -203,7 +207,7 @@
     }
     if (authBlocked || running) return;
     if (!automaticEnabled()) {
-      setCloudStatus('AutoSave & Sync off', 'paused');
+      setCloudStatus('Cloud autosave paused', 'paused');
       return;
     }
     if (pending.size) setCloudStatus('Cloud save pending', 'pending');
@@ -311,7 +315,7 @@
   // Read only while idle/visible, and reconcile newer revisions through the
   // same exclusive, revision-guarded Cloud pipeline used by the chief arbiter.
   async function receiveRemoteChanges({ onLoad = refreshOnLoadPending } = {}) {
-    const allowed = () => !authBlocked && (onLoad || automaticEnabled()) && navigator.onLine;
+    const allowed = () => !authBlocked && navigator.onLine;
     if (inboundRunning || !allowed() || Date.now() < nextReceiveAttempt
       || !data?.tournaments?.[data.currentTournament]?.cloud?.cloudTournamentId
       || document.visibilityState === 'hidden' || running || exclusivePending > 0
@@ -321,7 +325,7 @@
     const recovering = receiveRetryDelay !== receiveInterval;
     if (onLoad) refreshOnLoadPending = false;
     const check = async () => {
-      const ticket = await window.cpWebProbeRemoteRevision({ allowPaused: onLoad });
+      const ticket = await window.cpWebProbeRemoteRevision();
       if (!ticket) return;
       // A local correction can resolve a collision even when the remote
       // revision stays unchanged. Suppress only the exact conflicting content.
@@ -338,7 +342,7 @@
         return;
       }
       const apply = async () => {
-        const received = await window.cpWebReceiveRemoteRevision(ticket, { pullOnly: onLoad && !automaticEnabled() });
+        const received = await window.cpWebReceiveRemoteRevision(ticket, { pullOnly: !automaticEnabled() });
         if (onLoad && received?.skipped && !received.localChanges &&
           data?.currentTournament === ticket.name && Number(data.tournaments[ticket.name]?.cloud?.baseRevision) < ticket.revision) {
           refreshOnLoadPending = true;
@@ -381,7 +385,7 @@
         receiveRetryDelay = Math.min(30000, receiveRetryDelay * 2);
         console.warn('Automatic Cloud receive:', error);
         if (!running && statusState !== 'conflict') {
-          setCloudStatus(automaticEnabled() ? 'Cloud refresh pending · Retrying automatically' : 'Cloud refresh unavailable · Try again', 'pending');
+          setCloudStatus('Cloud refresh pending · Retrying automatically', 'pending');
         }
       }
     } finally { inboundRunning = false; }
@@ -391,16 +395,13 @@
     return receiveRemoteChanges();
   }
   window.cpWebRefreshOpenTournament = refreshOpenTournament;
-  function resumeOpenTournament() {
-    return automaticEnabled() ? receiveRemoteChanges() : refreshOpenTournament();
-  }
   window.addEventListener('online', () => {
     retryDelay = 2500;
     nextReceiveAttempt = 0;
     schedule(0);
-    void resumeOpenTournament();
+    void receiveRemoteChanges();
   });
-  window.addEventListener('focus', () => void resumeOpenTournament());
+  window.addEventListener('focus', () => void receiveRemoteChanges());
   window.addEventListener('pageshow', event => {
     schedule(0);
     if (event.persisted) void refreshOpenTournament();
@@ -415,11 +416,17 @@
     if (document.visibilityState === 'visible') {
       nextReceiveAttempt = 0;
       schedule(0);
-      void resumeOpenTournament();
+      void receiveRemoteChanges();
     }
     else if (document.visibilityState === 'hidden' && pending.size && !authBlocked && automaticEnabled() && navigator.onLine) flush();
   });
+  function markEditedField(event) {
+    if (event.target === document.activeElement && event.target.matches(textField)) editedField = event.target;
+  }
+  document.addEventListener('input', markEditedField, true);
+  document.addEventListener('compositionstart', markEditedField, true);
   document.addEventListener('focusout', event => {
+    if (editedField === event.target) editedField = undefined;
     if (event.target?.matches?.(editableField)) setTimeout(() => void receiveRemoteChanges(), 0);
   });
   document.addEventListener('DOMContentLoaded', () => {
@@ -429,7 +436,7 @@
       if (toggle && !toggle.disabled) toggle.checked = enabled;
       if (!enabled) {
         clearTimeout(timer);
-        if (!authBlocked) setCloudStatus('AutoSave & Sync off', 'paused');
+        if (!authBlocked) setCloudStatus('Cloud autosave paused', 'paused');
       } else if (!authBlocked) {
         setCloudStatus('Cloud autosave on', 'ok');
         schedule(0);
