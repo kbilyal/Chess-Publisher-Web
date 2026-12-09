@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Catch up when opening a cached Web tournament (2026-12-09)
+
+A startup Cloud revision check could be dropped if the restored browser tab went into the background while the request was in flight. Opening, returning to or reconnecting a Web tab now requests the latest revision. With uploads paused, these checks use the guarded pull path and preserve pending local edits. Chromium covers a delayed startup request and a reconnect, both with uploads paused.
+
 ## Refresh the open Web registration roster (2026-12-08)
 
 The public Web workspace checks the active Cloud revision once a second while visible. Automatic refresh can show a confirmed registration while the receiving device is entering a new registration or filtering the Starting List. The draft and caret stay in place. The browser regression confirms this while a second session saves two registrations during a delayed checkpoint.
