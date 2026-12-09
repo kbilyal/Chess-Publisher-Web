@@ -332,7 +332,11 @@
       const conflict = blocked.get(ticket.name);
       const alreadyReported = conflict && conflict.internalId === live.cloud?.internalId &&
         conflict.hash === hash && conflict.inboundRevision === ticket.revision;
-      if (alreadyReported || !allowed() || document.visibilityState === 'hidden') return;
+      if (alreadyReported) return;
+      if (!allowed() || document.visibilityState === 'hidden') {
+        if (onLoad) refreshOnLoadPending = true;
+        return;
+      }
       const apply = async () => {
         const received = await window.cpWebReceiveRemoteRevision(ticket, { pullOnly: onLoad && !automaticEnabled() });
         if (onLoad && received?.skipped && !received.localChanges &&
@@ -382,20 +386,24 @@
       }
     } finally { inboundRunning = false; }
   }
-  window.cpWebRefreshOpenTournament = () => {
+  function refreshOpenTournament() {
     refreshOnLoadPending = !!data?.tournaments?.[data.currentTournament]?.cloud?.cloudTournamentId;
     return receiveRemoteChanges();
-  };
+  }
+  window.cpWebRefreshOpenTournament = refreshOpenTournament;
+  function resumeOpenTournament() {
+    return automaticEnabled() ? receiveRemoteChanges() : refreshOpenTournament();
+  }
   window.addEventListener('online', () => {
     retryDelay = 2500;
     nextReceiveAttempt = 0;
     schedule(0);
-    void receiveRemoteChanges();
+    void resumeOpenTournament();
   });
-  window.addEventListener('focus', () => void receiveRemoteChanges());
+  window.addEventListener('focus', () => void resumeOpenTournament());
   window.addEventListener('pageshow', event => {
     schedule(0);
-    if (event.persisted) void window.cpWebRefreshOpenTournament();
+    if (event.persisted) void refreshOpenTournament();
     else void receiveRemoteChanges();
   });
   const inboundTimer = window.setInterval(() => void receiveRemoteChanges(), receiveInterval);
@@ -407,7 +415,7 @@
     if (document.visibilityState === 'visible') {
       nextReceiveAttempt = 0;
       schedule(0);
-      void receiveRemoteChanges();
+      void resumeOpenTournament();
     }
     else if (document.visibilityState === 'hidden' && pending.size && !authBlocked && automaticEnabled() && navigator.onLine) flush();
   });

@@ -1271,6 +1271,58 @@ try {
   assert.equal(await reader.evaluate(() => window.cpWebAutoSaveSyncEnabled()), false);
   assert.equal(sharedRow.tournament.revision, pausedReloadRevision, 'A paused browser reload must pull without uploading.');
 
+  // A restored tab can be backgrounded before its first Cloud request returns.
+  const resumedSnapshot = structuredClone(sharedRow.snapshot);
+  resumedSnapshot.data.tournaments['Two Device Refresh'].settings.city = 'Cloud update during browser restore';
+  const resumedRevision = advanceCloudFixture(sharedRow, resumedSnapshot);
+  const revisionEndpoint = endpoint => endpoint.pathname === `/api/v1/cloud/tournaments/${refreshId}`;
+  const releaseProbe = Promise.withResolvers();
+  let holdProbe = true;
+  const pauseStartupProbe = async route => {
+    if (holdProbe && route.request().method() === 'GET') {
+      holdProbe = false;
+      await releaseProbe.promise;
+    }
+    return route.fallback();
+  };
+  await reader.route(revisionEndpoint, pauseStartupProbe);
+  try {
+    await Promise.all([
+      reader.waitForRequest(request => request.method() === 'GET' && revisionEndpoint(new URL(request.url()))),
+      reader.reload()
+    ]);
+    await reader.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    releaseProbe.resolve();
+    await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
+    assert.equal(await reader.evaluate(() => getCurrentTournament()?.cloud?.baseRevision), pausedReloadRevision);
+  } finally {
+    releaseProbe.resolve();
+    await reader.unroute(revisionEndpoint, pauseStartupProbe);
+    await reader.evaluate(() => {
+      delete document.visibilityState;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  }
+  await reader.waitForFunction(revision => getCurrentTournament()?.cloud?.baseRevision === revision &&
+    document.getElementById('city')?.value === 'Cloud update during browser restore', resumedRevision, { timeout: 6000 });
+  await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
+  assert.equal(sharedRow.tournament.revision, resumedRevision, 'Returning to a paused tab must pull without uploading.');
+
+  await reader.context().setOffline(true);
+  await reader.waitForFunction(() => !navigator.onLine);
+  const reconnectSnapshot = structuredClone(sharedRow.snapshot);
+  reconnectSnapshot.data.tournaments['Two Device Refresh'].settings.city = 'Cloud update during disconnect';
+  const reconnectRevision = advanceCloudFixture(sharedRow, reconnectSnapshot);
+  await reader.context().setOffline(false);
+  await reader.waitForFunction(revision => getCurrentTournament()?.cloud?.baseRevision === revision &&
+    document.getElementById('city')?.value === 'Cloud update during disconnect', reconnectRevision, { timeout: 6000 });
+  await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
+  assert.equal(sharedRow.tournament.revision, reconnectRevision, 'Reconnecting a paused tab must pull without uploading.');
+  console.log('Restored and reconnected Web tabs caught up to Cloud with uploads paused.');
+
   const nextSnapshot = structuredClone(sharedRow.snapshot);
   nextSnapshot.data.tournaments['Two Device Refresh'].settings.city = 'Cloud update while paused';
   const manualRevision = advanceCloudFixture(sharedRow, nextSnapshot);
