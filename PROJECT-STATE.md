@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Reuse the confirmed Cloud snapshot on Web refresh (2026-12-09)
+
+When a reload finds a newer Cloud revision, the Web client uses the same authenticated snapshot to check for board-only updates and reconcile the tournament. The whole-tournament pull still checks the linked tournament identity and rereads the snapshot if Cloud reports a newer revision during that check. The browser regression reloads an older roster with delayed snapshot responses and checks that automatic reception downloads the new roster once and preserves the existing Starting List numbers.
+
 ## Receive Cloud changes across open Web sessions (2026-12-09)
 
 A visible Web workspace checks the active tournament for new Cloud revisions even when automatic uploads are paused. A paused session uses the guarded pull path. A focused text field can receive updates until the user edits it, and an unchanged value keeps its selection. A draft or active editor still defers a redraw. The browser regression sends registrations in both directions between independent desktop and mobile Chromium sessions and checks that receiving a revision leaves paused uploads paused.
