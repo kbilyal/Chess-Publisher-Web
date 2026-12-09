@@ -1086,8 +1086,8 @@ try {
 
   // Two independent browser stores on the same organizer account. The first
   // device supplies a newer complete snapshot with the older default fields omitted.
-  async function openRefreshDevice(id) {
-    const newPage = await browser.newPage();
+  async function openRefreshDevice(id, { mobile = false } = {}) {
+    const newPage = await browser.newPage(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {});
     await installCloudFixture(newPage, userB);
     await seedGoogleCookieSession(newPage, userB);
     await newPage.goto(new URL(id ? `workspace.html?cloudTournamentId=${id}` : 'workspace.html', url).href);
@@ -1323,6 +1323,41 @@ try {
   assert.equal(sharedRow.tournament.revision, reconnectRevision, 'Reconnecting a paused tab must pull without uploading.');
   console.log('Restored and reconnected Web tabs caught up to Cloud with uploads paused.');
 
+  // An open browser still receives changes while uploads are paused and an
+  // unchanged setup field has focus. Save from an independent mobile session.
+  const mobileWriter = await openRefreshDevice(refreshId, { mobile: true });
+  await mobileWriter.waitForFunction(revision => window.getCurrentTournament?.()?.cloud?.baseRevision === revision, reconnectRevision);
+  await mobileWriter.waitForFunction(() => !window.__cpOnlineCloudBusy);
+  await reader.bringToFront();
+  await reader.locator('#tabMain').click();
+  const city = reader.locator('#city');
+  await city.focus();
+  await city.evaluate(input => input.setSelectionRange(2, 7));
+  const mobileRegistration = 'Registered on the mobile session';
+  await addRefreshPlayer(mobileWriter, mobileRegistration);
+  await reader.waitForFunction(name => getCurrentTournament()?.players.some(player => player.name === name), mobileRegistration, { timeout: 8000 });
+  await reader.waitForFunction(() => !window.__cpOnlineCloudBusy);
+  assert.deepEqual(await city.evaluate(input => [document.activeElement === input, input.value, input.selectionStart, input.selectionEnd]),
+    [true, 'Cloud update during disconnect', 2, 7]);
+  assert.equal(await reader.evaluate(() => window.cpWebAutoSaveSyncEnabled()), false);
+  assert.equal(sharedRow.tournament.revision, reconnectRevision + 1, 'Only the mobile writer may upload this registration.');
+
+  await reader.locator('.autosave-switch').click();
+  await reader.waitForFunction(() => window.cpWebAutoSaveSyncEnabled());
+  await mobileWriter.bringToFront();
+  await mobileWriter.locator('[data-reg-pane="starting"]').click();
+  const phoneDraft = mobileWriter.locator('#manualName');
+  await phoneDraft.fill('Unsubmitted mobile draft');
+  const desktopRegistration = 'Registered on the desktop session';
+  await addRefreshPlayer(reader, desktopRegistration);
+  await mobileWriter.locator('#registeredBody').getByText(desktopRegistration, { exact: true }).waitFor({ timeout: 8000 });
+  assert.equal(await phoneDraft.inputValue(), 'Unsubmitted mobile draft');
+  await mobileWriter.close();
+  await reader.locator('#tabMain').click();
+  await reader.locator('.autosave-switch').click();
+  await reader.waitForFunction(() => !window.cpWebAutoSaveSyncEnabled());
+  console.log('Desktop and mobile browser sessions exchanged registrations without reopening and kept the receiver’s draft intact.');
+
   const nextSnapshot = structuredClone(sharedRow.snapshot);
   nextSnapshot.data.tournaments['Two Device Refresh'].settings.city = 'Cloud update while paused';
   const manualRevision = advanceCloudFixture(sharedRow, nextSnapshot);
@@ -1332,8 +1367,10 @@ try {
   assert.equal(await reader.evaluate(() => getCurrentTournament().settings.city), 'Cloud update while paused');
   assert.equal(sharedRow.tournament.revision, manualRevision);
 
+  await city.fill('Unsynced local city');
+  assert.equal(await reader.evaluate(() => window.cpWebHasFocusedTournamentEdit()), true, 'An actual edit must still defer incoming redraws.');
+  await city.blur();
   await reader.evaluate(async () => {
-    setVal('city', 'Unsynced local city');
     saveAll();
     const stored = () => JSON.parse(window.cpWebStorage.getItem('ChessPublisherProfessionalData'));
     const savedCity = stored().tournaments[data.currentTournament].settings.city;
