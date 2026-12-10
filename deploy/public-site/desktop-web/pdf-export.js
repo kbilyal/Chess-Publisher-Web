@@ -284,9 +284,9 @@
       <div class="cp-pdf-layout">
         ${noSettings && isTxt ? '' : `<aside class="cp-pdf-settings">
           ${isTxt ? '' : `<fieldset class="cp-print-layout-controls"><legend>Page layout</legend>
-            <label class="cp-pdf-select">Orientation<select data-layout="orientation"><option value="portrait">A4 portrait</option><option value="landscape">A4 landscape</option></select></label>
-            <label class="cp-pdf-select">Text size<select data-layout="density"><option value="compact">Compact · 9 pt</option><option value="standard">Standard · 11 pt</option><option value="large">Large · 13 pt</option></select></label>
-            <label class="cp-pdf-page-numbers"><input type="checkbox" data-layout="pageNumbers"> Page numbers</label>
+            <label class="cp-pdf-select">Orientation<select data-layout="orientation" aria-label="Orientation"><option value="portrait">A4 portrait</option><option value="landscape">A4 landscape</option></select></label>
+            <label class="cp-pdf-select">Text size<select data-layout="density" aria-label="Text size"><option value="compact">Compact · 9 pt</option><option value="standard">Standard · 11 pt</option><option value="large">Large · 13 pt</option></select></label>
+            <label class="cp-pdf-page-numbers"><input type="checkbox" data-layout="pageNumbers" aria-label="Page numbers"> Page numbers</label>
           </fieldset>`}
           ${noSettings ? '' : `
           <fieldset><legend>Preset</legend>
