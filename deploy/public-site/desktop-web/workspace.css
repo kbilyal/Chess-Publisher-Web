@@ -4153,7 +4153,7 @@ button[onclick*="showFideComplianceLog"],
       display: block !important;
       width: 100% !important;
     }
-    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr[data-board-index]:not([hidden]) {
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr[data-board-index]:not([hidden]):not(.cp-search-hidden) {
       display: grid !important;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       grid-template-rows: auto auto auto;
@@ -4169,7 +4169,7 @@ button[onclick*="showFideComplianceLog"],
       color: #172b4d !important;
       touch-action: manipulation;
     }
-    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr[data-board-index][hidden] {
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr[data-board-index]:is([hidden],.cp-search-hidden) {
       display: none !important;
     }
     #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr.live-selected {
