@@ -762,6 +762,14 @@ try {
             const action = row.locator('.cp-phone-row-action');
             assert.ok(await action.isVisible(), pageId + ' needs explicit touch action');
             assert.ok(await action.evaluate(el => el.getBoundingClientRect().height >= 44));
+            const actionFitsCell = await action.evaluate(el => {
+              const actionRect = el.getBoundingClientRect();
+              const cellRect = el.closest('td').getBoundingClientRect();
+              return actionRect.top >= cellRect.top - 1 && actionRect.bottom <= cellRect.bottom + 1 &&
+                actionRect.left >= cellRect.left - 1 && actionRect.right <= cellRect.right + 1;
+            });
+            assert.ok(actionFitsCell, pageId + ' action must fit entirely inside its card cell at ' + vp.width + 'px');
+
             if (vp.width === 390) {
               await action.click();
               const modal = page.locator(pageId === 'registration' ? '#editPlayerModal' : '#standingsPlayerHistoryModal');
