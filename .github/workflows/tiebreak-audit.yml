@@ -80,7 +80,7 @@ jobs:
           AUDIT_MOBILE=1 AUDIT_ARTIFACTS="$AUDIT_ARTIFACTS/mobile" npm run test:tiebreak:audit:browser
           if [[ "$AUDIT_BROWSER" == chromium ]]; then
             AUDIT_COUNT=1000 npm run test:tiebreak:audit:random
-            AUDIT_MODE=supported node tests/tiebreak-audit/simulate.mjs
+            AUDIT_MODE=named node tests/tiebreak-audit/simulate.mjs
           fi
       - uses: actions/upload-artifact@v4
         if: always()
