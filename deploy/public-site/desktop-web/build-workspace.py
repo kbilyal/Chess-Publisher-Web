@@ -2594,6 +2594,15 @@ html = replace_once(
     'window.calculateNumberedTieBreakData=function(players,byId,totalRounds,completed=getCompletedRounds(),projectThrough=getLatestGeneratedRound()){const r=originalCalc(players,byId,totalRounds);if(!isSwiss(getCurrentTournament()))return r;const fore=foreClone(players,totalRounds,projectThrough);',
 )
 html = replace_once(html, 'const pr=progressiveValues(p,getCompletedRounds());', 'const pr=progressiveValues(p,completed);')
+# Progressive Score is a participant-based criterion, not Swiss-only.
+# Populate the compatibility fields for Round Robin without running any
+# Swiss-only opponent/Fore Buchholz calculations.
+html = replace_once(
+    html,
+    'const r=originalCalc(players,byId,totalRounds);if(!isSwiss(getCurrentTournament()))return r;const fore=foreClone(players,totalRounds,projectThrough);',
+    'const r=originalCalc(players,byId,totalRounds);if(!isSwiss(getCurrentTournament())){for(const p of players){const pr=progressiveValues(p,completed);p.cp46Ps=pr.ps;p.cp46PsC1=pr.c1;p.cp46PsC2=pr.c2;}return r;}const fore=foreClone(players,totalRounds,projectThrough);',
+)
+
 start = html.index("function crStandingsAfterRound(roundNo,tieList){")
 end = html.index("function validateChessResultsIdentity(){", start)
 html = replace_once(html, html[start:end], '''function crStandingsAfterRound(roundNo){
