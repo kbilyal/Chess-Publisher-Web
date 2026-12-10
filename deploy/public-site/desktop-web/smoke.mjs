@@ -400,6 +400,42 @@ try {
   await page.setViewportSize({ width: 1440, height: 920 });
   console.log('Files and Pairings commands render font-independent icons on desktop and mobile.');
 
+  // Exercise tournament filtering with isolated display-only rows; never open,
+  // create or publish a tournament as part of this layout test.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => newTournamentPrompt());
+  await page.locator('#createScreen').waitFor({state:'visible'});
+  await page.evaluate(async () => { await openMyOnlineTournamentsFromNewDialog(); });
+  const onlineBody = page.locator('#cpNewOnlineTournamentBody');
+  const originalOnlineRows = await onlineBody.innerHTML();
+  await onlineBody.evaluate(body => {
+    body.innerHTML = '';
+    for (const name of ['Sofia test fixture', 'Karlovo test fixture']) {
+      const row = body.insertRow();
+      const cell = row.insertCell();
+      const strong = document.createElement('b');
+      strong.textContent = name;
+      cell.append(strong);
+      row.insertCell().textContent = '1';
+      row.insertCell().textContent = '2026-12-10';
+      row.insertCell().textContent = 'Fixture only';
+    }
+  });
+  const tournamentSearch = page.locator('#cpPhoneOnlineSearch');
+  await tournamentSearch.waitFor({state:'visible'});
+  await tournamentSearch.fill('Karlovo');
+  assert.equal(await onlineBody.locator('tr:visible').count(), 1);
+  assert.match(await onlineBody.locator('tr:visible').textContent(), /Karlovo/);
+  await tournamentSearch.fill('No match fixture');
+  assert.equal(await onlineBody.locator('tr:visible').count(), 0);
+  await tournamentSearch.fill('');
+  assert.equal(await onlineBody.locator('tr:visible').count(), 2);
+  await onlineBody.evaluate((body, original) => { body.innerHTML = original; }, originalOnlineRows);
+  await page.evaluate(() => closeNewTournamentDialog());
+  await page.locator('#createScreen').waitFor({state:'hidden'});
+  await page.setViewportSize({ width: 1440, height: 920 });
+
+
   const timeControl = page.locator('#timeControl');
   assert.equal(await timeControl.locator('option[value="60+30"]').textContent(), '60+30 (Fast Classical)');
   await timeControl.selectOption('60+30');
