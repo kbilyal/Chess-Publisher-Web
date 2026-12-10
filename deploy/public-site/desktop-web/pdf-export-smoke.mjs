@@ -141,6 +141,18 @@ try {
   assert.equal(await dialog.getAttribute('lang'), 'en');
   assert.equal(await preview.getAttribute('lang'), 'en');
   assert.equal(await preview.locator('h1').textContent(), 'Starting list');
+  async function assertUnifiedPrintStyle() {
+    assert.equal(await preview.locator('.cp-exact-table').count(), 1);
+    const style = await preview.locator('tbody td').first().evaluate(cell=>{
+      const s=getComputedStyle(cell);
+      return {color:s.color,border:s.borderTopStyle,background:s.backgroundColor,font:s.fontSize};
+    });
+    assert.equal(style.color,'rgb(0, 0, 0)');
+    assert.equal(style.border,'solid');
+    assert.equal(style.background,'rgb(255, 255, 255)');
+    assert.ok(parseFloat(style.font)>=14,'Use readable standings-style 11pt font');
+  }
+  await assertUnifiedPrintStyle();
   assert.equal(await preview.getByRole('columnheader', { name: 'Player', exact: true }).count(), 1);
   assert.equal(await preview.locator('tbody tr').count(), 121);
   assert.match(await preview.locator('tbody tr').first().textContent(), /Иванов <Юноши>/);
@@ -177,6 +189,7 @@ try {
   await verifyMixedResults();
   await dialog.getByRole('button', { name: 'Standard' }).click();
   assert.equal(await preview.locator('h1').textContent(), 'Pairings');
+  await assertUnifiedPrintStyle();
   assert.equal(await preview.locator('.cp-pdf-round-card strong').textContent(), '2');
   assert.match(await preview.locator('.cp-pdf-round-details').textContent(), /Round start\s*24 Nov 2026/);
   assert.match(await preview.locator('.cp-pdf-round-details').textContent(), /Time control\s*90\+30/);
@@ -375,6 +388,44 @@ try {
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   assert.equal(await standingsPdfButton.evaluate(button => button === document.activeElement), true);
+  // An exact sporting tie for a single prize must not block either export.
+  // Use only synthetic registrations and results from this isolated browser.
+  await page.evaluate(()=>{
+    const t=getCurrentTournament();
+    t.players=t.players.slice(0,8).map(p=>({...p,gender:'F'}));
+    const keys=t.players.map((p,i)=>playerKey(p,i));
+    t.settings.rounds='1';
+    t.regulations.tieBreaks=[];
+    t.pairings.liveBoards={1:Array.from({length:4},(_,i)=>({
+      board:i+1,whiteKey:keys[i*2],blackKey:keys[i*2+1],result:'½ - ½'
+    }))};
+    t.specialPrizeConfig={places:1,ages:[],female:true,ratingRanges:[]};
+    refreshEverything();
+    renderSpecialPrizeSettings();
+  });
+  const prizesPdf=page.locator('#standings button[onclick*="printSpecialPrizesPdf"]');
+  await prizesPdf.click();
+  await dialog.waitFor();
+  assert.equal(await preview.locator('tbody tr').count(),8);
+  assert.deepEqual(await preview.locator('tbody .cp-pdf-sno').allTextContents(),Array(8).fill('1'));
+  assert.match(await preview.locator('.cp-pdf-prize-note').textContent(),/Unresolved tie at prize cutoff/);
+  assert.equal(await dialog.getByRole('button',{name:'Print / Save PDF'}).isEnabled(),true);
+  await verifyPrint('special-prizes-tied.pdf', /Sofia Open - Special prizes/,{singlePage:true});
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  const prizesTxt=page.locator('#standings button[onclick*="printSpecialPrizesTxt"]');
+  await prizesTxt.click();
+  await dialog.waitFor();
+  const prizeText=await txtPreview.textContent();
+  assert.match(prizeText,/Unresolved tie at prize cutoff/);
+  assert.equal((prizeText.match(/^1\. /gm)||[]).length,8);
+  const [prizeDownload]=await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button',{name:'Export TXT',exact:true}).click()
+  ]);
+  assert.equal(prizeDownload.suggestedFilename(),'Sofia Open_Special_Prizes.txt');
+  assert.equal(await readFile(await prizeDownload.path(),'utf8'),'\uFEFF'+prizeText);
+  await dialog.waitFor({state:'detached'});
   assert.deepEqual(errors, []);
   console.log('Shared Starting List, Pairings and Standings export dialogs passed. Pairings and Standings TXT preview, download and print matched. PDF printing and mobile controls passed.');
 } finally {
