@@ -94,6 +94,10 @@ function saveEvidence(label, data) {
 
 function recordFailure(kind, fixture) {
   stats.failures[kind] = (stats.failures[kind] || 0) + 1;
+  if (stats.failures[kind] === 1) console.error('First failure:', kind, JSON.stringify({
+    round: fixture.round, stage: fixture.stage, player: fixture.player,
+    criterion: fixture.criterion, expected: fixture.expected, actual: fixture.actual, error: fixture.error
+  }).slice(0,7000));
   if (stats.failures[kind] === 1) {
     const filename = kind.replace(/[^\w-]/g, '_');
     writeFileSync(resolve(AUDIT_ARTIFACTS, `${fileTag}-${filename}.json`), JSON.stringify(fixture, null, 2));
@@ -370,9 +374,152 @@ async function simulate({ entry: [name, count, rounds, draws = .33, accelerated 
     assert.ok(codes.every(Boolean));
     const ranks = expectedRanks(rows, history, codes);
     await verifyOutput(ranks, 'Swiss');
+    await auditSpecialPrizes('Swiss 300');
     saveEvidence('swiss-300-final', { players, history, ranks, reference: rows, seed });
   }
   stats.completedTournaments++;
+}
+
+async function auditSpecialPrizes(label) {
+  const snapshot = await page.evaluate(() => {
+    const t = getCurrentTournament();
+    const before = calculateFinalStandings().players.map(p=>[p.id,p.score,p.beta69FinalRank]);
+    const originalPlayers = structuredClone(t.players);
+    const originalConfig = structuredClone(t.specialPrizeConfig);
+    const oldResult = structuredClone(t.specialPrizeResult);
+    // Calendar-year age bands and inclusive rating ranges, with deliberate
+    // missing records, boundary ages/ratings, overlapping categories.
+    const years = [2018,2017,2016,2015,2014,2013,2012,2011,2008,2007,1961,1962,1976,1977,0,2000];
+    const ratings = [0,1399,1400,1499,1500,1599,1600,1699,1700,1799,1800,1899,1900,1999,2000,2400];
+    // Prize filters use registered values. Keep tournament ratings unchanged:
+    // use existing ratings for the real-field test, and cover exact boundaries
+    // on a separate fixture with deterministic ratings below.
+    t.players.forEach((p,i)=>{
+      const year=years[i%years.length];
+      p.birth=year?String(year)+'-06-15':'';
+      p.gender=['F','female','W','M',''][i%5];
+    });
+    const check = (places, ages, female, ranges) => {
+      t.specialPrizeConfig={places,ages,female,ratingRanges:ranges};
+      const st=calculateFinalStandings();
+      const rank=st.players.map(p=>{
+        const registered=t.players.find(x=>x.pairingNumber===p.id);
+        return {id:p.id,name:p.name,score:p.score,rank:p.beta69FinalRank,
+          birth:Number(String(registered.birth).slice(0,4))||0,
+          gender:String(registered.gender).toUpperCase(),rating:registered.rating};
+      });
+      const result=calculateSpecialPrizeGroups();
+      return {rank,config:structuredClone(t.specialPrizeConfig),groups:result.groups.map(g=>({
+        name:g.name,kind:g.kind,players:g.players.map(p=>({id:p.id,score:p.score,rank:p.beta69FinalRank}))
+      }))};
+    };
+    try{
+      const ranges=[{enabled:true,name:'Unrated',from:'0',to:'0'},
+        {enabled:true,name:'1400-1799',from:'1400',to:'1799'},
+        {enabled:true,name:'1800+',from:'1800',to:''},
+        {enabled:true,name:'All ratings',from:'',to:''}];
+      const tests=[
+        check(3,['U8','U10','U12','U14','U16','U18','U20','50+','65+'],true,ranges),
+        check(1,['U12','U18','50+'],true,ranges),
+        check(20,[],false,[{enabled:true,name:'No eligible ratings',from:'9000',to:'9999'}]),
+        check(3,[],false,[])
+      ];
+      t.specialPrizeConfig=tests[0].config;
+      renderSpecialPrizeSettings();
+      const text=buildSpecialPrizesText();
+      const originalPrint=window.print;
+      let html;
+      try{
+        window.print=()=>{};
+        printSpecialPrizesPdf();
+        html=document.getElementById('screenPrintReport').innerHTML;
+      }finally{setTimeout(()=>{window.print=originalPrint;},100);}
+      return {before,tests,text,html,ratings};
+    }finally{
+      t.players=originalPlayers;
+      t.specialPrizeConfig=originalConfig;
+      t.specialPrizeResult=oldResult;
+    }
+  });
+  const first=snapshot.tests[0];
+  const ids = list=>list.map(x=>x.id);
+  const verify = test=>{
+    const groups=[];
+    let lower=Infinity;
+    for(const age of [8,10,12,14,16,18,20].filter(a=>test.config.ages.includes('U'+a))){
+      const min=2026-age, max=lower;
+      groups.push(test.rank.filter(p=>p.birth>=min&&p.birth<max));
+      lower=min;
+    }
+    let upper=0;
+    for(const age of [65,50].filter(a=>test.config.ages.includes(a+'+'))){
+      const max=2026-age, min=upper;
+      groups.push(test.rank.filter(p=>p.birth>min&&p.birth<=max));
+      upper=max;
+    }
+    if(test.config.female)groups.push(test.rank.filter(p=>['F','FEMALE','W'].includes(p.gender)));
+    for(const range of test.config.ratingRanges.filter(r=>r.enabled)){
+      groups.push(test.rank.filter(p=>p.rating>=Number(range.from||0)&&p.rating<=Number(range.to||9999)));
+    }
+    assert.equal(test.groups.length,groups.length,label+' category count');
+    for(let i=0;i<groups.length;i++){
+      const expected=groups[i].slice(0,test.config.places);
+      assert.deepEqual(ids(test.groups[i].players),ids(expected),label+' '+test.groups[i].name);
+      stats.prizeChecks=(stats.prizeChecks||0)+1;
+      if(expected.length&&groups[i].length>expected.length&&
+        groups[i][expected.length].rank===expected.at(-1).rank){
+        (stats.prizeObservations||=[]).push({label,category:test.groups[i].name,issue:'shared overall rank straddles prize cutoff',rank:expected.at(-1).rank});
+      }
+    }
+  };
+  try{
+    snapshot.tests.forEach(verify);
+    assert.deepEqual(first.rank.map(p=>[p.id,p.score,p.rank]),snapshot.before,label+' prize metadata must not change standings');
+    for(const group of first.groups){
+      assert.ok(snapshot.text.includes(group.name),label+' TXT category');
+      assert.ok(snapshot.html.includes(group.name),label+' PDF category');
+      for(const player of group.players){
+        const name=first.rank.find(p=>p.id===player.id).name;
+        assert.ok(snapshot.text.includes(name),label+' TXT winner');
+        assert.ok(snapshot.html.includes(name),label+' PDF winner');
+      }
+    }
+    stats.prizeChecks=(stats.prizeChecks||0)+3;
+    console.log('Special prizes:', label, 'passed category filters and output membership');
+    saveEvidence(label.replace(/\s+/g,'-')+'-prizes',snapshot);
+  }catch(error){recordFailure('prizes-'+label,{error:error.stack||String(error),snapshot});}
+}
+
+async function auditPrizeBoundaries() {
+  const players = Array.from({length: 8},(_,i)=>({
+    name:'TEST ONLY Player '+String(i+1).padStart(3,'0'), localKey:'audit-'+(i+1),
+    pairingNumber:i+1,rating:[1800,1799,1400,1399,0,1900,1500,1600][i],
+    fed:'FID',attendance:'present',birth:['2018','2017','2016','2015','1961','1962','','1976'][i],
+    gender:['F','M','F','W','F','M','','F'][i]
+  }));
+  await setup(players,1,false);
+  await setRound(1,[[1,2,'½ - ½'],[3,4,'½ - ½'],[5,6,'½ - ½'],[7,8,'½ - ½']]);
+  const result=await page.evaluate(()=>{
+    const t=getCurrentTournament();
+    t.regulations.tieBreaks=[];
+    t.specialPrizeConfig={places:20,ages:['U8','U10','50+','65+'],female:true,ratingRanges:[
+      {enabled:true,name:'Inclusive',from:'1400',to:'1799'},
+      {enabled:true,name:'Unrated',from:'0',to:'0'},
+      {enabled:true,name:'Overlap',from:'1500',to:'1800'}]};
+    const get=()=>calculateSpecialPrizeGroups().groups.map(g=>({name:g.name,ids:g.players.map(p=>p.id),ranks:g.players.map(p=>p.beta69FinalRank)}));
+    const all=get();
+    t.specialPrizeConfig.places=1;
+    const one=get();
+    return {all,one};
+  });
+  const actual=result.all.map(g=>g.ids.sort((a,b)=>a-b));
+  assert.deepEqual(actual,[[1],[2,3],[5],[6,8],[1,3,4,5,8],[2,3,7,8],[5],[1,2,7,8]]);
+  stats.prizeChecks=(stats.prizeChecks||0)+8;
+  const shared=result.all.filter(g=>g.ids.length>1&&g.ranks.every(r=>r===g.ranks[0]));
+  assert.ok(shared.length>0,'Expected exact sporting ties in prize boundary fixture');
+  (stats.prizeObservations||=[]).push({label:'8-player exact tie fixture',issue:'fixed top-N output truncates tied candidates; overlapping awards are independent',categories:shared.map(g=>g.name)});
+  console.log('Special prize exact tie and rating/age boundary fixture:',JSON.stringify(result));
+  saveEvidence('prize-boundaries',result);
 }
 
 async function simulateRoundRobin20() {
@@ -443,8 +590,12 @@ async function simulateRoundRobin20() {
       }))};
     },{labels,fields,codes,stage});
     const sorted=actual.rows.map(p=>[p.id,p.rank]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
-    assert.deepEqual(sorted,expected, 'RR rank '+round+' '+stage);
-    assert.deepEqual(actual.sequence,codes.map(code=>labels[code]),'RR effective sequence');
+    if(JSON.stringify(sorted)!==JSON.stringify(expected)){
+      recordFailure('RR-ranking',{round,stage,expected,actual:sorted,players,history});
+    }
+    if(JSON.stringify(actual.sequence)!==JSON.stringify(codes.map(code=>labels[code]))){
+      recordFailure('RR-sequence',{round,stage,expected:codes.map(code=>labels[code]),actual:actual.sequence});
+    }
     stats.rankingChecks=(stats.rankingChecks||0)+1;
     for(const p of rows){
       const found=actual.rows.find(x=>x.id===p.id);
@@ -485,7 +636,9 @@ async function simulateRoundRobin20() {
     if(index+1===rounds){
       assert.equal(seen.size,190);
       assert.ok([...colors.values()].every(([w,b])=>Math.abs(w-b)===1));
-      await verifyOutput(final.expected,'Round Robin');
+      try { await verifyOutput(final.expected,'Round Robin'); }
+      catch(error){recordFailure('RR-exports',{error:error.stack||String(error)});}
+      await auditSpecialPrizes('Round Robin 20');
       saveEvidence('round-robin-20-final',{players,history,seed,ranks:final.expected,reference:final.rows,colors:[...colors]});
     }
   }
@@ -511,6 +664,8 @@ try {
     try{await simulateRoundRobin20();}
     catch(error){recordFailure('round-robin-simulation',{error:error.stack||String(error)});}
     if(stats.completedTournaments!==2)recordFailure('requested-incomplete',{completed:stats.completedTournaments});
+    try{await auditPrizeBoundaries();}
+    catch(error){recordFailure('prize-boundaries',{error:error.stack||String(error)});}
   }
 } finally {
   stats.rssBytes = process.memoryUsage().rss;
