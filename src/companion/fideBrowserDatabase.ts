@@ -509,8 +509,12 @@ export async function searchFideBrowserDatabaseWithMeta(
 
   if (options.signal?.aborted) return { players: [], remoteFailed: false };
 
-  const needsExactLookup = isCompleteFideId(q) && !localResults.some(player => String(player.fideId) === q);
-  if (trustedLocal && localIncludesUnrated && localResults.length > 0 && !needsExactLookup) {
+  const completeId = isCompleteFideId(q);
+  const localExact = completeId && localResults.some(player => String(player.fideId) === q);
+  const needsExactLookup = completeId && !localExact;
+  // A trusted monthly list can be incomplete for unrated names, but an
+  // exact ID already present in it needs no remote lookup.
+  if (trustedLocal && (localExact || (localIncludesUnrated && localResults.length > 0 && !needsExactLookup))) {
     return { players: rankFideSearchResults(q, localResults, tournamentType, safeLimit), remoteFailed: false };
   }
 
