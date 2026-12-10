@@ -190,6 +190,12 @@
   }
 
   function closeMore() {
+    const sheet = $('#cpMobileMoreSheet');
+    const wasOpen = sheet?.classList.contains('is-open');
+    if (wasOpen && sheet.contains(document.activeElement)) {
+      $('#cpMobileMoreButton')?.focus({ preventScroll: true });
+    }
+    if (sheet) sheet.inert = true;
     $('#cpMobileMoreBackdrop')?.classList.toggle('is-open', false);
     $('#cpMobileMoreSheet')?.classList.toggle('is-open', false);
     $('#cpMobileMoreSheet')?.setAttribute('aria-hidden', 'true');
@@ -201,9 +207,12 @@
     dismissToast();
     syncState();
     $('#cpMobileMoreBackdrop')?.classList.add('is-open');
-    $('#cpMobileMoreSheet')?.classList.add('is-open');
+    const sheet = $('#cpMobileMoreSheet');
+    if (sheet) sheet.inert = false;
+    sheet?.classList.add('is-open');
     $('#cpMobileMoreSheet')?.setAttribute('aria-hidden', 'false');
     $('#cpMobileMoreButton')?.setAttribute('aria-expanded', 'true');
+    sheet?.querySelector('.cp-mobile-more-close')?.focus({ preventScroll: true });
   }
 
   function invokeExistingNavigation(item, tab) {
@@ -303,6 +312,7 @@
     const backdrop = document.createElement('button');
     backdrop.id = 'cpMobileMoreBackdrop';
     backdrop.type = 'button';
+    backdrop.tabIndex = -1;
     backdrop.className = 'cp-mobile-more-backdrop';
     backdrop.setAttribute('aria-label', 'Close more sections');
     backdrop.addEventListener('click', closeMore);
@@ -310,6 +320,7 @@
     const sheet = document.createElement('section');
     sheet.id = 'cpMobileMoreSheet';
     sheet.className = 'cp-mobile-more-sheet';
+    sheet.inert = true;
     sheet.setAttribute('aria-label', 'More tournament sections');
     sheet.setAttribute('aria-hidden', 'true');
     sheet.innerHTML = '<div class="cp-mobile-more-handle" aria-hidden="true"></div><div class="cp-mobile-more-head"><strong>More</strong><button type="button" class="cp-mobile-more-close" aria-label="Close">×</button></div><div class="cp-mobile-more-list"></div>';
@@ -341,7 +352,9 @@
     $('#cpMobileMoreButton')?.setAttribute('aria-current', secondaryActive ? 'page' : 'false');
     MORE.forEach(item => {
       const button = $(`[data-cp-mobile-more-key="${item.key}"]`);
-      const locked = isDisabled(resolveTab(item));
+      const tab = resolveTab(item);
+      if (button) button.hidden = !tab;
+      const locked = isDisabled(tab);
       button?.classList.toggle('is-active', item.key === current.key);
       button?.classList.toggle('is-disabled', locked);
       button?.setAttribute('aria-label', locked ? `${item.label}, currently locked. Tap for details.` : item.label);
@@ -377,6 +390,7 @@
       }, 30);
     }, false);
     document.addEventListener('keydown', event => {
+      if (!media.matches) return;
       if (event.key === 'Escape') {
         closeMore();
         dismissToast();
