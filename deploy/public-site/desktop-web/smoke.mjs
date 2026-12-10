@@ -407,9 +407,9 @@ try {
   await page.locator('#createScreen').waitFor({state:'visible'});
   await page.evaluate(async () => { await openMyOnlineTournamentsFromNewDialog(); });
   const onlineBody = page.locator('#cpNewOnlineTournamentBody');
-  const originalOnlineRows = await onlineBody.innerHTML();
   await onlineBody.evaluate(body => {
-    body.innerHTML = '';
+    window.__cpSmokeOnlineRows = Array.from(body.childNodes);
+    body.replaceChildren();
     for (const name of ['Sofia test fixture', 'Karlovo test fixture']) {
       const row = body.insertRow();
       const cell = row.insertCell();
@@ -430,7 +430,10 @@ try {
   assert.equal(await onlineBody.locator('tr:visible').count(), 0);
   await tournamentSearch.fill('');
   assert.equal(await onlineBody.locator('tr:visible').count(), 2);
-  await onlineBody.evaluate((body, original) => { body.innerHTML = original; }, originalOnlineRows);
+  await onlineBody.evaluate(body => {
+    body.replaceChildren(...window.__cpSmokeOnlineRows);
+    delete window.__cpSmokeOnlineRows;
+  });
   await page.evaluate(() => closeNewTournamentDialog());
   await page.locator('#createScreen').waitFor({state:'hidden'});
   await page.setViewportSize({ width: 1440, height: 920 });
