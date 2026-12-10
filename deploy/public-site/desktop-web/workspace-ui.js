@@ -238,6 +238,19 @@
       if (searchWrap) subLeft.appendChild(searchWrap);
       if (searchInfo) subLeft.appendChild(searchInfo);
 
+      // Phone-only view preference; original rows and result handlers stay intact.
+      const phoneView = make('button', 'cp-ws-phone-pairing-view', 'Table view');
+      phoneView.type = 'button';
+      phoneView.id = 'cpPhonePairingView';
+      phoneView.setAttribute('aria-pressed', 'false');
+      phoneView.title = 'Switch between compact board cards and the full pairing table';
+      phoneView.addEventListener('click', () => {
+        const tableMode = pairings.classList.toggle('cp-ws-phone-table');
+        phoneView.textContent = tableMode ? 'Card view' : 'Table view';
+        phoneView.setAttribute('aria-pressed', String(tableMode));
+      });
+      subLeft.appendChild(phoneView);
+
       const subRight = make('div', 'cp-ws-subbar-group cp-ws-pairings-danger-group');
       const importBtn = toolbar ? qs('button[onclick*="trfResultsImportFile"]', toolbar) : null;
       const importInput = byId('trfResultsImportFile');

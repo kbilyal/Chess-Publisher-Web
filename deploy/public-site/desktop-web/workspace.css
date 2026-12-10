@@ -4116,3 +4116,139 @@ button[onclick*="showFideComplianceLog"],
     --cp-standings-focus-height: max(70dvh, calc(var(--cp-standings-normal-height, 220px) + 48px));
   }
 }
+
+
+/* Mobile board cards — same original table rows, selection and result dock.
+   Full table remains available; manual pairing always uses the native table. */
+.cp-ws-phone-pairing-view { display: none !important; }
+@supports selector(:has(*)) {
+  @media screen and (max-width: 768px) {
+    #appWindow #pairings:not(:has(#manualDeleteHead:not(.hidden))) .cp-ws-phone-pairing-view {
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px !important;
+      padding-inline: 12px;
+      touch-action: manipulation;
+      white-space: nowrap;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) {
+      display: block !important;
+      box-sizing: border-box;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      border: 0 !important;
+      padding: 6px !important;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) thead {
+      position: absolute !important;
+      width: 1px !important;
+      height: 1px !important;
+      overflow: hidden !important;
+      clip-path: inset(50%);
+      white-space: nowrap !important;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tbody {
+      display: block !important;
+      width: 100% !important;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr[data-board-index]:not([hidden]):not(.cp-search-hidden) {
+      display: grid !important;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-rows: auto auto auto;
+      gap: 2px 6px;
+      box-sizing: border-box;
+      width: 100% !important;
+      min-width: 0 !important;
+      margin: 0 0 6px !important;
+      padding: 6px !important;
+      border: 1px solid #d5dce7 !important;
+      border-radius: 9px;
+      background: #fff !important;
+      color: #172b4d !important;
+      touch-action: manipulation;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr[data-board-index]:is([hidden],.cp-search-hidden) {
+      display: none !important;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr.live-selected {
+      border-color: #2563eb !important;
+      box-shadow: inset 0 0 0 1px #2563eb;
+      background: #f0f6ff !important;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr[data-board-index] > td {
+      display: block !important;
+      box-sizing: border-box;
+      width: auto !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      padding: 3px 4px !important;
+      border: 0 !important;
+      background: transparent !important;
+      color: inherit !important;
+      text-align: left !important;
+      white-space: normal !important;
+      overflow: visible !important;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr[data-board-index] > .board-cell {
+      grid-area: 1 / 1 / 2 / 3;
+      display: flex !important;
+      align-items: center;
+      gap: 6px;
+      font-size: 15px !important;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .board-cell::before {
+      content: "Board";
+      font-size: 12px;
+      color: #475569;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .result-cell {
+      grid-area: 1 / 3 / 2 / 5;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .result-display {
+      width: 100% !important;
+      min-height: 44px !important;
+      height: auto !important;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .white-player-cell {
+      grid-area: 2 / 1 / 3 / 3;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .black-player-cell {
+      grid-area: 2 / 3 / 3 / 5;
+      border-left: 1px solid #d5dce7 !important;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .player-cell::before {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #475569;
+      margin-bottom: 3px;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .white-player-cell::before { content: "White"; }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .black-player-cell::before { content: "Black"; }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .locked-player {
+      min-width: 0 !important;
+      max-width: 100% !important;
+      white-space: normal !important;
+      overflow-wrap: anywhere !important;
+      font-size: 14px !important;
+      line-height: 1.35 !important;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr[data-board-index] > :is(.points-cell,.rating-cell) {
+      font-size: 12px !important;
+      color: #475569 !important;
+      overflow-wrap: anywhere;
+      line-height: 1.3;
+    }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .points-cell:nth-child(3) { grid-area: 3 / 1 / 4 / 2; }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .rating-cell:nth-child(4) { grid-area: 3 / 2 / 4 / 3; }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .points-cell:nth-child(7) { grid-area: 3 / 3 / 4 / 4; }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .rating-cell:nth-child(8) { grid-area: 3 / 4 / 4 / 5; }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .points-cell:not(:empty)::before { content: "Pts "; }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) .rating-cell:not(:empty)::before { content: "Rtg "; }
+    #appWindow #pairings:not(.cp-ws-phone-table) .live-pairing-table:not(:has(#manualDeleteHead:not(.hidden))) tr[data-board-index] > .manual-delete-cell.hidden {
+      display: none !important;
+    }
+  }
+}

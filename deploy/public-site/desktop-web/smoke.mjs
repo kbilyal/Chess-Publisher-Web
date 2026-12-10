@@ -559,6 +559,34 @@ try {
           const heights = await page.locator('#pairings aside.result-palette .result-main-action').evaluateAll(nodes =>
             nodes.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().height));
           assert.ok(heights.length >= 3 && heights.every(h => h >= 52), 'Primary mobile score targets must be at least 52px');
+          const view = page.locator('#cpPhonePairingView');
+          const rows = page.locator('#livePairingsBody tr[data-board-index]:visible');
+          assert.ok(await view.isVisible(), 'Phone pairing view switch must be available');
+          assert.ok(await rows.count() > 0, 'Mobile pairing fixture needs at least one visible board');
+          const row = rows.first();
+          const before = await row.textContent();
+          const card = await row.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            const white = el.querySelector('.white-player-cell').getBoundingClientRect();
+            const black = el.querySelector('.black-player-cell').getBoundingClientRect();
+            const result = el.querySelector('.result-display').getBoundingClientRect();
+            const table = el.closest('table');
+            const wrap = table.closest('.live-pairing-table-wrap');
+            return { display: getComputedStyle(el).display,
+              inside: [white,black,result].every(r => r.left >= rect.left - 1 && r.right <= rect.right + 1),
+              resultHeight: result.height, overflow: wrap.scrollWidth - wrap.clientWidth };
+          });
+          assert.equal(card.display, 'grid', 'Phone should start in card view');
+          assert.ok(card.inside && card.resultHeight >= 44 && card.overflow <= 2, `Phone board content clipped at ${vp.width}px: ${JSON.stringify(card)}`);
+          await view.click();
+          assert.equal(await view.getAttribute('aria-pressed'), 'true');
+          assert.notEqual(await row.evaluate(el => getComputedStyle(el).display), 'grid');
+          assert.equal(await row.textContent(), before, 'Switching views must preserve the board data');
+          await view.click();
+          assert.equal(await view.getAttribute('aria-pressed'), 'false');
+          assert.equal(await row.evaluate(el => getComputedStyle(el).display), 'grid');
+          assert.equal(await row.textContent(), before);
+
         }
         if (pageId === 'registration') {
           const heights = await page.locator('#registration .cp-reg-mobile-pane-btn').evaluateAll(nodes =>
