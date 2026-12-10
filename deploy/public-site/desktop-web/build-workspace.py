@@ -2347,6 +2347,21 @@ html = replace_once(
     }""",
 )
 
+# Web standings use numeric places, including exact shared places.
+# Keep the pinned rank policy, sorting, printed reports and plain text intact.
+html = replace_once(
+    html,
+    '''      const rankDisplay=tournamentComplete
+        ? (i===0?"🥇":i===1?"🥈":i===2?"🥉":i+1)
+        : i+1;''',
+    "      const rankDisplay=i+1;",
+)
+html = replace_once(
+    html,
+    "cell.textContent=(r===1?'🥇':r===2?'🥈':r===3?'🥉':String(r));",
+    "cell.textContent=String(r);",
+)
+
 # Clean up export button labels without changing any onclick handlers or functionality.
 for before, after in (
     ('<button class="report-export-button" onclick="exportGeneralTxt()">TXT Print</button>', '<button class="report-export-button" onclick="exportGeneralTxt()">TXT</button>'),
