@@ -87,6 +87,9 @@ test('Direct Encounter values and sporting ranks follow the configured priority'
   assert.deepEqual(ranked.map(row => [row.id, row.standingRank, getStandingTieBreakValue(row, de)]),
     [[1, 1, 2], [2, 2, 1], [3, 3, 0]]);
   assert.deepEqual(sortStandingsWithTieBreaks(rows, [de]).map(row => row.standingRank), [1, 1, 1]);
+  const deIncludingForfeits = 'Direct Encounter including forfeits (DE/P) [81]';
+  assert.deepEqual(sortStandingsWithTieBreaks(rows, [bh, de, deIncludingForfeits])
+    .map(row => getStandingTieBreakValue(row, deIncludingForfeits)), [0, 0, 0]);
 });
 
 test('CSV and Hub keep shared sporting places after a reload', () => {

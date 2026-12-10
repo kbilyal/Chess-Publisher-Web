@@ -677,7 +677,8 @@ export function getStandingTieBreakValue(player: PlayerRoundState, tieName: stri
   if (text.includes('Sonneborn-Berger Cut-2')) return Number(player.sonnebornCut2 || 0);
   if (text.includes('Sonneborn-Berger')) return Number(player.sonneborn || 0);
 
-  if (/Direct Encounter/i.test(text)) return player.directEncounterByCriterion?.[text] ?? player.directEncounter ?? 0;
+  if (/Direct Encounter/i.test(text)) return player.directEncounterByCriterion
+    ? player.directEncounterByCriterion[text] ?? 0 : player.directEncounter ?? 0;
   if (text.includes('Average of Opponents\' Buchholz')) return Number(player.averageOpponentsBuchholz || 0);
   if (/Average Rating of Opponents.*(?:Cut-1|ARO[-/]C1)/i.test(text)) return Number(player.aroCut1 || 0);
   if (text.includes('Average Rating of Opponents')) return Number(player.aro || 0);

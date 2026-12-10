@@ -2470,11 +2470,11 @@ html = replace_once(
 )
 html = replace_once(
     html, '  if(id===11 || id===81) return Number(player.directEncounter)||0;',
-    '  if(id===11 || id===81) return Number(player.directEncounterByCriterion?.[tie] ?? player.directEncounter)||0;',
+    '  if(id===11 || id===81) return Number(player.directEncounterByCriterion ? player.directEncounterByCriterion[tie] : player.directEncounter)||0;',
 )
 html = replace_once(
     html, "if(d==='DE/P')return Number(player.directEncounter)||0;",
-    "if(d==='DE/P')return Number(player.directEncounterByCriterion?.[tie] ?? player.directEncounter)||0;",
+    "if(d==='DE/P')return Number(player.directEncounterByCriterion ? player.directEncounterByCriterion[tie] : player.directEncounter)||0;",
 )
 html = replace_once(
     html, '''  function officiallyEqual(a,b,ties){

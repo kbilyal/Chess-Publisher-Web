@@ -358,9 +358,12 @@ export async function runGolden(page, { setup, setRound, standings, recordFailur
       const get = ties => cpBeta69.applyPolicy({
         players: sortStandingsByTieBreakPriority(structuredClone(rows), ties), tieList: ties
       }).players.map(row => [row.id, row.beta69FinalRank]);
-      return [get([bh, tie]), get([tie])];
+      const secondDE = 'Direct Encounter including forfeits (DE/P) [81]';
+      const secondary = sortStandingsByTieBreakPriority(structuredClone(rows), [bh, tie, secondDE])
+        .map(row => standingTieBreakValue(row, secondDE));
+      return { priority: get([bh, tie]), cyclic: get([tie]), secondary };
     });
-    assert.deepEqual(actual, [[[1, 1], [2, 2], [3, 3]], [[1, 1], [2, 1], [3, 1]]]);
+    assert.deepEqual(actual, { priority: [[1, 1], [2, 2], [3, 3]], cyclic: [[1, 1], [2, 1], [3, 1]], secondary: [0, 0, 0] });
   });
   return { goldenPassed, goldenFailed };
 }
