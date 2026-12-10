@@ -4076,14 +4076,23 @@ button[onclick*="showFideComplianceLog"],
   #standings.cp-ws-standings-expanded > :not(.cp-ws-standings-main):not(.cp-ws-command-strip):not(.current-row) {
     display: none !important;
   }
+  #appWindow #standings.cp-ws-standings-expanded {
+    overflow-y: auto !important;
+  }
   #appWindow #standings.cp-ws-standings-expanded .cp-ws-standings-main {
-    flex: 1 0 auto !important;
-    min-height: min(440px, 60dvh) !important;
-    height: auto;
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
   }
   #appWindow #standings.cp-ws-standings-expanded .cp-ws-standings-main .table-frame {
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
+    /* Size the actual scrollport. Flexing a card with auto height can
+       shrink the table when its header wraps on a narrow phone. */
+    --cp-standings-focus-height: max(65dvh, calc(var(--cp-standings-normal-height, 220px) + 48px));
+    flex: 0 0 auto !important;
+    box-sizing: border-box;
+    height: var(--cp-standings-focus-height) !important;
+    min-height: var(--cp-standings-focus-height) !important;
     max-height: none !important;
     overflow: auto !important;
   }
@@ -4103,7 +4112,7 @@ button[onclick*="showFideComplianceLog"],
   #appWindow #standings.cp-ws-standings-expanded .cp-ws-strip-left {
     display: none !important;
   }
-  #appWindow #standings.cp-ws-standings-expanded .cp-ws-standings-main {
-    min-height: 75dvh !important;
+  #appWindow #standings.cp-ws-standings-expanded .cp-ws-standings-main .table-frame {
+    --cp-standings-focus-height: max(70dvh, calc(var(--cp-standings-normal-height, 220px) + 48px));
   }
 }
