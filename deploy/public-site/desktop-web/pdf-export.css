@@ -410,3 +410,9 @@
   #screenPrintReport .cp-print-layout .final-txt-pre { font-size: var(--cp-txt-font, 9pt) !important; font-family: "Courier New", Consolas, monospace !important; line-height: 1.25; tab-size: 4; max-width: 100%; }
   #screenPrintReport .cp-legacy-print-document :is(.print-kv,.print-pre) { break-inside: auto; }
 }
+
+
+.cp-txt-paper pre.cp-txt-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media print {
+  #screenPrintReport .cp-print-layout .final-txt-pre.cp-txt-wrap { white-space: pre-wrap !important; overflow-wrap: anywhere !important; }
+}
