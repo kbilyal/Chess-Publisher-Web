@@ -1862,6 +1862,47 @@ try {
   }));
   assert.deepEqual(receivedRoster.numbers, [...pairedTournament.players.map(player => player.pairingNumber), updatedRoster.players.length]);
   assert.deepEqual(receivedRoster.boards, pairedTournament.pairings.liveBoards['1']);
+  // Opt-in mobile-first shell: use the existing isolated authenticated
+  // fixture; do not make results changes or publish.
+  await lateReader.setViewportSize({width:390,height:844});
+  await lateReader.goto(new URL(`workspace.html?cloudTournamentId=${inboundRow.tournament.id}&mobileShell=preview`,url).href);
+  await lateReader.locator('#appWindow.cp-mf-preview .cp-mf-nav').waitFor();
+  await lateReader.waitForFunction(() => getCurrentTournament()?.players.some(player => player.name === 'Cloud Late Entry'));
+  const mobileNav = lateReader.locator('.cp-mf-nav');
+  assert.equal(await mobileNav.locator('button').count(),5);
+  assert.equal(await lateReader.locator('#appWindow > .tabs').isVisible(),false);
+  assert.equal(await lateReader.locator('#classicMenuBar').isVisible(),false);
+  await lateReader.locator('.cp-mf-tools').click();
+  assert.ok(await lateReader.locator('#classicMenuBar').isVisible());
+  await lateReader.locator('.cp-mf-tools').click();
+  for (const width of [320,390,430,768]) {
+    await lateReader.setViewportSize({width,height:844});
+    const layout = await mobileNav.evaluate(nav => {
+      const bounds = nav.getBoundingClientRect();
+      return [...nav.querySelectorAll('button')].every(button => {
+        const rect = button.getBoundingClientRect();
+        const label = button.querySelector('span').getBoundingClientRect();
+        return rect.height >= 44 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 &&
+          label.left >= rect.left - 1 && label.right <= rect.right + 1 && label.bottom <= rect.bottom + 1;
+      });
+    });
+    assert.ok(layout,'Mobile-first nav must fit at '+width+'px');
+  }
+  await lateReader.setViewportSize({width:390,height:844});
+  for (const [pageId,label] of [['registration','Players'],['pairings','Pairings'],['standings','Standings'],['main','Setup']]) {
+    const button = mobileNav.getByRole('button',{name:label,exact:true});
+    if (await button.isDisabled()) continue;
+    await button.click();
+    await lateReader.locator('#'+pageId+'.active').waitFor();
+    assert.equal(await button.getAttribute('aria-current'),'page');
+  }
+  await mobileNav.getByRole('button',{name:'More',exact:true}).click();
+  await lateReader.locator('.cp-mf-sheet').getByRole('button',{name:'Schedule'}).click();
+  await lateReader.locator('#schedule.active').waitFor();
+  assert.equal(await lateReader.locator('.cp-mf-sheet').isVisible(),false);
+  await lateReader.setViewportSize({width:1440,height:920});
+  assert.equal(await mobileNav.isVisible(),false);
+  assert.ok(await lateReader.locator('#appWindow > .tabs').isVisible());
   await lateReader.close();
 
   console.log('Full Google-only Web workspace smoke suite passed.');
