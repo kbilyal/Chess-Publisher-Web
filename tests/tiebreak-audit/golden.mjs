@@ -158,6 +158,16 @@ export async function runGolden(page, { setup, setRound, standings, recordFailur
     assert.equal(result.check?.state, 'pass', JSON.stringify(result));
     assert.deepEqual(result.check.mismatches, []);
     saveEvidence('checker-interim-cap', { title: 'TEST ONLY', regulation: '16.4.2', ...result });
+    // Deliberately submit the old wrong expectation through the same independent checker.
+    const rejected = await page.evaluate(async payload => {
+      payload.expected.find(row => row.startNo === 1).values.BH = 0.5;
+      const response = await window.cpDesktopWebEngine('/tiebreak-checker/check', {
+        body: JSON.stringify(payload)
+      });
+      return response.json();
+    }, result.payload);
+    assert.equal(rejected.state, 'fail', JSON.stringify(rejected));
+    assert.match(rejected.mismatches.join(' '), /StartNo 1.*BH: 0\.5 \/ Gacrux 1(?:\.0+)?/);
   });
 
   await check('Article 16.4.2 checker final-round cap', async () => {
