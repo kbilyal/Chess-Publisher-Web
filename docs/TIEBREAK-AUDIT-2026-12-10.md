@@ -111,3 +111,17 @@ For the native lane, install NetworkX in the Python environment used by `AUDIT_P
 ## Changed areas
 
 The organizer patches are in `deploy/public-site/desktop-web/build-workspace.py`. The React calculation and shared-rank consumers are in `src/engine/tiebreaks.ts`, `src/types.ts`, `src/components/StandingsTab.tsx`, `src/components/PrintDocumentModal.tsx`, `src/engine/exportFormats.ts` and `src/cloud/publicHubSnapshot.ts`. The simulator, independent reference, official rating tables and golden fixtures are under `tests/tiebreak-audit/`. Test entry points are defined in `package.json` and `.github/workflows/tiebreak-audit.yml`. Gacrux, BBP and checker core files are outside the diff.
+
+
+## Post-audit remediation candidate — verification pending
+
+The original report above preserves the evidence from the initial audit. Follow-up changes on this draft branch:
+
+- CP-TB-2026-01: pin the same Gacrux upstream commit and apply Article 16.4.2 only to a separate standings-checker module. The original `gacrux/tiebreak.py` and pairing source remain byte-for-byte upstream. The generated ZIP includes the local patch identifier and upstream SHA. Build fails if the exact patch context changes.
+- Browser golden fixtures now require interim BH = 1 for the PAB in Round 1 of 5, final BH = 0.5 for a one-round event, and rejection of a deliberately wrong interim expectation. The checker still calculates its own values.
+- The TypeScript integrity checker no longer flags Progressive Score as obsolete; Article 7.5 allows it.
+- Browser adapter candidate limit is 500, with the full 500-player 13-round tournament required in the Chromium named CI lane, rather than a native substitute.
+- The Companion FIDE fallback browser test now matches the exact rendered status message (the old test expected “or”, while the component says “and”). The forced API failure, actual local database results, exact-ID and directory fallback assertions remain.
+- The Companion production-candidate protected-core rule has not been weakened. Its broad `src/engine/` exclusion remains an unresolved release-policy blocker for this audit. Native Safari and Windows Desktop acceptance are still outstanding.
+
+**FINAL GATE: BLOCKED pending results and protected-core/native acceptance.** None of the follow-up changes is certified by the earlier audit results. No merge or deployment was performed by this remediation.
