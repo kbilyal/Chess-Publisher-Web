@@ -362,7 +362,82 @@
     });
   }
 
+
+  // Phone-only workflow shortcuts. The existing row and result handlers
+  // remain the sole owners of player selection and result changes.
+  function enhanceFideRows() {
+    const list = $('#fideResults');
+    if (!list) return;
+    list.querySelectorAll('.fide-item').forEach(row => {
+      if (row.querySelector('.cp-mobile-fide-add') || typeof row.ondblclick !== 'function') return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cp-mobile-fide-add';
+      button.textContent = 'Add';
+      button.setAttribute('aria-label', 'Add ' + (row.querySelector('.fide-name')?.textContent || 'player'));
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        if (!media.matches) return;
+        row.dispatchEvent(new MouseEvent('dblclick', { bubbles: false, cancelable: true }));
+      });
+      button.addEventListener('dblclick', event => event.stopPropagation());
+      row.appendChild(button);
+    });
+  }
+
+  function updateFideHeading() {
+    const heading = $('#registration .fide-results-title > span:first-child');
+    if (!heading) return;
+    if (!heading.dataset.cpMobileOriginalLabel) heading.dataset.cpMobileOriginalLabel = heading.textContent;
+    heading.textContent = media.matches ? 'FIDE database results (tap Add)' : heading.dataset.cpMobileOriginalLabel;
+  }
+
+  function installMobileWorkflow() {
+    const list = $('#fideResults');
+    if (list) {
+      enhanceFideRows();
+      new MutationObserver(enhanceFideRows).observe(list, { childList: true });
+    }
+    updateFideHeading();
+    const palette = $('#pairings .result-palette');
+    if (palette && !palette.querySelector('.cp-mobile-back-to-boards')) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'cp-mobile-back-to-boards';
+      back.textContent = 'Back to boards';
+      back.addEventListener('click', () => {
+        if (!media.matches) return;
+        const board = $('#livePairingsBody tr.live-selected') || $('#pairings .live-pairing-table-wrap');
+        board?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
+      });
+      palette.prepend(back);
+    }
+    document.addEventListener('click', event => {
+      if (!media.matches || !event.target?.closest?.('#livePairingsBody .result-display')) return;
+      window.requestAnimationFrame(() => {
+        if (!media.matches) return;
+        $('#pairings .result-main-grid')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+      });
+    });
+  }
+
+  function updateMobileKeyboard() {
+    const viewport = window.visualViewport;
+    const field = document.activeElement;
+    const editing = field?.matches?.('textarea,input:not([type]),input[type="text"],input[type="search"],input[type="number"],input[type="email"],input[type="tel"],input[type="password"],input[type="url"],[contenteditable="true"]');
+    const keyboard = media.matches && editing && viewport && Math.abs(viewport.scale - 1) < 0.02 && window.innerHeight - viewport.height > 120;
+    if (keyboard) {
+      root.dataset.cpMobileKeyboard = '1';
+      root.style.setProperty('--cpm-visible-height', Math.floor(viewport.height) + 'px');
+    } else {
+      delete root.dataset.cpMobileKeyboard;
+      root.style.removeProperty('--cpm-visible-height');
+    }
+  }
+
   function handleViewportChange() {
+    updateFideHeading();
+    updateMobileKeyboard();
     ensureShell();
     isolateLegacyTabsForPhone();
     syncVisiblePageGuard();
@@ -381,6 +456,11 @@
     syncState();
     watchPageClasses();
     watchDialogText();
+    installMobileWorkflow();
+    window.visualViewport?.addEventListener('resize', updateMobileKeyboard);
+    window.addEventListener('resize', updateMobileKeyboard);
+    document.addEventListener('focusin', updateMobileKeyboard);
+    document.addEventListener('focusout', () => window.requestAnimationFrame(updateMobileKeyboard));
     document.addEventListener('click', event => {
       if (!media.matches || !event.target?.closest?.('#appWindow > .tabs > .tab')) return;
       window.setTimeout(() => {
