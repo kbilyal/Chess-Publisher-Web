@@ -407,6 +407,10 @@
       const genSpBtn = spToolbar ? qs('button[onclick*="generateSpecialPrizes"]', spToolbar) : null;
       const spTxtBtn = spToolbar ? qs('button[onclick*="printSpecialPrizesTxt"]', spToolbar) : null;
       const spPdfBtn = spToolbar ? qs('button[onclick*="printSpecialPrizesPdf"]', spToolbar) : null;
+      // Use the shared preview/print dialog; unresolved ties are informative only.
+      if (spTxtBtn) spTxtBtn.onclick = () => window.openSpecialPrizeExportDialog('txt');
+      if (spPdfBtn) spPdfBtn.onclick = () => window.openSpecialPrizeExportDialog('pdf');
+
       const spPlacesLabel = byId('specialPrizePlaces')?.closest('label');
       if (genSpBtn) genSpBtn.classList.add('cp-ws-btn-secondary');
 
