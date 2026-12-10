@@ -296,6 +296,45 @@
         if (mainGrid) mainGrid.insertAdjacentElement('afterend', moreBtn);
         else palette.appendChild(moreBtn);
       }
+      if (palette && !byId('cpPhoneBoardNavigation')) {
+        const nav = make('div', 'cp-ws-phone-board-nav');
+        nav.id = 'cpPhoneBoardNavigation';
+        nav.setAttribute('role', 'group');
+        nav.setAttribute('aria-label', 'Navigate visible boards');
+        const prev = make('button', 'cp-ws-phone-board-step', '‹ Previous');
+        const next = make('button', 'cp-ws-phone-board-step', 'Next ›');
+        prev.type = next.type = 'button';
+        const visibleRows = () => qsa('#livePairingsBody tr[data-board-index]', pairings)
+          .filter(row => !row.hidden && !row.classList.contains('cp-search-hidden'));
+        function target(delta) {
+          const rows = visibleRows();
+          const index = rows.findIndex(row => row.classList.contains('live-selected'));
+          return index < 0 ? (delta > 0 ? rows[0] : null) : rows[index + delta];
+        }
+        function sync() {
+          prev.disabled = !target(-1);
+          next.disabled = !target(1);
+        }
+        function step(delta) {
+          const row = target(delta);
+          if (!row) return;
+          row.click();
+          row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          sync();
+        }
+        prev.addEventListener('click', () => step(-1));
+        next.addEventListener('click', () => step(1));
+        nav.append(prev, next);
+        const mainGrid = qs('.result-main-grid', palette);
+        if (mainGrid) mainGrid.insertAdjacentElement('beforebegin', nav);
+        else palette.appendChild(nav);
+        const body = byId('livePairingsBody');
+        if (body) {
+          const observer = new MutationObserver(sync);
+          observer.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+        }
+        sync();
+      }
     }
 
     // Compact 1-Row Pairing Engine Strip
