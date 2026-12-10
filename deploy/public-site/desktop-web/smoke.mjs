@@ -540,13 +540,15 @@ try {
         assert.equal(await search.inputValue(), initialSearch);
         assert.equal(await page.locator('#standings > .cp-ws-command-strip .cp-ws-export-segmented').isVisible(), true);
         const expandedHeight = await table.evaluate(el => el.getBoundingClientRect().height);
-        assert.ok(expandedHeight + 2 >= normalHeight, `Expanded standings shrank at ${vp.width}px: ${normalHeight} -> ${expandedHeight}`);
+        assert.ok(expandedHeight >= normalHeight + 32, `Expanded standings did not grow at ${vp.width}px: ${normalHeight} -> ${expandedHeight}`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 2));
         if (phone) assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().height >= 44));
         await toggle.click();
         assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
         assert.equal(await prizes.isVisible(), prizeVisibility);
         assert.equal(await table.locator('tbody').innerText(), initialRows);
+        const restoredHeight = await table.evaluate(el => el.getBoundingClientRect().height);
+        assert.ok(Math.abs(restoredHeight - normalHeight) <= 2, `Standings restore height differs at ${vp.width}px: ${normalHeight} -> ${restoredHeight}`);
       }
       const polish = await page.evaluate(() => getComputedStyle(document.getElementById('appWindow')).getPropertyValue('--cp-mobile-ui-polish').trim());
       assert.equal(polish, phone ? '1' : '', `${vp.width}px mobile styling must not leak into desktop`);
