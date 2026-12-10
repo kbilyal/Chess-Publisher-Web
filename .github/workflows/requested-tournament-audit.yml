@@ -1,0 +1,49 @@
+name: Requested 300 Swiss and 20 Round Robin audit
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/requested-tournament-audit.yml'
+      - 'tests/tiebreak-audit/simulate.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  requested:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/audit-playwright" --no-save playwright@1.58.2
+          "$RUNNER_TEMP/audit-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Build exact audited workspace
+        run: |
+          bash deploy/public-site/pairing-preview/build.sh "$RUNNER_TEMP/browser-engine"
+          bash deploy/public-site/desktop-web/build.sh "$RUNNER_TEMP/site/app" "$RUNNER_TEMP/browser-engine"
+      - name: Simulate both tournaments in isolated browser
+        env:
+          AUDIT_MODE: requested
+          AUDIT_PLAYWRIGHT: ${{ runner.temp }}/audit-playwright
+          AUDIT_ARTIFACTS: ${{ runner.temp }}/requested-audit
+        run: |
+          mkdir -p "$AUDIT_ARTIFACTS"
+          python -m http.server 8793 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > "$AUDIT_ARTIFACTS/http.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --silent --fail --retry 5 --retry-connrefused http://127.0.0.1:8793/app/ > /dev/null
+          node tests/tiebreak-audit/simulate.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: requested-tournament-audit
+          path: ${{ runner.temp }}/requested-audit/
