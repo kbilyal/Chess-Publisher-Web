@@ -33,6 +33,7 @@ const named = [
 const specs = named.map((entry, i) => ({ entry, seed: i + 1 })).filter(({ seed }) =>
   AUDIT_MODE === 'named' || (AUDIT_MODE === 'extreme' && seed === 9) ||
   (AUDIT_MODE === 'supported' && seed !== 9) || (AUDIT_MODE === 'performance' && (seed === 7 || seed === 8)));
+if (AUDIT_MODE === 'requested') specs.push({ seed: 30020, entry: ['requested Swiss', 300, 9] });
 for (let seed = +AUDIT_SEED; seed < +AUDIT_SEED + +AUDIT_COUNT; seed++) {
   const random = generator(seed);
   specs.push({ seed, entry: ['random', 8 + Math.floor(random() * 15), 3 + Math.floor(random() * 3), random() * .8] });
@@ -93,6 +94,10 @@ function saveEvidence(label, data) {
 
 function recordFailure(kind, fixture) {
   stats.failures[kind] = (stats.failures[kind] || 0) + 1;
+  if (stats.failures[kind] === 1) console.error('First failure:', kind, JSON.stringify({
+    round: fixture.round, stage: fixture.stage, player: fixture.player,
+    criterion: fixture.criterion, expected: fixture.expected, actual: fixture.actual, error: fixture.error
+  }).slice(0,7000));
   if (stats.failures[kind] === 1) {
     const filename = kind.replace(/[^\w-]/g, '_');
     writeFileSync(resolve(AUDIT_ARTIFACTS, `${fileTag}-${filename}.json`), JSON.stringify(fixture, null, 2));
@@ -125,7 +130,7 @@ const rankingCriteria = {
   WIN: 'Greater number of victories (WIN) [68]'
 };
 
-function expectedRanks(rows, history, codes) {
+function expectedRanks(rows, history, codes, swiss = true) {
   function split(players, value) {
     const buckets = Map.groupBy(players, value);
     return [...buckets.entries()].sort(([a], [b]) => b - a).map(([, group]) => group);
@@ -138,9 +143,9 @@ function expectedRanks(rows, history, codes) {
     groups = groups.flatMap(group => {
       if (group.length < 2) return [group];
       if (code !== 'DE') return split(group, row => row.values[code]);
-      if (group.length > 5) throw new RangeError('Choose a numeric sequence for the large tie group');
+      if (swiss && group.length > 5) throw new RangeError('Choose a numeric sequence for the large tie group');
       const byId = new Map(group.map(row => [row.id, row]));
-      return referenceEncounter([...byId.keys()], games).map(bucket => bucket.map(id => byId.get(id)));
+      return referenceEncounter([...byId.keys()], games, swiss).map(bucket => bucket.map(id => byId.get(id)));
     });
   }
   let rank = 1;
@@ -217,6 +222,31 @@ async function standings(round, players, history, size, seed, stage) {
         regulation: criterion === 'PS' ? '7.5' : criterion === 'REP' ? '7.6' : criterion.startsWith('ARO') ? '10.1/14.1' : '7–9, 14, 16' });
     }
   }
+}
+
+async function verifyOutput(expected, label) {
+  const actual = await page.evaluate(() => {
+    const t = getCurrentTournament();
+    const st = calculateFinalStandings();
+    const hub = ChessPublisherHubSnapshot.buildSnapshot({
+      tournament: t, standings: st, tournamentName: data.currentTournament,
+      localTournamentId: 'test-only', clientVersion: 'audit', tieBreakValueFn: standingTieBreakValue
+    });
+    const text = cpBeta69.buildFixedText(st);
+    return {
+      ranks: st.players.map(p => [p.id, p.beta69FinalRank]),
+      hub: hub.standings.rows.map(row => row.rank),
+      txt: text.split('\n').flatMap(line => {
+        const match = line.match(/^\s*(\d+)\s+TEST ONLY Player\s+(\d+)/);
+        return match ? [[Number(match[2]), Number(match[1])]] : [];
+      })
+    };
+  });
+  const sort = rows => rows.slice().sort((a,b) => a[0]-b[0]);
+  assert.deepEqual(sort(actual.ranks), sort(expected), label + ' calculation ranks');
+  assert.deepEqual(actual.hub, actual.ranks.map(row=>row[1]), label + ' Hub payload ranks');
+  assert.deepEqual(sort(actual.txt), sort(expected), label + ' TXT ranks');
+  stats.exportChecks = (stats.exportChecks || 0) + 3;
 }
 
 async function setup(players, rounds, accelerated) {
@@ -337,6 +367,299 @@ async function simulate({ entry: [name, count, rounds, draws = .33, accelerated 
       if (state === 'reported') recordFailure('BBP', { title: 'TEST ONLY', seed, round, trf, output, status: result.status, signal: result.signal, error: result.error?.message });
     }
   }
+  if (AUDIT_MODE === 'requested') {
+    const rows = referenceStandings(players, history, rounds);
+    const actual = await page.evaluate(() => calculateFinalStandings().tieList);
+    const codes = actual.map(tie => Object.keys(rankingCriteria).find(code => rankingCriteria[code] === tie));
+    assert.ok(codes.every(Boolean));
+    const ranks = expectedRanks(rows, history, codes);
+    await verifyOutput(ranks, 'Swiss');
+    await auditSpecialPrizes('Swiss 300');
+    saveEvidence('swiss-300-final', { players, history, ranks, reference: rows, seed });
+  }
+  stats.completedTournaments++;
+}
+
+async function auditSpecialPrizes(label) {
+  const snapshot = await page.evaluate(() => {
+    const t = getCurrentTournament();
+    const before = calculateFinalStandings().players.map(p=>[p.id,p.score,p.beta69FinalRank]);
+    const originalPlayers = structuredClone(t.players);
+    const originalConfig = structuredClone(t.specialPrizeConfig);
+    const oldResult = structuredClone(t.specialPrizeResult);
+    // Calendar-year age bands and inclusive rating ranges, with deliberate
+    // missing records, boundary ages/ratings, overlapping categories.
+    const years = [2018,2017,2016,2015,2014,2013,2012,2011,2008,2007,1961,1962,1976,1977,0,2000];
+    const ratings = [0,1399,1400,1499,1500,1599,1600,1699,1700,1799,1800,1899,1900,1999,2000,2400];
+    // Prize filters use registered values. Keep tournament ratings unchanged:
+    // use existing ratings for the real-field test, and cover exact boundaries
+    // on a separate fixture with deterministic ratings below.
+    t.players.forEach((p,i)=>{
+      const year=years[i%years.length];
+      p.birth=year?String(year)+'-06-15':'';
+      p.gender=['F','female','W','M',''][i%5];
+    });
+    const check = (places, ages, female, ranges) => {
+      t.specialPrizeConfig={places,ages,female,ratingRanges:ranges};
+      const st=calculateFinalStandings();
+      const rank=st.players.map(p=>{
+        const registered=t.players.find(x=>x.pairingNumber===p.id);
+        return {id:p.id,name:p.name,score:p.score,rank:p.beta69FinalRank,
+          birth:Number(String(registered.birth).slice(0,4))||0,
+          gender:String(registered.gender).toUpperCase(),rating:registered.rating};
+      });
+      const result=calculateSpecialPrizeGroups();
+      return {rank,config:structuredClone(t.specialPrizeConfig),groups:result.groups.map(g=>({
+        name:g.name,kind:g.kind,note:g.note,cutoffTie:g.cutoffTie,players:g.players.map(p=>({id:p.id,score:p.score,rank:p.beta69FinalRank,place:p.specialPrizePlace}))
+      }))};
+    };
+    try{
+      const ranges=[{enabled:true,name:'Unrated',from:'0',to:'0'},
+        {enabled:true,name:'1400-1799',from:'1400',to:'1799'},
+        {enabled:true,name:'1800+',from:'1800',to:''},
+        {enabled:true,name:'All ratings',from:'',to:''}];
+      const tests=[
+        check(3,['U8','U10','U12','U14','U16','U18','U20','50+','65+'],true,ranges),
+        check(1,['U12','U18','50+'],true,ranges),
+        check(20,[],false,[{enabled:true,name:'No eligible ratings',from:'9000',to:'9999'}]),
+        check(3,[],false,[])
+      ];
+      t.specialPrizeConfig=tests[0].config;
+      renderSpecialPrizeSettings();
+      const text=buildSpecialPrizesText();
+      const originalPrint=window.print;
+      let html;
+      try{
+        window.print=()=>{};
+        printSpecialPrizesPdf();
+        html=document.getElementById('screenPrintReport').textContent;
+      }finally{setTimeout(()=>{window.print=originalPrint;},100);}
+      return {before,tests,text,html,ratings};
+    }finally{
+      t.players=originalPlayers;
+      t.specialPrizeConfig=originalConfig;
+      t.specialPrizeResult=oldResult;
+    }
+  });
+  const first=snapshot.tests[0];
+  const ids = list=>list.map(x=>x.id);
+  const verify = test=>{
+    const groups=[];
+    let lower=Infinity;
+    for(const age of [8,10,12,14,16,18,20].filter(a=>test.config.ages.includes('U'+a))){
+      const min=2026-age, max=lower;
+      groups.push(test.rank.filter(p=>p.birth>=min&&p.birth<max));
+      lower=min;
+    }
+    let upper=0;
+    for(const age of [65,50].filter(a=>test.config.ages.includes(a+'+'))){
+      const max=2026-age, min=upper;
+      groups.push(test.rank.filter(p=>p.birth>min&&p.birth<=max));
+      upper=max;
+    }
+    if(test.config.female)groups.push(test.rank.filter(p=>['F','FEMALE','W'].includes(p.gender)));
+    for(const range of test.config.ratingRanges.filter(r=>r.enabled)){
+      groups.push(test.rank.filter(p=>p.rating>=Number(range.from||0)&&p.rating<=Number(range.to||9999)));
+    }
+    assert.equal(test.groups.length,groups.length,label+' category count');
+    for(let i=0;i<groups.length;i++){
+      // Independent category competition ranks: count eligible players
+      // whose overall sporting rank is strictly better.
+      const expected=groups[i].map(p=>({...p,place:1+groups[i].filter(q=>q.rank<p.rank).length}))
+        .filter(p=>p.place<=test.config.places);
+      const actual=test.groups[i];
+      assert.deepEqual(ids(actual.players),ids(expected),label+' '+actual.name);
+      assert.deepEqual(actual.players.map(p=>p.place),expected.map(p=>p.place),label+' category places');
+      assert.equal(actual.cutoffTie,expected.length>test.config.places,label+' cutoff warning');
+      assert.equal(Boolean(actual.note),actual.cutoffTie);
+      stats.prizeChecks=(stats.prizeChecks||0)+1;
+      if(actual.cutoffTie){
+        (stats.prizeObservations||=[]).push({label,category:actual.name,issue:'shared overall rank straddles prize cutoff; all candidates retained',rank:expected.at(-1).rank});
+      }
+    }
+  };
+  try{
+    snapshot.tests.forEach(verify);
+    assert.deepEqual(first.rank.map(p=>[p.id,p.score,p.rank]),snapshot.before,label+' prize metadata must not change standings');
+    for(const group of first.groups){
+      assert.ok(snapshot.text.includes(group.name),label+' TXT category');
+      assert.ok(snapshot.html.includes(group.name),label+' PDF category');
+      if(group.cutoffTie){
+        assert.ok(snapshot.text.includes(group.note),label+' TXT cutoff warning');
+        assert.ok(snapshot.html.includes(group.note),label+' PDF cutoff warning');
+      }
+      for(const player of group.players){
+        const name=first.rank.find(p=>p.id===player.id).name;
+        assert.ok(snapshot.text.includes(player.place+'. '+name),label+' TXT candidate rank');
+        assert.ok(snapshot.html.includes(name),label+' PDF candidate');
+      }
+    }
+    stats.prizeChecks=(stats.prizeChecks||0)+3;
+    console.log('Special prizes:', label, 'passed category filters and output membership');
+    saveEvidence(label.replace(/\s+/g,'-')+'-prizes',snapshot);
+  }catch(error){recordFailure('prizes-'+label,{error:error.stack||String(error),snapshot});}
+}
+
+async function auditPrizeBoundaries() {
+  const players = Array.from({length: 8},(_,i)=>({
+    name:'TEST ONLY Player '+String(i+1).padStart(3,'0'), localKey:'audit-'+(i+1),
+    pairingNumber:i+1,rating:[1800,1799,1400,1399,0,1900,1500,1600][i],
+    fed:'FID',attendance:'present',birth:['2018','2017','2016','2015','1961','1962','','1976'][i],
+    gender:['F','M','F','W','F','M','','F'][i]
+  }));
+  await setup(players,1,false);
+  await setRound(1,[[1,2,'½ - ½'],[3,4,'½ - ½'],[5,6,'½ - ½'],[7,8,'½ - ½']]);
+  const result=await page.evaluate(()=>{
+    const t=getCurrentTournament();
+    t.regulations.tieBreaks=[];
+    t.specialPrizeConfig={places:20,ages:['U8','U10','50+','65+'],female:true,ratingRanges:[
+      {enabled:true,name:'Inclusive',from:'1400',to:'1799'},
+      {enabled:true,name:'Unrated',from:'0',to:'0'},
+      {enabled:true,name:'Overlap',from:'1500',to:'1800'}]};
+    const get=()=>calculateSpecialPrizeGroups().groups.map(g=>({name:g.name,ids:g.players.map(p=>p.id),ranks:g.players.map(p=>p.beta69FinalRank),places:g.players.map(p=>p.specialPrizePlace),cutoffTie:g.cutoffTie,note:g.note}));
+    const all=get();
+    t.specialPrizeConfig.places=1;
+    const one=get();
+    return {all,one};
+  });
+  const actual=result.all.map(g=>g.ids.sort((a,b)=>a-b));
+  assert.deepEqual(actual,[[1],[2,3],[5],[6,8],[1,3,4,5,8],[2,3,7,8],[5],[1,2,7,8]]);
+  stats.prizeChecks=(stats.prizeChecks||0)+8;
+  const shared=result.all.filter(g=>g.ids.length>1&&g.ranks.every(r=>r===g.ranks[0]));
+  assert.ok(shared.length>0,'Expected exact sporting ties in prize boundary fixture');
+  for(let i=0;i<result.all.length;i++){
+    const all=result.all[i], one=result.one[i];
+    assert.deepEqual(one.ids,all.ids,'All exact-tied candidates remain visible');
+    assert.ok(one.places.every(place=>place===1),'All exact-tied candidates share category first');
+    assert.equal(one.cutoffTie,all.ids.length>1);
+    assert.equal(Boolean(one.note),one.cutoffTie);
+  }
+  stats.prizeChecks+=8;
+  (stats.prizeObservations||=[]).push({label:'8-player exact tie fixture',issue:'all tied candidates retained with explicit cutoff warnings; overlapping awards remain independent',categories:shared.map(g=>g.name)});
+  console.log('Special prize exact tie and rating/age boundary fixture:',JSON.stringify(result));
+  saveEvidence('prize-boundaries',result);
+}
+
+async function simulateRoundRobin20() {
+  const count = 20, rounds = 19, seed = 20019;
+  const random = generator(seed);
+  const players = Array.from({length: count}, (_, i) => ({
+    name: 'TEST ONLY Player ' + String(i+1).padStart(3,'0'), localKey: 'audit-'+(i+1),
+    pairingNumber: i+1, rating: 2300-i*45, fed:'FID', attendance:'present'
+  }));
+  await setup(players, rounds, false);
+  const schedule = await page.evaluate(() => {
+    const t = getCurrentTournament();
+    t.settings.tournamentFormat = 'Individual Round Robin';
+    t.settings.roundRobinCycles = 1;
+    setVal('tournamentFormat', t.settings.tournamentFormat);
+    const {schedule} = buildCompleteBergerScheduleForRows(tournamentState().rows, 1, 'w');
+    return Object.values(schedule).map(boards => boards.map(b => [
+      Number(b.whiteKey.split('-').at(-1)), Number(b.blackKey.split('-').at(-1)), '-'
+    ]));
+  });
+  assert.equal(schedule.length, rounds);
+  const seen = new Set(), history = [];
+  const colors = new Map(players.map(p=>[p.pairingNumber, [0,0]]));
+  const labels = {
+    ...rankingCriteria,
+    'SB-C1': 'Sonneborn-Berger Cut-1 (SB-C1) [85]',
+    'SB-C2': 'Sonneborn-Berger Cut-2 (SB-C2) [85]',
+    BPG:'Greater number of games played with Black (BPG) [68]',
+    BWG:'Greater number of games won with Black (BWG) [68]',
+    REP:'Rounds Elected to Play (REP) [79]', STD:'Standard Points (STD)',
+    RTNG:'Rating (RTNG)', 'RTNG/R':'Reverse Rating (RTNG/R)',
+    TPN:'Tournament Pairing Number (TPN)', 'TPN/R':'Reverse Tournament Pairing Number (TPN/R)',
+    ...Object.fromEntries(['KS','KS/L1','KS/L2','KS/L-1','KS/L-2'].map(code=>[code,
+      'Koya System ('+code+')'+(code==='KS'?' [87]':'')]))
+  };
+  delete labels['BH-C1'];
+  const offsets = {'KS':0,'KS/L1':.5,'KS/L2':1,'KS/L-1':-.5,'KS/L-2':-1};
+  const fields = Object.fromEntries(Object.entries(fieldByCode).filter(([code]) =>
+    ['ARO','TPR','PTP','APRO','APPO','WIN','WON','BPG','BWG','PS','PS-C1','PS-C2'].includes(code)));
+  async function check(round, stage) {
+    const rows = referenceStandings(players, history, rounds, true);
+    for(const row of rows) {
+      for(const [code,offset] of Object.entries(offsets)) {
+        const eligible = new Set(rows.filter(p=>p.score>=rounds/2+offset).map(p=>p.id));
+        row.values[code] = history.flat().reduce((sum,[w,b,res])=>{
+          const units = {'1 - 0':2,'0 - 1':0,'½ - ½':1}[res];
+          if(units===undefined) return sum;
+          return sum+(w===row.id&&eligible.has(b)?units/2:b===row.id&&eligible.has(w)?(2-units)/2:0);
+        },0);
+      }
+    }
+    const codes = stage==='completed' || stage==='restored' ? ['DE','SB','KS','WIN'] : ['SB','KS','WIN'];
+    const expected = expectedRanks(rows, history, codes, false);
+    const actual = await page.evaluate(async ({labels, fields, codes, stage})=>{
+      const t=getCurrentTournament();
+      if(stage==='restored'){
+        await idbWriteSnapshot(getPersistentSnapshot());
+        if(!loadSnapshotObject(await idbReadSnapshot())) throw Error('RR restore failed');
+      }
+      getCurrentTournament().regulations.tieBreaks = codes.map(code=>labels[code]);
+      const st=calculateFinalStandings();
+      return {sequence:st.tieList, rows:st.players.map(p=>({
+        id:p.id, rank:p.beta69FinalRank, score:p.score,
+        values:Object.fromEntries([
+          ...Object.entries(fields).map(([code,field])=>[code,p[field]]),
+          ...Object.entries(labels).filter(([code])=>code!=='DE').map(([code,label])=>[code,standingTieBreakValue(p,label)])
+        ])
+      }))};
+    },{labels,fields,codes,stage});
+    const sorted=actual.rows.map(p=>[p.id,p.rank]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+    if(JSON.stringify(sorted)!==JSON.stringify(expected)){
+      recordFailure('RR-ranking',{round,stage,expected,actual:sorted,players,history});
+    }
+    if(JSON.stringify(actual.sequence)!==JSON.stringify(codes.map(code=>labels[code]))){
+      recordFailure('RR-sequence',{round,stage,expected:codes.map(code=>labels[code]),actual:actual.sequence});
+    }
+    stats.rankingChecks=(stats.rankingChecks||0)+1;
+    for(const p of rows){
+      const found=actual.rows.find(x=>x.id===p.id);
+      for(const [code,value] of Object.entries({score:p.score,...Object.fromEntries(Object.keys(found.values).map(code=>[code,p.values[code]]))})){
+        stats.checks++;
+        if((code==='score'?found.score:found.values[code])!==value){
+          stats.comparisonsFailed++;
+          recordFailure('RR-'+code,{round,stage,player:p.id,expected:value,actual:code==='score'?found.score:found.values[code],players,history});
+        }
+      }
+    }
+    if(stage==='completed')stats.playerRoundStandings+=count;
+    if(stage==='restored')stats.reloadedSnapshots++;
+    if(stage==='pending')stats.pendingSnapshots++;
+    return {rows, expected};
+  }
+  stats.seeds.push({seed,name:'requested Round Robin',count,rounds});
+  for(const [index,boards] of schedule.entries()){
+    assert.equal(boards.length,10);
+    assert.equal(new Set(boards.flatMap(b=>b.slice(0,2))).size,count);
+    for(const [w,b] of boards){
+      const pair=[w,b].sort((a,b)=>a-b).join('/');
+      assert.ok(!seen.has(pair));seen.add(pair);
+      colors.get(w)[0]++;colors.get(b)[1]++;
+    }
+    history.push(boards);
+    await setRound(index+1,boards);
+    await check(index+1,'pending');
+    for(const board of boards){
+      const [w,b]=board;
+      const chance=1/(1+10**((players[b-1].rating-players[w-1].rating)/400));
+      board[2]=random()<.35?'½ - ½':random()<chance?'1 - 0':'0 - 1';
+      stats.games++;
+    }
+    await setRound(index+1,boards);
+    await check(index+1,'completed');
+    const final=await check(index+1,'restored');
+    if(index+1===rounds){
+      assert.equal(seen.size,190);
+      assert.ok([...colors.values()].every(([w,b])=>Math.abs(w-b)===1));
+      try { await verifyOutput(final.expected,'Round Robin'); }
+      catch(error){recordFailure('RR-exports',{error:error.stack||String(error)});}
+      await auditSpecialPrizes('Round Robin 20');
+      saveEvidence('round-robin-20-final',{players,history,seed,ranks:final.expected,reference:final.rows,colors:[...colors]});
+    }
+  }
   stats.completedTournaments++;
 }
 
@@ -354,6 +677,13 @@ try {
       recordFailure('simulation', { title: 'TEST ONLY', ...spec, error: error.stack || String(error) });
     }
     if (stats.seeds.length % 50 === 0) console.log(`Attempted ${stats.seeds.length} tournaments`);
+  }
+  if(AUDIT_MODE==='requested'){
+    try{await simulateRoundRobin20();}
+    catch(error){recordFailure('round-robin-simulation',{error:error.stack||String(error)});}
+    if(stats.completedTournaments!==2)recordFailure('requested-incomplete',{completed:stats.completedTournaments});
+    try{await auditPrizeBoundaries();}
+    catch(error){recordFailure('prize-boundaries',{error:error.stack||String(error)});}
   }
 } finally {
   stats.rssBytes = process.memoryUsage().rss;

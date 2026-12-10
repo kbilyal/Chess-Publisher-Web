@@ -2412,6 +2412,14 @@ html = replace_once(
     '''  if(!out.length) return [group];
   return out.concat(resolveDirectEncounterGroups(remaining,depth+1,tie));''',
 )
+# Article 6.3's guaranteed-rank procedure applies only to Swiss events.
+# In an unfinished round robin with an incomplete mini-table, advance to
+# the next announced criterion until all tied participants have met.
+html = replace_once(
+    html,
+    '  // Incomplete Swiss group: do NOT recalculate the mini-table after fixing a',
+    '  if(isRoundRobinTournament()) return [group];\n\n  // Incomplete Swiss group: do NOT recalculate the mini-table after fixing a',
+)
 # The values and shared place must be based on the groups actually seen at
 # each criterion, including when a preceding criterion split the score group.
 html = replace_once(
@@ -2594,6 +2602,15 @@ html = replace_once(
     'window.calculateNumberedTieBreakData=function(players,byId,totalRounds,completed=getCompletedRounds(),projectThrough=getLatestGeneratedRound()){const r=originalCalc(players,byId,totalRounds);if(!isSwiss(getCurrentTournament()))return r;const fore=foreClone(players,totalRounds,projectThrough);',
 )
 html = replace_once(html, 'const pr=progressiveValues(p,getCompletedRounds());', 'const pr=progressiveValues(p,completed);')
+# Progressive Score is a participant-based criterion, not Swiss-only.
+# Populate the compatibility fields for Round Robin without running any
+# Swiss-only opponent/Fore Buchholz calculations.
+html = replace_once(
+    html,
+    'const r=originalCalc(players,byId,totalRounds);if(!isSwiss(getCurrentTournament()))return r;const fore=foreClone(players,totalRounds,projectThrough);',
+    'const r=originalCalc(players,byId,totalRounds);if(!isSwiss(getCurrentTournament())){for(const p of players){const pr=progressiveValues(p,completed);p.cp46Ps=pr.ps;p.cp46PsC1=pr.c1;p.cp46PsC2=pr.c2;}return r;}const fore=foreClone(players,totalRounds,projectThrough);',
+)
+
 start = html.index("function crStandingsAfterRound(roundNo,tieList){")
 end = html.index("function validateChessResultsIdentity(){", start)
 html = replace_once(html, html[start:end], '''function crStandingsAfterRound(roundNo){
@@ -2755,6 +2772,57 @@ if(typeof roundRobinCatalog==='function') window.getTieBreakCatalogForTournament
 const originalPopulateTB=window.populateTieBreakMenus;''',
 )
 
+
+# Special prizes inherit the existing overall sporting ranks. Do not silently
+# choose one member of an unresolved tie at the configured prize cutoff.
+# These are candidate lists, not an automatic allocation of cash or awards.
+html = replace_once(
+    html,
+    '  return {year:specialPrizeYear(),places,groups:groups.map(group=>({...group,players:rankedPlayers.filter(group.test).slice(0,places)}))};',
+    '''  return {year:specialPrizeYear(),places,groups:groups.map(group=>{
+    const eligible=rankedPlayers.filter(group.test);
+    let categoryPlace=0;
+    const ranked=eligible.map((p,index)=>{
+      if(index===0 || p.beta69FinalRank!==eligible[index-1].beta69FinalRank || !Number.isFinite(p.beta69FinalRank))categoryPlace=index+1;
+      return {...p,specialPrizePlace:categoryPlace};
+    });
+    const candidates=ranked.filter(p=>p.specialPrizePlace<=places);
+    const cutoffTie=candidates.length>places;
+    const note=cutoffTie?"Unresolved tie at prize cutoff: "+candidates.length+" eligible candidates for "+places+" places. Resolve according to tournament regulations before awarding prizes.":"";
+    return {...group,players:candidates,cutoffTie,note};
+  })};''',
+)
+# Onscreen, TXT and PDF use the same category places and cutoff warning.
+html = replace_once(
+    html,
+    '<td class="final-place">${index+1}</td><td><b>${escapeHtml(p.name)}</b>',
+    '<td class="final-place">${p.specialPrizePlace}</td><td><b>${escapeHtml(p.name)}</b>',
+)
+html = replace_once(
+    html,
+    '<b>${escapeHtml(group.name)}</b>\n    ${group.players.length?',
+    '<b>${escapeHtml(group.name)}</b>${group.note?`<div class="special-prize-result-note" role="status">${escapeHtml(group.note)}</div>`:""}\n    ${group.players.length?',
+)
+html = replace_once(
+    html,
+    '    text+=`\\n${group.name}\\n`;\n    if(!group.players.length)',
+    '    text+=`\\n${group.name}\\n`;\n    if(group.note)text+=group.note+"\\n";\n    if(!group.players.length)',
+)
+html = replace_once(
+    html,
+    'text+=`${index+1}. ${p.name} (${p.fed||""}) - ${Number(p.score||0).toFixed(1)} pts, Rtg ${Number(p.rating)||0}\\n`;',
+    'text+=`${p.specialPrizePlace}. ${p.name} (${p.fed||""}) - ${Number(p.score||0).toFixed(1)} pts, Rtg ${Number(p.rating)||0}\\n`;',
+)
+html = replace_once(
+    html,
+    '<div class="design-section-title">${escapeHtml(group.name)}</div>${group.players.length?',
+    '<div class="design-section-title">${escapeHtml(group.name)}</div>${group.note?`<p>${escapeHtml(group.note)}</p>`:""}${group.players.length?',
+)
+html = replace_once(
+    html,
+    '<tr><td>${index+1}</td><td><b>${escapeHtml(p.name)}</b></td><td>${escapeHtml(p.fed||"")}</td><td>${Number(p.rating)||0}</td><td>${Number(p.score||0).toFixed(1)}</td></tr>',
+    '<tr><td>${p.specialPrizePlace}</td><td><b>${escapeHtml(p.name)}</b></td><td>${escapeHtml(p.fed||"")}</td><td>${Number(p.rating)||0}</td><td>${Number(p.score||0).toFixed(1)}</td></tr>',
+)
 
 # Clean up export button labels without changing any onclick handlers or functionality.
 for before, after in (
