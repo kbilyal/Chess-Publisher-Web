@@ -33,6 +33,7 @@ const named = [
 const specs = named.map((entry, i) => ({ entry, seed: i + 1 })).filter(({ seed }) =>
   AUDIT_MODE === 'named' || (AUDIT_MODE === 'extreme' && seed === 9) ||
   (AUDIT_MODE === 'supported' && seed !== 9) || (AUDIT_MODE === 'performance' && (seed === 7 || seed === 8)));
+if (AUDIT_MODE === 'requested') specs.push({ seed: 30020, entry: ['requested Swiss', 300, 9] });
 for (let seed = +AUDIT_SEED; seed < +AUDIT_SEED + +AUDIT_COUNT; seed++) {
   const random = generator(seed);
   specs.push({ seed, entry: ['random', 8 + Math.floor(random() * 15), 3 + Math.floor(random() * 3), random() * .8] });
@@ -125,7 +126,7 @@ const rankingCriteria = {
   WIN: 'Greater number of victories (WIN) [68]'
 };
 
-function expectedRanks(rows, history, codes) {
+function expectedRanks(rows, history, codes, swiss = true) {
   function split(players, value) {
     const buckets = Map.groupBy(players, value);
     return [...buckets.entries()].sort(([a], [b]) => b - a).map(([, group]) => group);
@@ -138,9 +139,9 @@ function expectedRanks(rows, history, codes) {
     groups = groups.flatMap(group => {
       if (group.length < 2) return [group];
       if (code !== 'DE') return split(group, row => row.values[code]);
-      if (group.length > 5) throw new RangeError('Choose a numeric sequence for the large tie group');
+      if (swiss && group.length > 5) throw new RangeError('Choose a numeric sequence for the large tie group');
       const byId = new Map(group.map(row => [row.id, row]));
-      return referenceEncounter([...byId.keys()], games).map(bucket => bucket.map(id => byId.get(id)));
+      return referenceEncounter([...byId.keys()], games, swiss).map(bucket => bucket.map(id => byId.get(id)));
     });
   }
   let rank = 1;
@@ -217,6 +218,31 @@ async function standings(round, players, history, size, seed, stage) {
         regulation: criterion === 'PS' ? '7.5' : criterion === 'REP' ? '7.6' : criterion.startsWith('ARO') ? '10.1/14.1' : '7–9, 14, 16' });
     }
   }
+}
+
+async function verifyOutput(expected, label) {
+  const actual = await page.evaluate(() => {
+    const t = getCurrentTournament();
+    const st = calculateFinalStandings();
+    const hub = ChessPublisherHubSnapshot.buildSnapshot({
+      tournament: t, standings: st, tournamentName: data.currentTournament,
+      localTournamentId: 'test-only', clientVersion: 'audit', tieBreakValueFn: standingTieBreakValue
+    });
+    const text = cpBeta69.buildFixedText(st);
+    return {
+      ranks: st.players.map(p => [p.id, p.beta69FinalRank]),
+      hub: hub.standings.rows.map(row => row.rank),
+      txt: text.split('\n').flatMap(line => {
+        const match = line.match(/^\s*(\d+)\s+TEST ONLY Player\s+(\d+)/);
+        return match ? [[Number(match[2]), Number(match[1])]] : [];
+      })
+    };
+  });
+  const sort = rows => rows.slice().sort((a,b) => a[0]-b[0]);
+  assert.deepEqual(sort(actual.ranks), sort(expected), label + ' calculation ranks');
+  assert.deepEqual(actual.hub, actual.ranks.map(row=>row[1]), label + ' Hub payload ranks');
+  assert.deepEqual(sort(actual.txt), sort(expected), label + ' TXT ranks');
+  stats.exportChecks = (stats.exportChecks || 0) + 3;
 }
 
 async function setup(players, rounds, accelerated) {
@@ -337,6 +363,132 @@ async function simulate({ entry: [name, count, rounds, draws = .33, accelerated 
       if (state === 'reported') recordFailure('BBP', { title: 'TEST ONLY', seed, round, trf, output, status: result.status, signal: result.signal, error: result.error?.message });
     }
   }
+  if (AUDIT_MODE === 'requested') {
+    const rows = referenceStandings(players, history, rounds);
+    const actual = await page.evaluate(() => calculateFinalStandings().tieList);
+    const codes = actual.map(tie => Object.keys(rankingCriteria).find(code => rankingCriteria[code] === tie));
+    assert.ok(codes.every(Boolean));
+    const ranks = expectedRanks(rows, history, codes);
+    await verifyOutput(ranks, 'Swiss');
+    saveEvidence('swiss-300-final', { players, history, ranks, reference: rows, seed });
+  }
+  stats.completedTournaments++;
+}
+
+async function simulateRoundRobin20() {
+  const count = 20, rounds = 19, seed = 20019;
+  const random = generator(seed);
+  const players = Array.from({length: count}, (_, i) => ({
+    name: 'TEST ONLY Player ' + String(i+1).padStart(3,'0'), localKey: 'audit-'+(i+1),
+    pairingNumber: i+1, rating: 2300-i*45, fed:'FID', attendance:'present'
+  }));
+  await setup(players, rounds, false);
+  const schedule = await page.evaluate(() => {
+    const t = getCurrentTournament();
+    t.settings.tournamentFormat = 'Individual Round Robin';
+    t.settings.roundRobinCycles = 1;
+    setVal('tournamentFormat', t.settings.tournamentFormat);
+    const {schedule} = buildCompleteBergerScheduleForRows(tournamentState().rows, 1, 'w');
+    return Object.values(schedule).map(boards => boards.map(b => [
+      Number(b.whiteKey.split('-').at(-1)), Number(b.blackKey.split('-').at(-1)), '-'
+    ]));
+  });
+  assert.equal(schedule.length, rounds);
+  const seen = new Set(), history = [];
+  const colors = new Map(players.map(p=>[p.pairingNumber, [0,0]]));
+  const labels = {
+    ...rankingCriteria,
+    'SB-C1': 'Sonneborn-Berger Cut-1 (SB-C1) [85]',
+    'SB-C2': 'Sonneborn-Berger Cut-2 (SB-C2) [85]',
+    BPG:'Greater number of games played with Black (BPG) [68]',
+    BWG:'Greater number of games won with Black (BWG) [68]',
+    REP:'Rounds Elected to Play (REP) [79]', STD:'Standard Points (STD)',
+    RTNG:'Rating (RTNG)', 'RTNG/R':'Reverse Rating (RTNG/R)',
+    TPN:'Tournament Pairing Number (TPN)', 'TPN/R':'Reverse Tournament Pairing Number (TPN/R)',
+    ...Object.fromEntries(['KS','KS/L1','KS/L2','KS/L-1','KS/L-2'].map(code=>[code,
+      'Koya System ('+code+')'+(code==='KS'?' [87]':'')]))
+  };
+  delete labels['BH-C1'];
+  const offsets = {'KS':0,'KS/L1':.5,'KS/L2':1,'KS/L-1':-.5,'KS/L-2':-1};
+  const fields = Object.fromEntries(Object.entries(fieldByCode).filter(([code]) =>
+    ['ARO','TPR','PTP','APRO','APPO','WIN','WON','BPG','BWG','PS','PS-C1','PS-C2'].includes(code)));
+  async function check(round, stage) {
+    const rows = referenceStandings(players, history, rounds, true);
+    for(const row of rows) {
+      for(const [code,offset] of Object.entries(offsets)) {
+        const eligible = new Set(rows.filter(p=>p.score>=rounds/2+offset).map(p=>p.id));
+        row.values[code] = history.flat().reduce((sum,[w,b,res])=>{
+          const units = {'1 - 0':2,'0 - 1':0,'½ - ½':1}[res];
+          if(units===undefined) return sum;
+          return sum+(w===row.id&&eligible.has(b)?units/2:b===row.id&&eligible.has(w)?(2-units)/2:0);
+        },0);
+      }
+    }
+    const codes = stage==='completed' || stage==='restored' ? ['DE','SB','KS','WIN'] : ['SB','KS','WIN'];
+    const expected = expectedRanks(rows, history, codes, false);
+    const actual = await page.evaluate(async ({labels, fields, codes, stage})=>{
+      const t=getCurrentTournament();
+      if(stage==='restored'){
+        await idbWriteSnapshot(getPersistentSnapshot());
+        if(!loadSnapshotObject(await idbReadSnapshot())) throw Error('RR restore failed');
+      }
+      getCurrentTournament().regulations.tieBreaks = codes.map(code=>labels[code]);
+      const st=calculateFinalStandings();
+      return {sequence:st.tieList, rows:st.players.map(p=>({
+        id:p.id, rank:p.beta69FinalRank, score:p.score,
+        values:Object.fromEntries([
+          ...Object.entries(fields).map(([code,field])=>[code,p[field]]),
+          ...Object.entries(labels).filter(([code])=>code!=='DE').map(([code,label])=>[code,standingTieBreakValue(p,label)])
+        ])
+      }))};
+    },{labels,fields,codes,stage});
+    const sorted=actual.rows.map(p=>[p.id,p.rank]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+    assert.deepEqual(sorted,expected, 'RR rank '+round+' '+stage);
+    assert.deepEqual(actual.sequence,codes.map(code=>labels[code]),'RR effective sequence');
+    stats.rankingChecks=(stats.rankingChecks||0)+1;
+    for(const p of rows){
+      const found=actual.rows.find(x=>x.id===p.id);
+      for(const [code,value] of Object.entries({score:p.score,...Object.fromEntries(Object.keys(found.values).map(code=>[code,p.values[code]]))})){
+        stats.checks++;
+        if((code==='score'?found.score:found.values[code])!==value){
+          stats.comparisonsFailed++;
+          recordFailure('RR-'+code,{round,stage,player:p.id,expected:value,actual:code==='score'?found.score:found.values[code],players,history});
+        }
+      }
+    }
+    if(stage==='completed')stats.playerRoundStandings+=count;
+    if(stage==='restored')stats.reloadedSnapshots++;
+    if(stage==='pending')stats.pendingSnapshots++;
+    return {rows, expected};
+  }
+  stats.seeds.push({seed,name:'requested Round Robin',count,rounds});
+  for(const [index,boards] of schedule.entries()){
+    assert.equal(boards.length,10);
+    assert.equal(new Set(boards.flatMap(b=>b.slice(0,2))).size,count);
+    for(const [w,b] of boards){
+      const pair=[w,b].sort((a,b)=>a-b).join('/');
+      assert.ok(!seen.has(pair));seen.add(pair);
+      colors.get(w)[0]++;colors.get(b)[1]++;
+    }
+    history.push(boards);
+    await setRound(index+1,boards);
+    await check(index+1,'pending');
+    for(const board of boards){
+      const [w,b]=board;
+      const chance=1/(1+10**((players[b-1].rating-players[w-1].rating)/400));
+      board[2]=random()<.35?'½ - ½':random()<chance?'1 - 0':'0 - 1';
+      stats.games++;
+    }
+    await setRound(index+1,boards);
+    await check(index+1,'completed');
+    const final=await check(index+1,'restored');
+    if(index+1===rounds){
+      assert.equal(seen.size,190);
+      assert.ok([...colors.values()].every(([w,b])=>Math.abs(w-b)===1));
+      await verifyOutput(final.expected,'Round Robin');
+      saveEvidence('round-robin-20-final',{players,history,seed,ranks:final.expected,reference:final.rows,colors:[...colors]});
+    }
+  }
   stats.completedTournaments++;
 }
 
@@ -354,6 +506,11 @@ try {
       recordFailure('simulation', { title: 'TEST ONLY', ...spec, error: error.stack || String(error) });
     }
     if (stats.seeds.length % 50 === 0) console.log(`Attempted ${stats.seeds.length} tournaments`);
+  }
+  if(AUDIT_MODE==='requested'){
+    try{await simulateRoundRobin20();}
+    catch(error){recordFailure('round-robin-simulation',{error:error.stack||String(error)});}
+    if(stats.completedTournaments!==2)recordFailure('requested-incomplete',{completed:stats.completedTournaments});
   }
 } finally {
   stats.rssBytes = process.memoryUsage().rss;
