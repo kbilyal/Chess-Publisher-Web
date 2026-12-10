@@ -454,6 +454,56 @@ try {
   assert.equal(prizeDownload.suggestedFilename(),'Sofia Open_Special_Prizes.txt');
   assert.equal(await readFile(await prizeDownload.path(),'utf8'),'\uFEFF'+prizeText);
   await dialog.waitFor({state:'detached'});
+  // All remaining legacy document routes must share preview, print and restore.
+  await page.evaluate(()=>{
+    const t=getCurrentTournament();
+    t.settings.generalNotes='TEST GENERAL NOTE ' + 'Long website '.repeat(30);
+    t.regulations.additional='TEST REGULATION NOTE\n'+'Long condition '.repeat(40);
+    t.schedule.notes='TEST SCHEDULE NOTE';
+    t.schedule.rows=[{event:'Round 1',dateTime:'2026-11-24T10:00',description:'TEST ROUND'}];
+    refreshEverything();
+  });
+  for (const [kind,label,note] of [
+    ['general','General','TEST GENERAL NOTE'],
+    ['program','Tournament schedule','TEST SCHEDULE NOTE'],
+    ['regulations','Regulations','TEST REGULATION NOTE']
+  ]) {
+    await page.evaluate(kind=>window.printReport(kind),kind);
+    await dialog.waitFor();
+    assert.match(await dialog.locator('.cp-legacy-print-document').textContent(),new RegExp(note));
+    assert.equal(await dialog.getByLabel('Orientation',{exact:true}).isVisible(),true);
+    await dialog.getByLabel('Orientation',{exact:true}).selectOption('landscape');
+    await dialog.getByLabel('Text size',{exact:true}).selectOption('compact');
+    await verifyPrint(kind+'-landscape.pdf',new RegExp('Sofia Open - '+label),{report:'.cp-legacy-print-document',orientation:'landscape',singlePage:true});
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+  }
+  for(const [fn,label] of [['exportGeneralTxt','General'],['exportParticipantsTxt','Participants'],['exportScheduleTxt','Tournament schedule'],['exportRegulationsTxt','Regulations']]){
+    await page.evaluate(fn=>window[fn](),fn);
+    await dialog.waitFor();
+    assert.equal(await dialog.getByRole('heading',{name:label,exact:true}).count(),1);
+    const original=await txtPreview.textContent();
+    assert.ok(original.length>0);
+    await dialog.getByLabel('Orientation',{exact:true}).selectOption('landscape');
+    assert.equal(await txtPreview.textContent(),original);
+    await page.evaluate(capturePrint);
+    await dialog.getByRole('button',{name:'Print TXT',exact:true}).click();
+    assert.equal(await printRoot.locator('.final-txt-pre').textContent(),original.replace(/\r\n/g,'\n'));
+    await page.emulateMedia({media:'print'});
+    const bytes=await page.pdf({preferCSSPageSize:true});
+    for(const [,w,h] of bytes.toString('latin1').matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g))assert.ok(Number(w)>Number(h));
+    await page.emulateMedia({media:'screen'});
+    await page.evaluate(()=>{window.dispatchEvent(new Event('afterprint'));delete document.body.dataset.printRequested;});
+    assert.equal(await page.locator('#cpActivePrintPage').count(),0);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+  }
+  await page.evaluate(()=>window.printTextReport('TEST WIDE '+ 'X'.repeat(500),'General'));
+  await dialog.waitFor();
+  assert.equal(await txtPreview.evaluate(e=>e.classList.contains('cp-txt-wrap')),true);
+  assert.match(await txtPreview.textContent(),/X{500}/);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
   assert.deepEqual(errors, []);
   console.log('Shared Starting List, Pairings and Standings export dialogs passed. Pairings and Standings TXT preview, download and print matched. PDF printing and mobile controls passed.');
 } finally {
