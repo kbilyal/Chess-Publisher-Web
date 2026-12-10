@@ -418,7 +418,7 @@
         if (!media.matches) return;
         $('#pairings .result-main-grid')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
       });
-    });
+    }, true);
   }
 
   function updateMobileKeyboard() {
