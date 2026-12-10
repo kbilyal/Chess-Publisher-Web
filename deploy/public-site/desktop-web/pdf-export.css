@@ -334,3 +334,57 @@
   #screenPrintReport .cp-print-unified .cp-pdf-table tr { break-inside: avoid-page; page-break-inside: avoid; }
   #screenPrintReport .cp-print-unified .cp-pdf-prize-group { break-inside: auto; }
 }
+
+
+/* Preview uses the same content width as the selected A4 page margins.
+   Wide tables can use landscape; all cells retain their full text. */
+.cp-pdf-paper:not(.cp-txt-paper) {
+  width: 210mm; min-height: 297mm; padding: 11mm 12mm 15mm;
+}
+.cp-pdf-paper[data-orientation="landscape"] {
+  width: 297mm; min-height: 210mm;
+}
+.cp-print-layout-controls { margin-bottom: 20px !important; }
+.cp-print-layout-controls .cp-pdf-select { margin-top: 8px; }
+.cp-pdf-page-numbers { display: flex; align-items: center; gap: 7px; margin-top: 12px; }
+.cp-print-layout {
+  --cp-print-size: 11pt;
+  --cp-print-meta-size: 9pt;
+  --cp-print-row-padding: 2px;
+}
+.cp-print-layout[data-density="compact"] { --cp-print-size: 9pt; --cp-print-meta-size: 8pt; --cp-print-row-padding: 1px; }
+.cp-print-layout[data-density="large"] { --cp-print-size: 13pt; --cp-print-meta-size: 10pt; --cp-print-row-padding: 4px; }
+.cp-print-layout.cp-exact-report,
+.cp-print-layout.cp-pdf-report.cp-print-unified {
+  font-size: var(--cp-print-size); max-width: 100%; box-sizing: border-box;
+}
+.cp-print-layout.cp-exact-report .cp-exact-table,
+.cp-print-layout.cp-pdf-report.cp-print-unified .cp-pdf-table {
+  font-size: var(--cp-print-size); max-width: 100%; width: 100%;
+}
+.cp-print-layout.cp-exact-report .cp-exact-table :is(th,td),
+.cp-print-layout.cp-pdf-report.cp-print-unified .cp-pdf-table :is(th,td) {
+  font-size: var(--cp-print-size); padding-block: var(--cp-print-row-padding);
+  white-space: normal; overflow-wrap: anywhere;
+}
+.cp-print-layout .cp-pdf-player-meta { font-size: var(--cp-print-meta-size); }
+.cp-print-layout .cp-exact-tournament { white-space: normal; overflow-wrap: anywhere; }
+.cp-print-layout.cp-standings-pdf-report .cp-exact-table { table-layout: auto; }
+.cp-print-layout.cp-standings-pdf-report .cp-exact-table .x-name { min-width: 0; width: auto; }
+.cp-print-layout.cp-standings-pdf-report .cp-exact-table :is(.x-title,.x-sno,.x-rating,.x-fed,.x-points) { width: auto; }
+.cp-print-layout.cp-standings-pdf-report .cp-exact-table :is(.x-num,.x-center,.x-sno,.x-rating,.x-fed,.x-points) {
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+@media print {
+  #screenPrintReport > .cp-print-layout {
+    page: cp-tournament-report;
+    width: 100% !important; max-width: 100% !important;
+    margin: 0 !important; padding: 0 !important;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+  #screenPrintReport .cp-print-layout .cp-exact-table :is(th,td) {
+    padding-block: var(--cp-print-row-padding);
+  }
+  #screenPrintReport .cp-print-layout .cp-exact-table thead { display: table-header-group !important; }
+  #screenPrintReport .cp-print-layout .cp-exact-table tr { break-inside: avoid-page; page-break-inside: avoid; }
+}
