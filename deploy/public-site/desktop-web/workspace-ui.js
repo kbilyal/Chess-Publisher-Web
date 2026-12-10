@@ -304,6 +304,10 @@
         const prev = make('button', 'cp-ws-phone-board-step', '‹ Previous');
         const next = make('button', 'cp-ws-phone-board-step', 'Next ›');
         prev.type = next.type = 'button';
+        const position = make('span', 'cp-ws-phone-board-position', '0 / 0');
+        position.id = 'cpPhoneBoardPosition';
+        position.setAttribute('role', 'status');
+        position.setAttribute('aria-live', 'polite');
         const visibleRows = () => qsa('#livePairingsBody tr[data-board-index]', pairings)
           .filter(row => !row.hidden && !row.classList.contains('cp-search-hidden'));
         function target(delta) {
@@ -312,6 +316,14 @@
           return index < 0 ? (delta > 0 ? rows[0] : null) : rows[index + delta];
         }
         function sync() {
+          const rows = visibleRows();
+          const index = rows.findIndex(row => row.classList.contains('live-selected'));
+          const label = (index + 1) + ' / ' + rows.length;
+          if (position.textContent !== label) position.textContent = label;
+          const description = index < 0
+            ? 'No visible board selected; ' + rows.length + ' visible boards'
+            : 'Visible board ' + (index + 1) + ' of ' + rows.length;
+          if (position.getAttribute('aria-label') !== description) position.setAttribute('aria-label', description);
           prev.disabled = !target(-1);
           next.disabled = !target(1);
         }
@@ -324,7 +336,7 @@
         }
         prev.addEventListener('click', () => step(-1));
         next.addEventListener('click', () => step(1));
-        nav.append(prev, next);
+        nav.append(prev, position, next);
         const mainGrid = qs('.result-main-grid', palette);
         if (mainGrid) mainGrid.insertAdjacentElement('beforebegin', nav);
         else palette.appendChild(nav);
