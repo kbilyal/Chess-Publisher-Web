@@ -347,7 +347,8 @@
       const ctx = document.createElement('canvas').getContext('2d');
       ctx.font = preferred + 'pt "Courier New", monospace';
       const longest = String(text).split(/\r?\n/).reduce((max,line)=>Math.max(max,ctx.measureText(line.replace(/\t/g,'    ')).width),0);
-      return Math.max(6,Math.floor(Math.min(preferred,preferred*available/Math.max(1,longest))*10)/10);
+      const fit = Math.floor(Math.min(preferred,preferred*available/Math.max(1,longest))*10)/10;
+      return { points: Math.max(6,fit), wrap: fit < 6 };
     };
     if (txtPreview) paper.append(txtPreview);
     const buildText = suppliedText !== null ? () => suppliedText : isStandings
@@ -375,7 +376,10 @@
         const layout = readLayout();
         paper.dataset.orientation = layout.orientation;
         txtPreview.dataset.density = layout.density;
-        txtPreview.style.fontSize = txtFontPoints(txtPreview.textContent,layout)+'pt';
+        const fit = txtFontPoints(txtPreview.textContent,layout);
+        txtPreview.style.fontSize = fit.points+'pt';
+        txtPreview.classList.toggle('cp-txt-wrap',fit.wrap);
+        d.querySelector('[data-paper-label]').title = fit.wrap ? 'Very wide lines wrap to avoid clipping. Choose landscape for more space.' : '';
         d.querySelector('[data-paper-label]').textContent = 'TXT · A4 ' + (layout.orientation === 'landscape' ? 'landscape' : 'portrait');
         fitPaper();
       } else if (isStandings) {
@@ -430,7 +434,8 @@
           const layout = readLayout();
           savePrintLayout(kind+'.txt',layout);
           const safeDensity = ['compact','standard','large'].includes(layout.density) ? layout.density : 'standard';
-          activePrintRestore = printReport(`<div class="print-doc final-txt-print cp-print-layout" data-density="${safeDensity}"><pre class="final-txt-pre" style="--cp-txt-font:${txtFontPoints(txtPreview.textContent,layout)}pt">${html(txtPreview.textContent)}</pre></div>`, filename, `${data.currentTournament} · ${reportName}`, layout);
+          const fit = txtFontPoints(txtPreview.textContent,layout);
+          activePrintRestore = printReport(`<div class="print-doc final-txt-print cp-print-layout" data-density="${safeDensity}"><pre class="final-txt-pre${fit.wrap ? ' cp-txt-wrap' : ''}" style="--cp-txt-font:${fit.points}pt">${html(txtPreview.textContent)}</pre></div>`, filename, `${data.currentTournament} · ${reportName}`, layout);
           return;
         }
         const options = read();
