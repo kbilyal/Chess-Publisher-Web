@@ -93,7 +93,7 @@ jobs:
             const count = await page.locator('.companion-fide-row').count();
             if (count < 1) throw new Error(`No static FIDE results at ${viewport.width}px.`);
             const notice = page.locator('.companion-registration-notice');
-            await notice.getByText(/browser database or online directory/i).waitFor({ state: 'visible', timeout: 5000 });
+            await notice.getByText('FIDE search used the browser database and online directory.', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
             const firstText = await page.locator('.companion-fide-row').first().innerText();
             if (!/Carlsen/i.test(firstText)) throw new Error(`Unexpected FIDE fallback result: ${firstText}`);
             const directoryRequests = [];
