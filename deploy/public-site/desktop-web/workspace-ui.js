@@ -966,6 +966,17 @@
       tabBar.dataset.cpWsNavBound = '1';
       tabBar.setAttribute('role', 'tablist');
       const getVisibleTabs = () => qsa('.tab', tabBar).filter(el => el.style.display !== 'none');
+      const phoneLabels = {
+        tabMain: 'Setup', tabRegistration: 'Players', tabPairings: 'Pairings',
+        tabStandings: 'Standings', tabExport: 'Export', tabSchedule: 'Schedule',
+        tabChessResults: 'Chess-Results'
+      };
+      Object.entries(phoneLabels).forEach(([id, label]) => {
+        const tab = byId(id);
+        if (!tab) return;
+        tab.dataset.cpPhoneTab = label;
+        tab.setAttribute('aria-label', tab.textContent.trim());
+      });
       let lastActiveTab = null;
       const syncTabAria = () => {
         getVisibleTabs().forEach(tab => {
@@ -1088,6 +1099,143 @@
     }
   }
 
+  // Keep the source table and all input nodes intact. Cards are a screen-only
+  // presentation of those rows, with original column labels and event handlers.
+  function enhancePhoneTables() {
+    const configs = [
+      ['registeredBody', 'cpPhonePlayersView', 'Player list view', 'players'],
+      ['finalStandingsBody', 'cpPhoneStandingsView', 'Standings view', 'standings'],
+      ['scheduleBody', 'cpPhoneScheduleView', 'Schedule view', 'schedule'],
+      ['nextRoundPlayersBody', 'cpPhoneNextRoundView', 'Next-round player view', 'next-round']
+    ];
+    configs.forEach(([bodyId, id, label, kind]) => {
+      const body = byId(bodyId);
+      const table = body?.closest('table');
+      const frame = table?.closest('.table-frame, #nextRoundTableContainer');
+      if (!body || !table || !frame || byId(id)) return;
+      table.classList.add('cp-phone-card-table', 'cp-phone-card-' + kind);
+      const tools = make('div', 'cp-phone-card-tools');
+      const button = make('button', 'cp-phone-card-toggle', 'Table view');
+      button.type = 'button';
+      button.id = id;
+      button.setAttribute('aria-label', label + ': switch to table');
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => {
+        const expanded = table.classList.toggle('cp-phone-full-table');
+        button.textContent = expanded ? 'Card view' : 'Table view';
+        button.setAttribute('aria-pressed', String(expanded));
+        button.setAttribute('aria-label', label + (expanded ? ': switch to cards' : ': switch to table'));
+      });
+      tools.appendChild(button);
+      frame.parentNode.insertBefore(tools, frame);
+      function labelCells() {
+        const labels = Array.from(table.querySelectorAll('thead tr:last-child th'))
+          .map(th => th.textContent.trim());
+        Array.from(body.rows).forEach(row => {
+          if (row.cells.length !== labels.length || Array.from(row.cells).some(cell => cell.colSpan !== 1)) return;
+          row.classList.add('cp-phone-data-row');
+          Array.from(row.cells).forEach((cell, index) => {
+            if (cell.dataset.cpPhoneLabel !== labels[index]) cell.dataset.cpPhoneLabel = labels[index];
+          });
+          // Native row double-click is hard to discover on touchscreens.
+          // Invoke the existing handler without changing any cell data.
+          const actionCell = kind === 'players' ? row.cells[2] : kind === 'standings' ? row.querySelector('.final-name-col') : kind === 'next-round' ? row.cells[1] : null;
+          if (actionCell && typeof row.ondblclick === 'function' && !actionCell.querySelector('.cp-phone-row-action')) {
+            const action = make('button', 'cp-phone-row-action');
+            action.type = 'button';
+            action.dataset.cpPhoneAction = kind === 'players' ? 'Edit' : kind === 'standings' ? 'Games' : 'Details';
+            action.setAttribute('aria-label', (kind === 'players' ? 'Edit player ' : kind === 'standings' ? 'View games for ' : 'View status details for ') + actionCell.textContent.trim());
+            action.addEventListener('click', event => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!window.matchMedia('(max-width: 768px)').matches) return;
+              row.dispatchEvent(new MouseEvent('dblclick', { bubbles: false, cancelable: true, view: window }));
+            });
+            action.addEventListener('dblclick', event => event.stopPropagation());
+            actionCell.appendChild(action);
+          }
+        });
+      }
+      const observer = new MutationObserver(labelCells);
+      observer.observe(table, { childList: true, subtree: true, characterData: true });
+      labelCells();
+    });
+  }
+
+  // Search only the already-authorized tournament rows; original open/history
+  // handlers, list fetching, ordering and account scope are untouched.
+  function enhanceTournamentSearch() {
+    function bind(list, id, rowSelector, nameSelector, wrapper) {
+      if (!list || byId(id)) return;
+      const tools = make('div', 'cp-phone-tournament-search');
+      const input = make('input', 'cp-phone-tournament-query');
+      input.id = id;
+      input.type = 'search';
+      input.placeholder = 'Find tournament…';
+      input.setAttribute('aria-label', 'Find tournament');
+      input.autocomplete = 'off';
+      const count = make('span', 'cp-phone-tournament-count');
+      count.setAttribute('role', 'status');
+      tools.append(input, count);
+      (wrapper || list).before(tools);
+      const phone = window.matchMedia('(max-width: 768px)');
+      const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
+      function filter() {
+        const query = phone.matches ? normalize(input.value) : '';
+        const rows = qsa(rowSelector, list).filter(row => row.querySelector(nameSelector));
+        let visible = 0;
+        rows.forEach(row => {
+          const match = !query || normalize(qs(nameSelector, row).textContent).includes(query);
+          row.classList.toggle('cp-phone-tournament-filtered', !match);
+          if (match) visible++;
+        });
+        count.textContent = query ? visible + ' of ' + rows.length : '';
+      }
+      input.addEventListener('input', filter);
+      phone.addEventListener?.('change', filter);
+      new MutationObserver(filter).observe(list, { childList: true, subtree: true, characterData: true });
+      filter();
+    }
+    const modalBody = byId('cpNewOnlineTournamentBody');
+    bind(modalBody, 'cpPhoneOnlineSearch', 'tr', 'td:first-child b', modalBody?.closest('.table-frame'));
+    function bindAccount() {
+      const accountList = byId('cpUserTournamentsList');
+      if (!accountList) return false;
+      bind(accountList, 'cpPhoneAccountSearch', '.cp-user-tournament-row', '.cp-user-tournament-item');
+      return true;
+    }
+    if (!bindAccount()) {
+      const menu = byId('classicMenuBar');
+      if (menu) {
+        const observer = new MutationObserver(() => { if (bindAccount()) observer.disconnect(); });
+        observer.observe(menu, { childList: true, subtree: true });
+      }
+    }
+  }
+
+  function enhancePhoneViewport() {
+    const root = document.documentElement;
+    const viewport = window.visualViewport;
+    const phone = window.matchMedia('(max-width: 768px)');
+    function update() {
+      const focused = document.activeElement;
+      const editing = focused?.matches('textarea,input:not([type]),input[type="text"],input[type="search"],input[type="number"],input[type="email"],input[type="tel"],input[type="url"],input[type="password"],[contenteditable="true"]');
+      const keyboard = phone.matches && editing && viewport && Math.abs(viewport.scale - 1) < 0.02 && window.innerHeight - viewport.height > 120;
+      if (keyboard) {
+        root.dataset.cpPhoneKeyboard = '1';
+        root.style.setProperty('--cp-phone-visible-height', Math.floor(viewport.height) + 'px');
+      } else {
+        delete root.dataset.cpPhoneKeyboard;
+        root.style.removeProperty('--cp-phone-visible-height');
+      }
+    }
+    viewport?.addEventListener('resize', update);
+    window.addEventListener('resize', update);
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', () => requestAnimationFrame(update));
+    update();
+  }
+
   function enhanceWorkspaceTabs() {
     enhancePairings();
     enhanceStandings();
@@ -1097,6 +1245,9 @@
     enhanceExportPage();
     enhanceNavigationAndMenus();
     enhanceMobileShell();
+    enhancePhoneTables();
+    enhanceTournamentSearch();
+    enhancePhoneViewport();
   }
 
   // Run after the desktop bundle's own DOMContentLoaded installers.

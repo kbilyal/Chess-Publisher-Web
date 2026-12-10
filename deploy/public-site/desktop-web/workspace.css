@@ -4306,3 +4306,386 @@ button[onclick*="showFideComplianceLog"],
     white-space: normal !important;
   }
 }
+
+
+/* Mobile workflow v2: original DOM, native fields and full table fallback.
+   Scoped to screen so PDF and TXT reports keep their own layout. */
+.cp-phone-card-tools { display: none !important; }
+@media screen and (max-width: 768px) {
+  #appWindow .desktop-header-strip { order: 0; }
+  #appWindow #classicMenuBar { order: 0; }
+  #appWindow > .content { order: 1; }
+  #appWindow > .statusbar { order: 2; }
+  #appWindow > .tabs {
+    order: 3;
+    padding: 5px 8px max(5px, env(safe-area-inset-bottom)) !important;
+    border-top: 1px solid #d5dde7;
+    border-bottom: 0 !important;
+    background: #fff !important;
+  }
+  #appWindow > .tabs .tab { flex: 0 0 auto !important; }
+  #appWindow .desktop-status-controls :is(#cpMobileToolsToggle,#manualSaveButton,#cpWebHeaderSyncBtn),
+  #appWindow #classicMenuBar :is(.menu-button,.cp-arbiter-link,.cp-user-toggle) {
+    min-height: 44px !important;
+    height: auto !important;
+    padding-inline: 8px !important;
+  }
+  #appWindow #classicMenuBar :is(#fileMenu,#pairingsMenu,.cp-user-panel) {
+    top: calc(108px + env(safe-area-inset-top)) !important;
+  }
+  #appWindow .content .cp-ws-card-header-right,
+  #appWindow .content .cp-ws-strip-right {
+    min-width: 0 !important;
+    flex-wrap: wrap !important;
+  }
+  #appWindow .content :is(.cp-ws-card-header-right,.cp-ws-strip-right,.cp-ws-subbar-group) > button:not([hidden]),
+  #appWindow .content .cp-ws-export-segmented > button:not([hidden]),
+  #appWindow .content .cp-ws-card-body button:not([hidden]),
+  #appWindow .content .cp-player-search-clear:not([hidden]) {
+    min-height: 44px !important;
+    height: auto !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  #appWindow .content .cp-ws-export-segmented {
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+  }
+  #appWindow .content .cp-ws-export-segmented > button {
+    flex: 1 1 90px !important;
+  }
+  #appWindow .content .cp-ws-export-label {
+    flex: 1 0 100% !important;
+  }
+  #appWindow #main .tournament-general-grid > label,
+  #appWindow #main .cp-ws-setup-card .form-grid-4 > label {
+    font-size: 13px !important;
+    font-weight: 600;
+  }
+  #appWindow #main .cp-ws-section-divider {
+    grid-column: 1 / -1 !important;
+    margin-top: 10px;
+    padding: 8px 0;
+    font-size: 14px !important;
+    font-weight: 700;
+    color: #0f3d91;
+  }
+  #appWindow #main .tie-break-priority-row button { min-height: 44px !important; }
+  #appWindow #registration :is(#manualAddPlayerBtn,.attendance-btn,.cp-reg-fide-add-btn) { min-height: 44px !important; }
+  #appWindow #chessresults .crpub-status-item { min-width: 0; overflow-wrap: anywhere; }
+  #appWindow #chessresults .crpub-round-schedule {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px;
+  }
+  #appWindow #chessresults .crpub-round-schedule-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  #appWindow #chessresults :is(.crpub-round-schedule-actions,.crpub-options-panel) button {
+    min-width: 0 !important;
+    min-height: 44px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  #appWindow #exportPage .cp-ws-export-cards-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  #appWindow #exportPage .report-export-grid > button:not([hidden]) {
+    min-height: 48px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  #appWindow #exportPage .cp-ws-hub-card .cp-ws-card-header-right {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  #appWindow #exportPage #cpWsHubPublishBtn { grid-column: 1 / -1; }
+  #appWindow #standings .special-prize-category-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  #appWindow #standings .special-prize-category-row label {
+    min-height: 44px !important;
+    display: inline-flex !important;
+    align-items: center;
+    padding: 5px 8px;
+  }
+  #appWindow :is(#registration,#standings,#schedule,#pairings) .cp-phone-card-tools {
+    display: flex !important;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    padding: 6px 8px;
+  }
+  #appWindow .cp-phone-card-toggle { min-height: 44px !important; }
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) {
+    display: block !important;
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    border: 0 !important;
+    padding: 6px !important;
+  }
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) thead {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    clip-path: inset(50%);
+    overflow: hidden !important;
+  }
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tbody {
+    display: block !important;
+    width: 100% !important;
+  }
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row:not([hidden]):not(.cp-search-hidden):not([style*="display: none"]) {
+    display: grid !important;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    align-items: start;
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box;
+    border: 1px solid #d5dce7 !important;
+    border-radius: 9px;
+    margin-bottom: 6px;
+    padding: 8px;
+    gap: 5px;
+    background: #fff !important;
+    color: #172b4d !important;
+  }
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row:is([hidden],.cp-search-hidden) { display: none !important; }
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row.selected {
+    background: #eff6ff !important;
+    border-color: #2563eb !important;
+  }
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row > td {
+    display: block !important;
+    box-sizing: border-box;
+    /* Inherited desktop standings cells are fixed at 28px. Allow the
+       mobile row to grow for its 44px action instead of overlapping. */
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    position: static !important;
+    align-self: stretch;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    padding: 3px 4px !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: inherit !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    text-align: left !important;
+    font-size: 13px !important;
+  }
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) td[data-cp-phone-label]::before {
+    content: attr(data-cp-phone-label);
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 3px;
+  }
+  #appWindow #registration table.cp-phone-card-players:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(3),
+  #appWindow #registration table.cp-phone-card-players:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  #appWindow #registration table.cp-phone-card-players:not(.cp-phone-full-table) td:nth-child(3) { grid-row: 1; font-weight: 700; }
+  #appWindow #registration table.cp-phone-card-players:not(.cp-phone-full-table) .player-check-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 6px;
+  }
+  #appWindow #registration table.cp-phone-card-players:not(.cp-phone-full-table) .attendance-btn {
+    width: 100% !important;
+    height: auto !important;
+    font-size: 13px !important;
+  }
+  #appWindow #standings table.cp-phone-card-standings:not(.cp-phone-full-table) tr.cp-phone-data-row > .final-name-col {
+    grid-column: span 2;
+    font-weight: 700;
+  }
+  #appWindow #standings table.cp-phone-card-standings:not(.cp-phone-full-table) .final-points { font-weight: 750; }
+  #appWindow #schedule table.cp-phone-card-schedule:not(.cp-phone-full-table) tr.cp-phone-data-row {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  #appWindow #schedule table.cp-phone-card-schedule:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(2),
+  #appWindow #schedule table.cp-phone-card-schedule:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+  #appWindow #schedule table.cp-phone-card-schedule:not(.cp-phone-full-table) :is(input,select) {
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #appWindow #schedule table.cp-phone-card-schedule:not(.cp-phone-full-table) .scheduleDeleteRow {
+    min-height: 44px !important;
+    width: 100% !important;
+  }
+  #appWindow #schedule .cp-ws-schedule-main .table-frame { max-height: 60dvh; }
+  .modal-window :is(.modal-titlebar,.modal-bottom), .cp-modal-card .cp-modal-footer { flex-shrink: 0; }
+  .modal-window :is(.modal-body,.table-frame) { min-height: 0; overflow: auto; }
+  html[data-cp-phone-keyboard="1"] #appWindow { height: var(--cp-phone-visible-height,100dvh) !important; }
+  html[data-cp-phone-keyboard="1"] #appWindow > :is(.tabs,.statusbar) { display: none !important; }
+  html[data-cp-phone-keyboard="1"] :is(.modal-overlay,.cp-modal-overlay,.cloud-conflict-overlay) {
+    bottom: auto !important;
+    height: var(--cp-phone-visible-height,100dvh) !important;
+  }
+  html[data-cp-phone-keyboard="1"] :is(.modal-window,.cp-modal-card,.cloud-conflict-card) {
+    max-height: calc(var(--cp-phone-visible-height,100dvh) - 16px) !important;
+  }
+}
+
+
+/* All seven destinations stay visible on a phone; keep the original tab nodes,
+   keyboard behavior and full accessible names. */
+.cp-phone-row-action { display: none !important; }
+@media screen and (max-width: 768px) {
+  #appWindow > .tabs {
+    display: grid !important;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+    overflow: visible !important;
+  }
+  #appWindow > .tabs > .tab[data-cp-phone-tab] {
+    box-sizing: border-box;
+    min-width: 0 !important;
+    width: 100% !important;
+    padding: 4px 2px !important;
+    min-height: 44px !important;
+    border-radius: 9px !important;
+    font-size: 0 !important;
+    white-space: normal !important;
+    text-align: center;
+  }
+  #appWindow > .tabs > .tab[data-cp-phone-tab]::after {
+    content: attr(data-cp-phone-tab);
+    font-size: 12px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  #appWindow > .tabs > #tabChessResults { grid-column: span 2; }
+  #appWindow :is(#registration,#standings,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) .cp-phone-row-action {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px !important;
+    min-width: 60px !important;
+    max-width: 100% !important;
+    height: auto !important;
+    padding: 5px 10px !important;
+    margin: 6px 0 0 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    background: #f8fafc !important;
+    color: #0f3d91 !important;
+    font-size: 13px !important;
+    touch-action: manipulation;
+  }
+  #appWindow :is(#registration,#standings,#pairings) .cp-phone-row-action::after { content: attr(data-cp-phone-action); }
+}
+@media screen and (min-width: 600px) and (max-width: 768px) {
+  #appWindow > .tabs { grid-template-columns: repeat(7,minmax(0,1fr)); }
+  #appWindow > .tabs > #tabChessResults { grid-column: auto; }
+}
+
+
+/* Phone next-round management uses original status fields and filter logic. */
+@media screen and (max-width: 768px) {
+  #appWindow #pairings #nextRoundTableContainer {
+    max-height: 55dvh !important;
+    min-width: 0 !important;
+  }
+  #appWindow #pairings .cp-ws-nr-filter-row { align-items: stretch !important; }
+  #appWindow #pairings .cp-ws-nr-tools-right { width: 100%; margin-left: 0; }
+  #appWindow #pairings #nextRoundSummary {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+  #appWindow #pairings #nextRoundSummary button { min-height: 44px !important; }
+  #appWindow #pairings #nextRoundTableContainer table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row[style*="display: none"] {
+    display: none !important;
+  }
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(2) {
+    grid-column: span 2;
+    font-weight: 700;
+  }
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(4),
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(6) {
+    grid-column: 1 / -1;
+  }
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) :is(input,select) {
+    box-sizing: border-box;
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) :is(.next-round-player-line,.next-round-status-note) {
+    white-space: normal !important;
+    flex-wrap: wrap !important;
+    overflow-wrap: anywhere;
+  }
+}
+
+
+/* Mobile tournament chooser: search the existing authorized rows. */
+.cp-phone-tournament-search { display: none; }
+@media screen and (max-width: 768px) {
+  #createScreen .cp-new-tournament-window { width: calc(100vw - 16px) !important; }
+  #createScreen .cp-web-tournament-toolbar { display: flex !important; flex-direction: column; align-items: stretch !important; gap: 8px; }
+  #createScreen .cp-web-tournament-views { display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  #createScreen :is(.cp-web-tournament-toolbar,.cp-web-tournament-submit,.cp-web-tournament-online-tools) button {
+    min-height: 44px !important; height: auto !important; min-width: 0 !important; white-space: normal !important;
+  }
+  #createScreen #cpNewTournamentChoiceGrid { grid-template-columns: minmax(0,1fr) !important; gap: 8px; }
+  #createScreen #cpNewTournamentChoiceGrid > label { min-height: 64px; }
+  #createScreen #firstTournamentName { min-height: 44px !important; font-size: 16px !important; }
+  :is(#createScreen,#appWindow #classicMenuBar) .cp-phone-tournament-search {
+    display: flex; flex-direction: column; gap: 4px; padding: 6px 0;
+  }
+  :is(#createScreen,#appWindow #classicMenuBar) .cp-phone-tournament-query {
+    box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; font-size: 16px;
+    padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #172b4d;
+  }
+  .cp-phone-tournament-count { color: #475569; font-size: 12px; }
+  :is(#createScreen,#appWindow #classicMenuBar) .cp-phone-tournament-filtered { display: none !important; }
+  #createScreen .cp-new-online-table-frame table { display: block; min-width: 0 !important; width: 100% !important; }
+  #createScreen .cp-new-online-table-frame thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  #createScreen #cpNewOnlineTournamentBody { display: block; width: 100%; }
+  #createScreen #cpNewOnlineTournamentBody tr:not(.cp-phone-tournament-filtered) {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; padding: 8px; margin-bottom: 6px;
+    border: 1px solid #d5dce7; border-radius: 9px; background: #fff;
+  }
+  #createScreen #cpNewOnlineTournamentBody td { display: block; min-width: 0 !important; width: auto !important; white-space: normal !important; overflow-wrap: anywhere; border: 0; }
+  #createScreen #cpNewOnlineTournamentBody td:first-child,
+  #createScreen #cpNewOnlineTournamentBody td:last-child { grid-column: 1 / -1; }
+  #createScreen #cpNewOnlineTournamentBody td:nth-child(2)::before { content: "Revision: "; color: #475569; }
+  #createScreen #cpNewOnlineTournamentBody td:nth-child(3)::before { content: "Updated: "; color: #475569; }
+  #createScreen #cpNewOnlineTournamentBody .cp-new-online-open { width: 100%; min-height: 44px !important; }
+  #appWindow #classicMenuBar .cp-user-tournaments-list { max-height: 42dvh; }
+  #appWindow #classicMenuBar .cp-user-tournament-row { align-items: stretch; gap: 6px; }
+  #appWindow #classicMenuBar .cp-user-tournament-item { min-height: 52px !important; flex-wrap: wrap; white-space: normal !important; overflow-wrap: anywhere; text-align: left; }
+  #appWindow #classicMenuBar .cp-user-mini-btn { min-height: 44px !important; }
+}
+
+@media screen and (max-width: 768px) {
+  #appWindow #standings table.cp-phone-card-standings:not(.cp-phone-full-table) .final-name-col > .cp-phone-row-action,
+  #appWindow #registration table.cp-phone-card-players:not(.cp-phone-full-table) .cp-phone-row-action,
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) .cp-phone-row-action {
+    display: flex !important;
+    width: fit-content !important;
+  }
+}

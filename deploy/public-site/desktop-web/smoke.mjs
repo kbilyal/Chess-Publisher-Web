@@ -400,6 +400,45 @@ try {
   await page.setViewportSize({ width: 1440, height: 920 });
   console.log('Files and Pairings commands render font-independent icons on desktop and mobile.');
 
+  // Exercise tournament filtering with isolated display-only rows; never open,
+  // create or publish a tournament as part of this layout test.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => newTournamentPrompt());
+  await page.locator('#createScreen').waitFor({state:'visible'});
+  await page.evaluate(async () => { await openMyOnlineTournamentsFromNewDialog(); });
+  const onlineBody = page.locator('#cpNewOnlineTournamentBody');
+  await onlineBody.evaluate(body => {
+    window.__cpSmokeOnlineRows = Array.from(body.childNodes);
+    body.replaceChildren();
+    for (const name of ['Sofia test fixture', 'Karlovo test fixture']) {
+      const row = body.insertRow();
+      const cell = row.insertCell();
+      const strong = document.createElement('b');
+      strong.textContent = name;
+      cell.append(strong);
+      row.insertCell().textContent = '1';
+      row.insertCell().textContent = '2026-12-10';
+      row.insertCell().textContent = 'Fixture only';
+    }
+  });
+  const tournamentSearch = page.locator('#cpPhoneOnlineSearch');
+  await tournamentSearch.waitFor({state:'visible'});
+  await tournamentSearch.fill('Karlovo');
+  assert.equal(await onlineBody.locator('tr:visible').count(), 1);
+  assert.match(await onlineBody.locator('tr:visible').textContent(), /Karlovo/);
+  await tournamentSearch.fill('No match fixture');
+  assert.equal(await onlineBody.locator('tr:visible').count(), 0);
+  await tournamentSearch.fill('');
+  assert.equal(await onlineBody.locator('tr:visible').count(), 2);
+  await onlineBody.evaluate(body => {
+    body.replaceChildren(...window.__cpSmokeOnlineRows);
+    delete window.__cpSmokeOnlineRows;
+  });
+  await page.evaluate(() => closeNewTournamentDialog());
+  await page.locator('#createScreen').waitFor({state:'hidden'});
+  await page.setViewportSize({ width: 1440, height: 920 });
+
+
   const timeControl = page.locator('#timeControl');
   assert.equal(await timeControl.locator('option[value="60+30"]').textContent(), '60+30 (Fast Classical)');
   await timeControl.selectOption('60+30');
@@ -555,6 +594,18 @@ try {
       if (phone) {
         const tabHeight = await page.locator(`#${tabId}`).evaluate(el => el.getBoundingClientRect().height);
         assert.ok(tabHeight >= 44, `${vp.width}px ${tabId} touch target is too small: ${tabHeight}`);
+        const navigation = await page.evaluate(() => {
+          const tabBar = document.querySelector('#appWindow > .tabs');
+          const rect = tabBar.getBoundingClientRect();
+          const tabs = Array.from(tabBar.querySelectorAll('[data-cp-phone-tab]'));
+          return { count: tabs.length, visible: tabs.every(tab => {
+            const b = tab.getBoundingClientRect();
+            return b.width > 0 && b.height >= 44 && b.left >= rect.left - 1 && b.right <= rect.right + 1 &&
+              b.top >= rect.top - 1 && b.bottom <= rect.bottom + 1;
+          }), bottom: rect.bottom, contentBottom: document.querySelector('#appWindow > .content').getBoundingClientRect().bottom };
+        });
+        assert.equal(navigation.count, 7);
+        assert.ok(navigation.visible && navigation.bottom >= navigation.contentBottom, 'Phone destinations must all be visible below content: ' + JSON.stringify(navigation));
         if (pageId === 'pairings') {
           const heights = await page.locator('#pairings aside.result-palette .result-main-action').evaluateAll(nodes =>
             nodes.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().height));
@@ -616,6 +667,29 @@ try {
             await search.fill('');
             await page.waitForFunction(() => document.querySelectorAll('#livePairingsBody tr[data-board-index]:not([hidden]):not(.cp-search-hidden)').length === 2);
             assert.equal(await rows.count(), 2);
+            if (vp.width === 390) {
+              const manager = page.locator('#nextRoundManager');
+              const disclosure = page.locator('#toggleNextRoundPlayersBtn');
+              const wasCollapsed = await manager.evaluate(el => el.classList.contains('cp-ws-nr-collapsed'));
+              if (wasCollapsed) await disclosure.click();
+              const toggle = page.locator('#cpPhoneNextRoundView');
+              await toggle.waitFor({state:'visible'});
+              const statusRows = page.locator('#nextRoundPlayersBody tr.cp-phone-data-row:visible');
+              assert.ok(await statusRows.count() > 0);
+              const statusRow = statusRows.first();
+              const values = await statusRow.locator('input,select').evaluateAll(fields => fields.map(field => field.value));
+              assert.equal(await statusRow.evaluate(el => getComputedStyle(el).display), 'grid');
+              await toggle.click();
+              assert.notEqual(await statusRow.evaluate(el => getComputedStyle(el).display), 'grid');
+              await toggle.click();
+              assert.deepEqual(await statusRow.locator('input,select').evaluateAll(fields => fields.map(field => field.value)), values);
+              const nextSearch = page.locator('#nextRoundSearch');
+              await nextSearch.fill('ZZZ-nonexistent-status-fixture');
+              assert.equal(await statusRows.count(), 0, 'Phone status cards must respect existing search filters');
+              await nextSearch.fill('');
+              assert.ok(await statusRows.count() > 0);
+              if (wasCollapsed) await disclosure.click();
+            }
 
           }
 
@@ -650,6 +724,71 @@ try {
           assert.ok(Math.abs(library.x - importButton.x) <= 1 && Math.abs(library.width - importButton.width) <= 1,
             `${vp.width}px registration full-width controls do not share gutters`);
 
+        }
+      }
+      // Cross-page mobile cards use the original rows and input nodes.
+      const phoneTables = {
+        registration: ['registeredBody', 'cpPhonePlayersView'],
+        standings: ['finalStandingsBody', 'cpPhoneStandingsView'],
+        schedule: ['scheduleBody', 'cpPhoneScheduleView']
+      };
+      if (phoneTables[pageId]) {
+        const [bodyId, toggleId] = phoneTables[pageId];
+        const toggle = page.locator('#' + toggleId);
+        if (phone && pageId === 'registration') {
+          await page.locator('[data-reg-pane="starting"]').click();
+        }
+        if (phone) {
+          assert.ok(await toggle.isVisible(), pageId + ' card/table switch must be visible');
+          assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().height >= 44));
+          const rows = page.locator('#' + bodyId + ' tr.cp-phone-data-row:visible');
+          assert.ok(await rows.count() > 0, pageId + ' requires card fixture rows');
+          const row = rows.first();
+          const before = await row.evaluate(el => ({
+            text: el.textContent, fields: Array.from(el.querySelectorAll('input,select,textarea')).map(field => field.value)
+          }));
+          const geometry = await row.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            const frame = el.closest('.table-frame');
+            return { display: getComputedStyle(el).display,
+              contained: Array.from(el.cells).every(cell => {
+                const r = cell.getBoundingClientRect();
+                return r.left >= rect.left - 1 && r.right <= rect.right + 1;
+              }),
+              overflow: frame.scrollWidth - frame.clientWidth };
+          });
+          assert.equal(geometry.display, 'grid', pageId + ' must start in card view');
+          if (pageId !== 'schedule') {
+            const action = row.locator('.cp-phone-row-action');
+            assert.ok(await action.isVisible(), pageId + ' needs explicit touch action');
+            assert.ok(await action.evaluate(el => el.getBoundingClientRect().height >= 44));
+            const actionFitsCell = await action.evaluate(el => {
+              const actionRect = el.getBoundingClientRect();
+              const cellRect = el.closest('td').getBoundingClientRect();
+              return actionRect.top >= cellRect.top - 1 && actionRect.bottom <= cellRect.bottom + 1 &&
+                actionRect.left >= cellRect.left - 1 && actionRect.right <= cellRect.right + 1;
+            });
+            assert.ok(actionFitsCell, pageId + ' action must fit entirely inside its card cell at ' + vp.width + 'px');
+
+            if (vp.width === 390) {
+              await action.click();
+              const modal = page.locator(pageId === 'registration' ? '#editPlayerModal' : '#standingsPlayerHistoryModal');
+              await modal.waitFor({state:'visible'});
+              await page.evaluate(pid => pid === 'registration' ? closeEditPlayerModal() : closeStandingsPlayerHistory(), pageId);
+              await modal.waitFor({state:'hidden'});
+            }
+          }
+          assert.ok(geometry.contained && geometry.overflow <= 2, pageId + ' phone card horizontal overflow: ' + JSON.stringify(geometry));
+          await toggle.click();
+          assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+          assert.notEqual(await row.evaluate(el => getComputedStyle(el).display), 'grid');
+          await toggle.click();
+          assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+          assert.deepEqual(await row.evaluate(el => ({
+            text: el.textContent, fields: Array.from(el.querySelectorAll('input,select,textarea')).map(field => field.value)
+          })), before, pageId + ' view switches must not modify data');
+        } else {
+          assert.equal(await toggle.isVisible(), false, pageId + ' card toggle must not leak into desktop');
         }
       }
       if (pageId === 'registration') await snap(page, `registration-visual-${vp.width}`);

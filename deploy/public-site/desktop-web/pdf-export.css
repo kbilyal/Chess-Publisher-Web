@@ -428,3 +428,52 @@
     overflow: visible !important;
   }
 }
+
+
+/* Mobile export workspace: maximize preview without changing report geometry. */
+.cp-pdf-phone-tabs { display: none; }
+@media screen and (max-width: 768px) {
+  .cp-pdf-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: calc(100% - 12px);
+    max-width: calc(100% - 12px);
+    height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow: hidden;
+    border-radius: 12px;
+  }
+  .cp-pdf-dialog-head, .cp-pdf-dialog-foot { flex-shrink: 0; padding: 8px 10px; }
+  .cp-pdf-dialog-head h2 { font-size: 19px; }
+  .cp-pdf-dialog .cp-pdf-close { min-width: 44px; }
+  .cp-pdf-dialog button, .cp-pdf-dialog [data-zoom] { min-height: 44px !important; height: auto !important; }
+  .cp-pdf-dialog select { min-height: 44px !important; font-size: 16px !important; }
+  .cp-pdf-phone-tabs {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 6px;
+    padding: 6px 10px;
+    border-bottom: 1px solid #e0e8f0;
+    flex-shrink: 0;
+  }
+  .cp-pdf-phone-tabs button { width: 100%; }
+  .cp-pdf-dialog .cp-pdf-layout {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+    overflow: hidden;
+  }
+  .cp-pdf-dialog .cp-pdf-layout[data-phone-panel-active="preview"] .cp-pdf-settings,
+  .cp-pdf-dialog .cp-pdf-layout[data-phone-panel-active="settings"] .cp-pdf-preview { display: none; }
+  .cp-pdf-dialog .cp-pdf-settings { flex: 1 1 0; min-height: 0; overflow: auto; border: 0; padding: 10px; }
+  .cp-pdf-dialog .cp-pdf-preview { flex: 1 1 0; min-width: 0; }
+  .cp-pdf-dialog .cp-pdf-preview-scroll { max-height: none; min-height: 0; }
+  .cp-pdf-dialog .cp-pdf-fields label, .cp-pdf-dialog .cp-pdf-details summary { min-height: 44px; }
+  .cp-pdf-dialog .cp-pdf-fields input { min-width: 20px; min-height: 20px; }
+  .cp-pdf-dialog .cp-pdf-dialog-foot { position: static; gap: 4px; padding-bottom: max(8px,env(safe-area-inset-bottom)); }
+  .cp-pdf-dialog .cp-pdf-dialog-foot div { width: 100%; margin: 0; display: flex; flex-wrap: wrap; }
+  .cp-pdf-dialog .cp-pdf-dialog-foot div button { flex: 1 1 auto; min-width: 0; padding: 6px 8px; white-space: normal; }
+}
