@@ -285,7 +285,11 @@
         <div><p>${isTxt ? 'Export TXT' : 'Export PDF'}</p><h2 id="cpPdfTitle" tabindex="-1" autofocus>${heading}</h2></div>
         <button type="button" class="cp-pdf-close" data-close aria-label="Close">×</button>
       </header>
-      <div class="cp-pdf-layout">
+      <div class="cp-pdf-phone-tabs" role="group" aria-label="Report workspace">
+        <button type="button" data-phone-panel="settings" aria-pressed="false">Settings</button>
+        <button type="button" data-phone-panel="preview" aria-pressed="true">Preview</button>
+      </div>
+      <div class="cp-pdf-layout" data-phone-panel-active="preview">
         ${`<aside class="cp-pdf-settings">
           ${`<fieldset class="cp-print-layout-controls"><legend>Page layout</legend>
             <label class="cp-pdf-select">Orientation<select data-layout="orientation" aria-label="Orientation"><option value="portrait">A4 portrait</option><option value="landscape">A4 landscape</option></select></label>
@@ -334,6 +338,16 @@
     const paper = d.querySelector('.cp-pdf-paper');
     const preview = d.querySelector('.cp-pdf-preview-scroll');
     const zoomButton = d.querySelector('[data-zoom]');
+    const phoneLayout = d.querySelector('.cp-pdf-layout');
+    d.querySelectorAll('[data-phone-panel]').forEach(button => {
+      button.addEventListener('click', () => {
+        phoneLayout.dataset.phonePanelActive = button.dataset.phonePanel;
+        d.querySelectorAll('[data-phone-panel]').forEach(control => {
+          control.setAttribute('aria-pressed', String(control === button));
+        });
+        if (button.dataset.phonePanel === 'preview') requestAnimationFrame(fitPaper);
+      });
+    });
     const fitPaper = () => {
       const zoom = Math.min(1, Math.max(1, preview.clientWidth - 24) / paper.offsetWidth);
       paper.style.zoom = zoomButton.getAttribute('aria-pressed') === 'true' ? 1 : zoom;
