@@ -523,6 +523,33 @@ try {
       assert.ok(overflow.docOverflowX <= 2, `${vp.width}px ${pageId} docOverflowX=${overflow.docOverflowX}`);
       assert.ok(overflow.pageOverflowX <= 4, `${vp.width}px ${pageId} pageOverflowX=${overflow.pageOverflowX}`);
       const phone = vp.width <= 768;
+      if (pageId === 'standings') {
+        const toggle = page.locator('#cpStandingsExpandBtn');
+        const table = page.locator('#cpStandingsTableFrame');
+        const search = page.locator('#standingsPlayerSearch');
+        const prizes = page.locator('#specialPrizeAgeChoices').locator('xpath=ancestor::div[contains(@class,"groupbox")][1]');
+        const normalHeight = await table.evaluate(el => el.getBoundingClientRect().height);
+        const initialRows = await table.locator('tbody').innerText();
+        const initialSearch = await search.inputValue();
+        const prizeVisibility = await prizes.isVisible();
+        await toggle.click();
+        assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+        assert.equal(await toggle.innerText(), 'Restore view');
+        assert.equal(await prizes.isVisible(), false);
+        assert.equal(await table.locator('tbody').innerText(), initialRows);
+        assert.equal(await search.inputValue(), initialSearch);
+        assert.equal(await page.locator('#standings > .cp-ws-command-strip .cp-ws-export-segmented').isVisible(), true);
+        const expandedHeight = await table.evaluate(el => el.getBoundingClientRect().height);
+        assert.ok(expandedHeight >= normalHeight + 32, `Expanded standings did not grow at ${vp.width}px: ${normalHeight} -> ${expandedHeight}`);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 2));
+        if (phone) assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().height >= 44));
+        await toggle.click();
+        assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+        assert.equal(await prizes.isVisible(), prizeVisibility);
+        assert.equal(await table.locator('tbody').innerText(), initialRows);
+        const restoredHeight = await table.evaluate(el => el.getBoundingClientRect().height);
+        assert.ok(Math.abs(restoredHeight - normalHeight) <= 2, `Standings restore height differs at ${vp.width}px: ${normalHeight} -> ${restoredHeight}`);
+      }
       const polish = await page.evaluate(() => getComputedStyle(document.getElementById('appWindow')).getPropertyValue('--cp-mobile-ui-polish').trim());
       assert.equal(polish, phone ? '1' : '', `${vp.width}px mobile styling must not leak into desktop`);
       if (phone) {

@@ -371,6 +371,31 @@
       if (stateLine) { stateLine.classList.add('cp-ws-card-subtitle'); hLeft.appendChild(stateLine); }
       const hRight = make('div', 'cp-ws-card-header-right');
       if (searchBar) hRight.appendChild(searchBar);
+      const expand = make('button', 'cp-ws-btn-subtle cp-ws-standings-expand', 'Expand standings');
+      expand.id = 'cpStandingsExpandBtn';
+      expand.type = 'button';
+      expand.setAttribute('aria-pressed', 'false');
+      expand.setAttribute('aria-controls', 'cpStandingsTableFrame');
+      const frame = qs('.table-frame', mainBox);
+      if (frame) frame.id = 'cpStandingsTableFrame';
+      const applyExpanded = expanded => {
+        // Measure the actual normal table, not the card (its controls can wrap).
+        if (expanded && frame) {
+          standings.style.setProperty('--cp-standings-normal-height',
+            Math.ceil(frame.getBoundingClientRect().height) + 'px');
+        } else {
+          standings.style.removeProperty('--cp-standings-normal-height');
+        }
+        standings.classList.toggle('cp-ws-standings-expanded', expanded);
+        expand.setAttribute('aria-pressed', String(expanded));
+        expand.textContent = expanded ? 'Restore view' : 'Expand standings';
+        expand.title = expanded ? 'Restore standings layout' : 'Expand standings to focus on the ranking table';
+      };
+      applyExpanded(false);
+      expand.addEventListener('click', () => {
+        applyExpanded(!standings.classList.contains('cp-ws-standings-expanded'));
+      });
+      hRight.appendChild(expand);
       header.append(hLeft, hRight);
       mainBox.prepend(header);
     }

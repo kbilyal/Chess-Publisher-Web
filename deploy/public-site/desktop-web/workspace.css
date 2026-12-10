@@ -4068,3 +4068,51 @@ button[onclick*="showFideComplianceLog"],
   grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
   gap: 9px 18px;
 }
+
+
+/* Standings focus view: existing table and export controls stay in place.
+   Never hide other cards in print or when the normal view is restored. */
+@media screen {
+  #standings.cp-ws-standings-expanded > :not(.cp-ws-standings-main):not(.cp-ws-command-strip):not(.current-row) {
+    display: none !important;
+  }
+  #appWindow #standings.cp-ws-standings-expanded {
+    overflow-y: auto !important;
+  }
+  #appWindow #standings.cp-ws-standings-expanded .cp-ws-standings-main {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+  #appWindow #standings.cp-ws-standings-expanded .cp-ws-standings-main .table-frame {
+    /* Size the actual scrollport. Flexing a card with auto height can
+       shrink the table when its header wraps on a narrow phone. */
+    --cp-standings-focus-height: max(65dvh, calc(var(--cp-standings-normal-height, 220px) + 48px));
+    flex: 0 0 auto !important;
+    box-sizing: border-box;
+    height: var(--cp-standings-focus-height) !important;
+    min-height: var(--cp-standings-focus-height) !important;
+    max-height: none !important;
+    overflow: auto !important;
+  }
+  #standings .cp-ws-standings-expand {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  #standings .cp-ws-standings-expand[aria-pressed="true"] {
+    font-weight: 700;
+    border-color: #0f3d91;
+  }
+}
+@media screen and (max-width: 768px) {
+  #appWindow #standings .cp-ws-standings-expand {
+    min-height: 44px !important;
+  }
+  #appWindow #standings.cp-ws-standings-expanded .cp-ws-strip-left {
+    display: none !important;
+  }
+  #appWindow #standings.cp-ws-standings-expanded .cp-ws-standings-main .table-frame {
+    --cp-standings-focus-height: max(70dvh, calc(var(--cp-standings-normal-height, 220px) + 48px));
+  }
+}
