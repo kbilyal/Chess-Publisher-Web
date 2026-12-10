@@ -432,7 +432,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
                     {players.map((p, idx) => (
                       <tr key={p.id} className={idx < 3 ? 'bg-amber-50/40 font-semibold' : ''}>
                         <td className="p-2 text-center font-mono font-bold border-r border-slate-300">
-                          {idx === 0 ? '🥇 1' : idx === 1 ? '🥈 2' : idx === 2 ? '🥉 3' : idx + 1}
+                          {p.standingRank ?? idx + 1}
                         </td>
                         <td className="p-2 text-center font-mono text-slate-500 border-r border-slate-300">{p.id}</td>
                         <td className="p-2 border-r border-slate-300 font-semibold">

@@ -1,0 +1,89 @@
+name: Standings and FIDE tie-break audit
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tiebreak-audit.yml'
+      - 'package*.json'
+      - 'deploy/public-site/desktop-web/**'
+      - 'deploy/public-site/pairing-preview/**'
+      - 'src/engine/**'
+      - 'src/components/**'
+      - 'src/cloud/**'
+      - 'src/types.ts'
+      - 'tests/tiebreak-audit/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tiebreak-audit.yml'
+      - 'package*.json'
+      - 'deploy/public-site/desktop-web/**'
+      - 'deploy/public-site/pairing-preview/**'
+      - 'src/engine/**'
+      - 'src/components/**'
+      - 'src/cloud/**'
+      - 'src/types.ts'
+      - 'tests/tiebreak-audit/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  standings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - name: Install browser
+        env:
+          AUDIT_BROWSER: ${{ matrix.browser }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/audit-playwright" --no-save playwright@1.58.2
+          "$RUNNER_TEMP/audit-playwright/node_modules/.bin/playwright" install --with-deps "$AUDIT_BROWSER"
+      - name: Generate the organizer workspace
+        run: |
+          bash deploy/public-site/pairing-preview/build.sh "$RUNNER_TEMP/browser-engine"
+          bash deploy/public-site/desktop-web/build.sh "$RUNNER_TEMP/site/app" "$RUNNER_TEMP/browser-engine"
+      - name: Core tests
+        if: matrix.browser == 'chromium'
+        run: |
+          npm run lint
+          npm run test:tiebreak
+          npm run test:checker
+          npm run test:tiebreak:audit:smoke
+          node tests/cloud/beta96-sync-freeze-protected-contract.test.mjs
+      - name: Isolated browser audit
+        env:
+          AUDIT_BROWSER: ${{ matrix.browser }}
+          AUDIT_PLAYWRIGHT: ${{ runner.temp }}/audit-playwright
+          AUDIT_ARTIFACTS: ${{ runner.temp }}/audit-artifacts
+        run: |
+          mkdir -p "$AUDIT_ARTIFACTS"
+          python -m http.server 8793 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > "$AUDIT_ARTIFACTS/http.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --silent --fail --retry 5 --retry-connrefused http://127.0.0.1:8793/app/ > /dev/null
+          npm run test:tiebreak:audit:browser
+          AUDIT_MOBILE=1 AUDIT_ARTIFACTS="$AUDIT_ARTIFACTS/mobile" npm run test:tiebreak:audit:browser
+          if [[ "$AUDIT_BROWSER" == chromium ]]; then
+            AUDIT_COUNT=1000 npm run test:tiebreak:audit:random
+            AUDIT_MODE=supported node tests/tiebreak-audit/simulate.mjs
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: standings-${{ matrix.browser }}
+          path: ${{ runner.temp }}/audit-artifacts/

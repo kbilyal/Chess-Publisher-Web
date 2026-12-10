@@ -9,6 +9,7 @@
  */
 
 import {
+  BoardPairing,
   Player,
   Tournament,
   PlayerRoundState,
@@ -218,7 +219,7 @@ export function makeOwnTieBreakElements2026(
   player: PlayerRoundState,
   byId: Map<number, PlayerRoundState>,
   totalRounds: number,
-  options: { forfeitsAsPlayed?: boolean; drawPoints?: number } = {}
+  options: { forfeitsAsPlayed?: boolean; drawPoints?: number; historicalDummy?: boolean; roundRobin?: boolean } = {}
 ): any[] {
   const elements: any[] = [];
   const forfeitsAsPlayed = !!options.forfeitsAsPlayed;
@@ -228,7 +229,7 @@ export function makeOwnTieBreakElements2026(
     const r = player.rounds[i];
     if (!r) continue;
 
-    if (r.played && r.opp) {
+    if ((r.played || (options.roundRobin && r.kind === 'forfeit')) && r.opp) {
       const opp = byId.get(r.opp);
       if (!opp) continue;
 
@@ -249,6 +250,8 @@ export function makeOwnTieBreakElements2026(
       });
       continue;
     }
+
+    if (options.roundRobin) continue;
 
     const playedPabWithoutOpponent = (
       r.played === true && !Number(r.opp) &&
@@ -280,7 +283,7 @@ export function makeOwnTieBreakElements2026(
       // FIDE 16.4 Dummy score calculations
       const scheduled = r.opp ? byId.get(r.opp) : null;
       const scheduledAdj = scheduled ? Number(scheduled.adjustedScore2026) || 0 : undefined;
-      const dummy = getDummyOpponentScore(player, i, totalRounds, scheduledAdj, drawPoints);
+      const dummy = options.historicalDummy ? player.score : getDummyOpponentScore(player, i, totalRounds, scheduledAdj, drawPoints);
 
       // VUR determination per Article 16.1.3:
       // Category 1 (PAB, full bye) -> false
@@ -495,14 +498,22 @@ export function calculateAllTieBreaks(
   players: PlayerRoundState[],
   totalRounds: number,
   isRoundRobin: boolean = false,
-  drawPoints: number = 0.5
+  drawPoints: number = 0.5,
+  progressiveRounds: number = totalRounds,
+  historicalDummy = false
 ): void {
   const byId = new Map<number, PlayerRoundState>(players.map(p => [p.id, p]));
-  calculateAdjustedScores2026(players, totalRounds, drawPoints);
+  if (isRoundRobin) {
+    for (const player of players) player.adjustedScore2026 = player.score;
+  } else {
+    calculateAdjustedScores2026(players, totalRounds, drawPoints);
+  }
 
   for (const p of players) {
-    const stdElements = makeOwnTieBreakElements2026(p, byId, totalRounds, { forfeitsAsPlayed: false, drawPoints });
-    const forfeitElements = makeOwnTieBreakElements2026(p, byId, totalRounds, { forfeitsAsPlayed: true, drawPoints });
+    const options = { drawPoints, historicalDummy, roundRobin: isRoundRobin };
+    const stdElements = makeOwnTieBreakElements2026(p, byId, totalRounds, options);
+    const forfeitElements = isRoundRobin ? stdElements
+      : makeOwnTieBreakElements2026(p, byId, totalRounds, { ...options, forfeitsAsPlayed: true });
 
     p.fide2026Elements = stdElements;
     p.fide2026ElementsStandard = stdElements;
@@ -528,7 +539,7 @@ export function calculateAllTieBreaks(
       if (g) {
         running += fidePointsFromRound(g);
       }
-      progressive += running;
+      if (r < progressiveRounds) progressive += running;
 
       if (g && g.played && g.opp) {
         const opp = byId.get(g.opp);
@@ -537,9 +548,9 @@ export function calculateAllTieBreaks(
     }
 
     p.progressive = progressive;
-    p.progressiveCut1 = progressive - (p.rounds[0] ? fidePointsFromRound(p.rounds[0]) : 0);
+    p.progressiveCut1 = progressiveRounds ? progressive - fidePointsFromRound(p.rounds[0]) : 0;
     p.aro = oppRatings.length ? fideRoundedAverage(oppRatings) : 0;
-    p.aroCut1 = oppRatings.length > 1 ? fideRoundedAverage([...oppRatings].sort((a, b) => a - b).slice(1)) : p.aro;
+    p.aroCut1 = fideRoundedAverage([...oppRatings].sort((a, b) => a - b).slice(1));
 
     // Performance ratings
     const validGames = (p.rounds || []).filter(g => g && g.played && g.opp && byId.has(g.opp)).map(g => {
@@ -573,6 +584,14 @@ export function calculateAllTieBreaks(
       : 0;
 
     p.blackGames = (p.colors || []).filter(c => c === 'b').length;
+    p.roundsElectedToPlay = totalRounds - p.rounds.filter(isVURRound).length;
+    if (isRoundRobin) {
+      const winsByForfeit = p.rounds.filter(isForfeitWinRound);
+      const blackForfeitWins = winsByForfeit.filter(game => game?.color === 'b').length;
+      p.gameWins += winsByForfeit.length;
+      p.blackWins += blackForfeitWins;
+      p.blackGames += blackForfeitWins;
+    }
   }
 
   // Average Opponents Buchholz (AOB)
@@ -595,52 +614,54 @@ export function calculateAllTieBreaks(
  * FIDE Article 6 Direct Encounter recursive resolution for tied score groups.
  */
 export function resolveDirectEncounter(
-  group: PlayerRoundState[]
+  group: PlayerRoundState[],
+  options: { swiss?: boolean; countForfeits?: boolean } = {}
 ): PlayerRoundState[][] {
   if (group.length <= 1) return [group];
 
-  // Calculate scores only in games among members of the group
-  const groupIds = new Set(group.map(p => p.id));
-  const miniScores = new Map<number, { score: number; playedCount: number }>();
-
-  for (const p of group) {
-    let score = 0;
-    let playedCount = 0;
-    for (const r of p.rounds) {
-      if (r && r.played && r.opp && groupIds.has(r.opp)) {
-        score += fidePointsFromRound(r);
-        playedCount++;
-      }
+  const ids = new Set(group.map(player => player.id));
+  const table = new Map(group.map(player => {
+    const opponents = new Map<number, { points: number; count: number }>();
+    for (const game of player.rounds) {
+      if (!game?.opp || !ids.has(game.opp) ||
+          !(game.played || (options.countForfeits && game.kind === 'forfeit'))) continue;
+      const previous = opponents.get(game.opp) ?? { points: 0, count: 0 };
+      opponents.set(game.opp, { points: previous.points + fidePointsFromRound(game), count: previous.count + 1 });
     }
-    miniScores.set(p.id, { score, playedCount });
+    const averageSum = [...opponents.values()].reduce((sum, opponent) => sum + opponent.points / opponent.count, 0);
+    const missing = group.length - 1 - opponents.size;
+    return [player, { score: Number(averageSum.toFixed(9)), missing }] as const;
+  }));
+
+  if ([...table.values()].every(row => row.missing === 0)) {
+    const buckets = new Map<number, PlayerRoundState[]>();
+    for (const [player, { score }] of table) {
+      const bucket = buckets.get(score) ?? [];
+      bucket.push(player);
+      buckets.set(score, bucket);
+    }
+    if (buckets.size === 1) return [group];
+    return [...buckets.entries()].sort(([a], [b]) => b - a)
+      .flatMap(([, bucket]) => resolveDirectEncounter(bucket, options));
   }
 
-  const allMet = group.every(p => (miniScores.get(p.id)?.playedCount || 0) === group.length - 1);
-
-  if (allMet) {
-    const bucketsMap = new Map<number, PlayerRoundState[]>();
-    for (const p of group) {
-      const s = miniScores.get(p.id)!.score;
-      if (!bucketsMap.has(s)) bucketsMap.set(s, []);
-      bucketsMap.get(s)!.push(p);
-    }
-
-    const sortedScores = Array.from(bucketsMap.keys()).sort((a, b) => b - a);
-    if (sortedScores.length === 1) return [group]; // Still tied
-
-    const result: PlayerRoundState[][] = [];
-    for (const s of sortedScores) {
-      const sub = bucketsMap.get(s)!;
-      if (sub.length <= 1) {
-        result.push(sub);
-      } else {
-        result.push(...resolveDirectEncounter(sub));
-      }
-    }
-    return result;
+  if (options.swiss === false) return [group];
+  const resolved: PlayerRoundState[][] = [];
+  let remaining = group;
+  while (remaining.length > 1) {
+    // Article 6.3 compares guarantees on the original mini-table until no
+    // further rank is certain. All points from a missing game are possible.
+    const certain = remaining.find(player => remaining.every(other => {
+      if (player === other) return true;
+      const rival = table.get(other)!;
+      return table.get(player)!.score > rival.score + rival.missing;
+    }));
+    if (!certain) break;
+    resolved.push([certain]);
+    remaining = remaining.filter(player => player !== certain);
   }
-
-  return [group];
+  if (!resolved.length) return [group];
+  return [...resolved, ...resolveDirectEncounter(remaining, options)];
 }
 
 export function getStandingTieBreakValue(player: PlayerRoundState, tieName: string): number {
@@ -653,10 +674,12 @@ export function getStandingTieBreakValue(player: PlayerRoundState, tieName: stri
   if (text.includes('Buchholz Tie-Break')) return Number(player.buchholz || 0);
 
   if (text.includes('Sonneborn-Berger Cut-1')) return Number(player.sonnebornCut1 || 0);
+  if (text.includes('Sonneborn-Berger Cut-2')) return Number(player.sonnebornCut2 || 0);
   if (text.includes('Sonneborn-Berger')) return Number(player.sonneborn || 0);
 
-  if (text.includes('Direct Encounter')) return Number(player.directEncounter || 0);
+  if (/Direct Encounter/i.test(text)) return player.directEncounterByCriterion?.[text] ?? player.directEncounter ?? 0;
   if (text.includes('Average of Opponents\' Buchholz')) return Number(player.averageOpponentsBuchholz || 0);
+  if (/Average Rating of Opponents.*(?:Cut-1|ARO[-/]C1)/i.test(text)) return Number(player.aroCut1 || 0);
   if (text.includes('Average Rating of Opponents')) return Number(player.aro || 0);
 
   if (text.includes('victories (WIN)')) return Number(player.wins || 0);
@@ -669,6 +692,8 @@ export function getStandingTieBreakValue(player: PlayerRoundState, tieName: stri
   if (text.includes('Performance Tie-Break (APRO)')) return Number(player.apro || 0);
   if (text.includes('Performance Tie-Break (APPO)')) return Number(player.appo || 0);
 
+  if (/Rounds (?:one )?Elected to Play|\bREP\b/i.test(text)) return Number(player.roundsElectedToPlay || 0);
+  if (/Progressive Score.*(?:Cut-1|PS[-/]C1)/i.test(text)) return Number(player.progressiveCut1 || 0);
   if (text.includes('Progressive Score')) return Number(player.progressive || 0);
   if (text.includes('Koya System')) return Number(player.koya || 0);
   if (text.includes('Sum of the ratings of the opponents')) return Number(player.opponentRatingSumWithoutOne || 0);
@@ -678,84 +703,98 @@ export function getStandingTieBreakValue(player: PlayerRoundState, tieName: stri
 
 export function sortStandingsWithTieBreaks(
   players: PlayerRoundState[],
-  tieBreakList: string[]
+  tieBreakList: string[],
+  options: { roundRobin?: boolean; forfeitCriteria?: Set<string> } = {}
 ): PlayerRoundState[] {
-  // Score bucket grouping
-  const scoreMap = new Map<number, PlayerRoundState[]>();
-  for (const p of players) {
-    const s = p.score;
-    if (!scoreMap.has(s)) scoreMap.set(s, []);
-    scoreMap.get(s)!.push(p);
+  const scoreGroups = new Map<number, PlayerRoundState[]>();
+  for (const player of players) {
+    player.directEncounter = 0;
+    player.directEncounterByCriterion = Object.create(null);
+    const score = Number(player.score.toFixed(9));
+    const group = scoreGroups.get(score) ?? [];
+    group.push(player);
+    scoreGroups.set(score, group);
   }
 
-  const scores = Array.from(scoreMap.keys()).sort((a, b) => b - a);
-  const finalOrdered: PlayerRoundState[] = [];
+  const resolve = (group: PlayerRoundState[], index: number): PlayerRoundState[][] => {
+    const tie = tieBreakList[index];
+    if (group.length <= 1 || !tie) return [group];
 
-  for (const s of scores) {
-    const bracket = scoreMap.get(s)!;
-    if (bracket.length <= 1) {
-      finalOrdered.push(...bracket);
-      continue;
+    if (/Direct Encounter/i.test(tie)) {
+      const buckets = resolveDirectEncounter(group, {
+        swiss: !options.roundRobin,
+        countForfeits: options.roundRobin || options.forfeitCriteria?.has(tie) || /DE\/P/i.test(tie)
+      });
+      if (buckets.length > 1) {
+        let position = 0;
+        for (const bucket of buckets) {
+          for (const player of bucket) {
+            const value = group.length - position;
+            player.directEncounterByCriterion![tie] ??= value;
+            player.directEncounter ||= value;
+          }
+          position += bucket.length;
+        }
+      }
+      return buckets.flatMap(bucket => resolve(bucket, index + 1));
     }
 
-    const sortedBracket = sortBracketRecursive(bracket, tieBreakList, 0);
-    finalOrdered.push(...sortedBracket);
-  }
+    const groups = new Map<number, PlayerRoundState[]>();
+    for (const player of group) {
+      const value = Number(getStandingTieBreakValue(player, tie).toFixed(9));
+      const bucket = groups.get(value) ?? [];
+      bucket.push(player);
+      groups.set(value, bucket);
+    }
+    return [...groups.entries()].sort(([a], [b]) => b - a)
+      .flatMap(([, bucket]) => resolve(bucket, index + 1));
+  };
 
-  return finalOrdered;
+  const ordered = [...scoreGroups.entries()].sort(([a], [b]) => b - a);
+  let rank = 1;
+  return ordered.flatMap(([, group]) => resolve(group, 0).flatMap(bucket => {
+    const presentation = [...bucket].sort((a, b) => a.id - b.id || a.key.localeCompare(b.key));
+    for (const player of presentation) player.standingRank = rank;
+    rank += presentation.length;
+    return presentation;
+  }));
 }
 
-function sortBracketRecursive(
-  group: PlayerRoundState[],
-  tieBreaks: string[],
-  tieIndex: number
-): PlayerRoundState[] {
-  if (group.length <= 1 || tieIndex >= tieBreaks.length) {
-    // Fallback tie-break: lowest Starting Number / SNo
-    return [...group].sort((a, b) => a.id - b.id);
+function decodeBye(board: BoardPairing, result: string, tournament: Tournament): {
+  code: string;
+  points: number;
+  kind: 'pairing-bye' | 'full-bye' | 'half-bye' | 'zero-bye' | 'unplayed';
+} | null {
+  if (board.entryType === 'PAB' || result === 'PAB') {
+    const configured = Number.parseFloat(tournament.regulations?.pabPoints ?? '1');
+    return { code: 'U', points: board.pabPoints ?? (Number.isFinite(configured) ? configured : 1), kind: 'pairing-bye' };
   }
-
-  const currentTie = tieBreaks[tieIndex];
-
-  if (currentTie.includes('Direct Encounter')) {
-    const deBuckets = resolveDirectEncounter(group);
-    const result: PlayerRoundState[] = [];
-    for (const b of deBuckets) {
-      if (b.length <= 1) {
-        result.push(...b);
-      } else {
-        result.push(...sortBracketRecursive(b, tieBreaks, tieIndex + 1));
-      }
+  if (board.entryType === 'ZERO_POINT_BYE' || result === '0 BYE' || result === 'Z' ||
+      (board.entryType === 'REQUESTED_BYE' && board.byePoints === 0)) {
+    return { code: 'Z', points: 0, kind: 'zero-bye' };
+  }
+  if (board.entryType === 'REQUESTED_BYE' || ['1 BYE', 'FULL BYE', '½ BYE', '1/2 BYE', '0.5 BYE'].includes(result)) {
+    if (board.byePoints === 1 || result === '1 BYE' || result === 'FULL BYE') {
+      return { code: 'F', points: 1, kind: 'full-bye' };
     }
-    return result;
+    return { code: 'H', points: board.byePoints ?? 0.5, kind: 'half-bye' };
   }
-
-  // Value grouping
-  const valueMap = new Map<number, PlayerRoundState[]>();
-  for (const p of group) {
-    const val = getStandingTieBreakValue(p, currentTie);
-    if (!valueMap.has(val)) valueMap.set(val, []);
-    valueMap.get(val)!.push(p);
+  if (board.entryType === 'UNPAIRED' || board.entryType === 'ABSENT' || board.entryType === 'WITHDRAWN') {
+    return { code: 'Z', points: 0, kind: 'unplayed' };
   }
+  return null;
+}
 
-  const sortedValues = Array.from(valueMap.keys()).sort((a, b) => b - a);
-  const result: PlayerRoundState[] = [];
-
-  for (const val of sortedValues) {
-    const sub = valueMap.get(val)!;
-    if (sub.length <= 1) {
-      result.push(...sub);
-    } else {
-      result.push(...sortBracketRecursive(sub, tieBreaks, tieIndex + 1));
-    }
-  }
-
-  return result;
+function usesAugust2024TieBreakRules(tournament: Tournament): boolean {
+  const start = String(tournament.settings.startDate || '').slice(0, 10);
+  const version = tournament.regulations?.tieBreakRuleSet;
+  return start >= '2024-08-01' && start < '2026-03-01' &&
+    (!version || version === TieBreakRuleSet.Legacy);
 }
 
 export function calculateTournamentStandings(tournament: Tournament): FinalStandingsResult {
   const players = tournament.players || [];
-  const completedRounds = Object.keys(tournament.pairings.liveBoards || {}).length;
+  let completedRounds = 0;
   const announcedRounds = parseInt(tournament.settings.rounds) || 7;
   const isRoundRobin = tournament.settings.tournamentFormat === 'Individual Round Robin';
 
@@ -805,7 +844,7 @@ export function calculateTournamentStandings(tournament: Tournament): FinalStand
 
         if (res === '1 - 0' || res === '1-0' || res === '1:0') { rw = '1'; rb = '0'; played = true; }
         else if (res === '0 - 1' || res === '0-1' || res === '0:1') { rw = '0'; rb = '1'; played = true; }
-        else if (res === '½ - ½' || res === '1/2-1/2' || res === '0.5-0.5' || res === '=') { rw = '='; rb = '='; played = true; }
+        else if (/^(?:½\s*-\s*½|1\/2\s*-\s*1\/2|0\.5\s*-\s*0\.5|=)$/.test(res)) { rw = '='; rb = '='; played = true; }
         else if (res === '1F - 0F' || res === '1F-0F' || res === '+:-') { rw = '+'; rb = '-'; played = false; }
         else if (res === '0F - 1F' || res === '0F-1F' || res === '-:+') { rw = '-'; rb = '+'; played = false; }
         else if (res === '0F - 0F' || res === '0F-0F' || res === '-:-') { rw = '-'; rb = '-'; played = false; }
@@ -839,43 +878,34 @@ export function calculateTournamentStandings(tournament: Tournament): FinalStand
         const single = pWhite || pBlack;
         if (!single) continue;
 
-        let code = ' ';
-        let pts = 0;
-        let kind = 'unplayed';
-
-        if (b.entryType === 'PAB' || res === 'PAB') {
-          code = 'U';
-          pts = b.pabPoints !== undefined ? b.pabPoints : (parseFloat(tournament.regulations?.pabPoints || '1.0') || 1.0);
-          kind = 'pairing-bye';
-        } else if (b.entryType === 'REQUESTED_BYE' || res === '1 BYE' || res === 'FULL BYE' || res === '½ BYE' || res === '1/2 BYE') {
-          if (b.byePoints === 1.0 || res === '1 BYE' || res === 'FULL BYE') {
-            code = 'F'; pts = 1.0; kind = 'full-bye';
-          } else {
-            code = 'H'; pts = b.byePoints !== undefined ? b.byePoints : 0.5; kind = 'half-bye';
-          }
-        } else if (b.entryType === 'ZERO_POINT_BYE' || res === '0 BYE' || res === 'Z') {
-          code = 'Z'; pts = 0.0; kind = 'zero-bye';
-        } else if (b.entryType === 'UNPAIRED' || b.entryType === 'ABSENT' || b.entryType === 'WITHDRAWN') {
-          code = 'Z'; pts = 0.0; kind = 'unplayed';
-        }
-
-        single.rounds[r - 1] = { opp: 0, color: '-', result: code, played: false, kind, points: pts };
-        single.score += pts;
-        if (pts === 1) single.wins++;
+        const bye = decodeBye(b, res, tournament);
+        if (!bye) continue;
+        single.rounds[r - 1] = { opp: 0, color: '-', result: bye.code, played: false, kind: bye.kind, points: bye.points };
+        single.score += bye.points;
+        if (bye.points === 1) single.wins++;
         single.byeCount++;
       }
     }
+    const recordedPlayers = boards.every(board => {
+      const white = byKey.get(board.whiteKey);
+      const black = byKey.get(board.blackKey);
+      return (white || black) && (!white || white.rounds[r - 1]) && (!black || black.rounds[r - 1]);
+    });
+    if (completedRounds === r - 1 && boards.length && recordedPlayers) completedRounds = r;
   }
 
   // Calculate tiebreaks
   const drawPoints = tournament.regulations?.pointsForDraw !== undefined
     ? Number(tournament.regulations.pointsForDraw)
     : 0.5;
-  calculateAllTieBreaks(states, announcedRounds, isRoundRobin, drawPoints);
+  calculateAllTieBreaks(states, announcedRounds, isRoundRobin, drawPoints, completedRounds,
+    usesAugust2024TieBreakRules(tournament));
 
   // Sort by regulations tiebreak list
-  const tieList = tournament.regulations?.tieBreaks || [];
-  const sorted = sortStandingsWithTieBreaks(states, tieList);
+  const tieList = (tournament.regulations?.tieBreaks || []).filter(tie =>
+    !isRoundRobin || !/Buchholz|\bAOB\b|\bFB\b/i.test(tie));
+  const forfeitCriteria = new Set(tieList.filter(tie => tournament.regulations?.tieBreakOptions?.[tie]?.countForfeits));
+  const sorted = sortStandingsWithTieBreaks(states, tieList, { roundRobin: isRoundRobin, forfeitCriteria });
 
   return {
     players: sorted,
@@ -975,7 +1005,8 @@ export function createTournamentTieBreakSnapshot(tournament: Tournament): Tourna
   const drawPoints = tournament.regulations?.pointsForDraw !== undefined
     ? Number(tournament.regulations.pointsForDraw)
     : 0.5;
-  const rulesProfile = String(tournament.regulations?.tieBreakRuleSet || 'FIDE 2026');
+  const rulesProfile = usesAugust2024TieBreakRules(tournament)
+    ? 'FIDE 2024-08' : String(tournament.regulations?.tieBreakRuleSet || 'FIDE 2026');
   const isRoundRobin = tournament.settings?.tournamentFormat === 'Individual Round Robin';
   const configuredTieBreaks = [...(tournament.regulations?.tieBreaks || [])];
   const tieBreakOptions = { ...(tournament.regulations?.tieBreakOptions || {}) };
@@ -1017,10 +1048,12 @@ export function createTournamentTieBreakSnapshot(tournament: Tournament): Tourna
 
         if (res === '1 - 0' || res === '1-0' || res === '1:0') { rw = '1'; rb = '0'; played = true; kind = 'played'; }
         else if (res === '0 - 1' || res === '0-1' || res === '0:1') { rw = '0'; rb = '1'; played = true; kind = 'played'; }
-        else if (res === '½ - ½' || res === '1/2-1/2' || res === '0.5-0.5' || res === '=') { rw = '='; rb = '='; played = true; kind = 'played'; }
+        else if (/^(?:½\s*-\s*½|1\/2\s*-\s*1\/2|0\.5\s*-\s*0\.5|=)$/.test(res)) { rw = '='; rb = '='; played = true; kind = 'played'; }
         else if (res === '1F - 0F' || res === '1F-0F' || res === '+:-') { rw = '+'; rb = '-'; played = false; kind = 'forfeit'; }
         else if (res === '0F - 1F' || res === '0F-1F' || res === '-:+') { rw = '-'; rb = '+'; played = false; kind = 'forfeit'; }
         else if (res === '0F - 0F' || res === '0F-0F' || res === '-:-') { rw = '-'; rb = '-'; played = false; kind = 'forfeit'; }
+
+        if (rw === ' ') continue;
 
         const pw = rw === '1' || rw === '+' ? 1 : (rw === '=' ? 0.5 : 0);
         const pb = rb === '1' || rb === '+' ? 1 : (rb === '=' ? 0.5 : 0);
@@ -1047,34 +1080,16 @@ export function createTournamentTieBreakSnapshot(tournament: Tournament): Tourna
         const single = pWhite || pBlack;
         if (!single) continue;
 
-        let code = ' ';
-        let pts = 0;
-        let kind: 'pairing-bye' | 'full-bye' | 'half-bye' | 'zero-bye' | 'unplayed' = 'unplayed';
-
-        if (b.entryType === 'PAB' || res === 'PAB') {
-          code = 'U';
-          pts = b.pabPoints !== undefined ? b.pabPoints : (parseFloat(tournament.regulations?.pabPoints || '1.0') || 1.0);
-          kind = 'pairing-bye';
-        } else if (b.entryType === 'REQUESTED_BYE' || res === '1 BYE' || res === 'FULL BYE' || res === '½ BYE' || res === '1/2 BYE') {
-          if (b.byePoints === 1.0 || res === '1 BYE' || res === 'FULL BYE') {
-            code = 'F'; pts = 1.0; kind = 'full-bye';
-          } else {
-            code = 'H'; pts = b.byePoints !== undefined ? b.byePoints : 0.5; kind = 'half-bye';
-          }
-        } else if (b.entryType === 'ZERO_POINT_BYE' || res === '0 BYE' || res === 'Z') {
-          code = 'Z'; pts = 0.0; kind = 'zero-bye';
-        } else if (b.entryType === 'UNPAIRED' || b.entryType === 'ABSENT' || b.entryType === 'WITHDRAWN') {
-          code = 'Z'; pts = 0.0; kind = 'unplayed';
-        }
-
+        const bye = decodeBye(b, res, tournament);
+        if (!bye) continue;
         single.rounds[r - 1] = {
           roundIndex: r - 1,
           opponentId: 0,
           color: '-',
           played: false,
-          kind,
-          result: code,
-          points: pts
+          kind: bye.kind,
+          result: bye.code,
+          points: bye.points
         };
       }
     }

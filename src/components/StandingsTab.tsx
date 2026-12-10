@@ -299,7 +299,7 @@ export const StandingsTab: React.FC<StandingsTabProps> = ({
                 </tr>
               ) : (
                 visiblePlayers.map((p, rankIdx) => {
-                  const rank = rankIdx + 1;
+                  const rank = p.standingRank ?? rankIdx + 1;
                   return (
                     <tr
                       key={p.id}

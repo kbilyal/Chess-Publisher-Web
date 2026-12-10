@@ -304,7 +304,7 @@ export function buildPublicHubSnapshot(tournament: Tournament | any, publication
         label: text(label)
       })),
       rows: (standings?.players || []).map((player: any, index: number) => ({
-        rank: index + 1,
+        rank: player.standingRank ?? index + 1,
         playerKey: text(player?.key) || playerStableKey(player, index),
         points: asNumber(player?.score, 0),
         tieBreakValues: tieList.map((tie: string) => stableDecimal(getStandingTieBreakValue(player, tie)))
