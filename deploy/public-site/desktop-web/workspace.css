@@ -4252,3 +4252,32 @@ button[onclick*="showFideComplianceLog"],
     }
   }
 }
+
+
+/* Phone result dock: board navigation and the original missing-results filter
+   are always available, even when administrative controls are collapsed. */
+.cp-ws-phone-board-nav { display: none !important; }
+@media screen and (max-width: 768px) {
+  #appWindow #pairings aside.result-palette .cp-ws-phone-board-nav,
+  #appWindow #pairings aside.result-palette .result-filter-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    width: 100% !important;
+    gap: 6px !important;
+  }
+  #appWindow #pairings aside.result-palette :is(.cp-ws-phone-board-step, .result-filter-grid button) {
+    min-height: 44px !important;
+    height: auto !important;
+    min-width: 0 !important;
+    white-space: normal !important;
+    font-size: 13px !important;
+    touch-action: manipulation;
+  }
+  #appWindow #pairings aside.result-palette .cp-ws-phone-board-step:disabled {
+    opacity: .55;
+  }
+  #appWindow #pairings aside.result-palette .pairings-filter-active {
+    outline: 2px solid #2563eb !important;
+    outline-offset: -2px;
+  }
+}
