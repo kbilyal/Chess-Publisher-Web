@@ -167,10 +167,30 @@
     </article>`;
   }
 
-  function printReport(markup, filename, pageLabel) {
+  // Print preferences are local to the browser and never mutate a tournament.
+  const layoutDefaults = { orientation: 'portrait', density: 'standard', pageNumbers: true };
+  function readPrintLayout(kind) {
+    try {
+      const value = JSON.parse(localStorage.getItem('cp.print.layout.' + kind) || '{}');
+      return {
+        orientation: value.orientation === 'landscape' ? 'landscape' : 'portrait',
+        density: ['compact','standard','large'].includes(value.density) ? value.density : 'standard',
+        pageNumbers: value.pageNumbers !== false
+      };
+    } catch { return { ...layoutDefaults }; }
+  }
+  function savePrintLayout(kind, layout) {
+    try { localStorage.setItem('cp.print.layout.' + kind, JSON.stringify(layout)); } catch {}
+  }
+
+  function printReport(markup, filename, pageLabel, layout = null) {
     const root = document.getElementById('screenPrintReport');
     const pageStyle = document.documentElement.style;
     const pageLabelKey = '--cp-pdf-page-label';
+    const previousPageLabel = pageStyle.getPropertyValue(pageLabelKey);
+    const previousPagePriority = pageStyle.getPropertyPriority(pageLabelKey);
+    const previousPageRule = document.getElementById('cpActivePrintPage');
+    const pageRule = layout ? document.createElement('style') : null;
     const originalTitle = document.title;
     const previousMarkup = [...root.childNodes];
     let restored = false;
@@ -180,11 +200,24 @@
       window.removeEventListener('afterprint', restore);
       root.replaceChildren(...previousMarkup);
       document.title = originalTitle;
-      if (pageLabel) pageStyle.removeProperty(pageLabelKey);
+      if (previousPageLabel) pageStyle.setProperty(pageLabelKey, previousPageLabel, previousPagePriority);
+      else pageStyle.removeProperty(pageLabelKey);
+      pageRule?.remove();
     };
     root.innerHTML = markup;
     document.title = filename;
-    if (pageLabel) pageStyle.setProperty(pageLabelKey, `"${CSS.escape(pageLabel)}"`);
+    if (pageLabel) pageStyle.setProperty(pageLabelKey, JSON.stringify(String(pageLabel).replace(/[\r\n\f]/g, ' ')));
+    if (pageRule) {
+      // Only fixed, allowlisted values are used to construct CSS.
+      const orientation = layout.orientation === 'landscape' ? 'landscape' : 'portrait';
+      const footer = layout.pageNumbers
+        ? '@bottom-left { content: var(--cp-pdf-page-label, "ChessPublisher"); font: 8pt Arial, sans-serif; } @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial, sans-serif; }'
+        : '@bottom-left { content: none; } @bottom-right { content: none; }';
+      pageRule.id = 'cpActivePrintPage';
+      pageRule.textContent = '@media print { @page cp-tournament-report { size: A4 ' + orientation + '; margin: 11mm 12mm 15mm; ' + footer + ' } }';
+      if (previousPageRule) previousPageRule.remove();
+      document.head.append(pageRule);
+    }
     window.addEventListener('afterprint', restore, { once: true });
     try {
       window.print();
@@ -213,6 +246,7 @@
       return;
     }
 
+    const savedLayout = readPrintLayout(kind);
     const saved = noSettings ? {} : isPlayers ? getStartingListExportOptions() : getPairingsExportOptions();
     const defaults = noSettings ? {} : isPlayers ? startingListExportDefaults() : { ...pairingsExportDefaults(), signOff: false };
     const presets = noSettings ? [] : isTxt ? [
@@ -248,7 +282,13 @@
         <button type="button" class="cp-pdf-close" data-close aria-label="Close">×</button>
       </header>
       <div class="cp-pdf-layout">
-        ${noSettings ? '' : `<aside class="cp-pdf-settings">
+        ${noSettings && isTxt ? '' : `<aside class="cp-pdf-settings">
+          ${isTxt ? '' : `<fieldset class="cp-print-layout-controls"><legend>Page layout</legend>
+            <label class="cp-pdf-select">Orientation<select data-layout="orientation"><option value="portrait">A4 portrait</option><option value="landscape">A4 landscape</option></select></label>
+            <label class="cp-pdf-select">Text size<select data-layout="density"><option value="compact">Compact · 9 pt</option><option value="standard">Standard · 11 pt</option><option value="large">Large · 13 pt</option></select></label>
+            <label class="cp-pdf-page-numbers"><input type="checkbox" data-layout="pageNumbers"> Page numbers</label>
+          </fieldset>`}
+          ${noSettings ? '' : `
           <fieldset><legend>Preset</legend>
             <div class="cp-pdf-presets">${presets.map(([key, label]) =>
               `<button type="button" data-preset="${key}" aria-pressed="false">${label}</button>`).join('')}</div>
@@ -262,11 +302,11 @@
             ${isPlayers || isTxt ? '' : `<label class="cp-pdf-select">Font
               <select name="fontFamily">${fonts.map(font =>
                 `<option value="${font}">${font === 'Calibri' ? 'Default for PDF' : font}</option>`).join('')}</select></label>`}
-          </details>
+          </details>`}
         </aside>`}
         <section class="cp-pdf-preview" aria-label="Document preview">
           <div class="cp-pdf-preview-label"><strong>Preview</strong>
-            <div><span>${isTxt ? 'Fixed-width TXT' : 'A4 · Portrait'}</span>
+            <div><span data-paper-label>${isTxt ? 'Fixed-width TXT' : 'A4 · Portrait'}</span>
             <button type="button" data-zoom aria-pressed="false" aria-label="Actual size">100%</button></div></div>
           <div class="cp-pdf-preview-scroll" tabindex="0" aria-label="Report content"><div class="cp-pdf-paper${isTxt ? ' cp-txt-paper' : ''}"></div></div>
         </section>
@@ -278,6 +318,15 @@
           : '<button type="button" data-print data-primary>Print / Save PDF</button>'}</div>
       </footer>`;
     const controls = [...d.querySelectorAll('[name]')];
+    const layoutControls = [...d.querySelectorAll('[data-layout]')];
+    const readLayout = () => ({
+      ...savedLayout,
+      ...Object.fromEntries(layoutControls.map(input => [input.dataset.layout, input.type === 'checkbox' ? input.checked : input.value]))
+    });
+    layoutControls.forEach(input => {
+      if (input.type === 'checkbox') input.checked = savedLayout[input.dataset.layout];
+      else input.value = savedLayout[input.dataset.layout];
+    });
     const paper = d.querySelector('.cp-pdf-paper');
     const preview = d.querySelector('.cp-pdf-preview-scroll');
     const zoomButton = d.querySelector('[data-zoom]');
@@ -318,6 +367,16 @@
       } else {
         paper.innerHTML = reportMarkup(kind, rows, options, round);
       }
+      if (!isTxt) {
+        const layout = readLayout();
+        const report = paper.firstElementChild;
+        paper.dataset.orientation = layout.orientation;
+        report.classList.add('cp-print-layout');
+        report.dataset.density = layout.density;
+        report.dataset.orientation = layout.orientation;
+        d.querySelector('[data-paper-label]').textContent = 'A4 · ' + (layout.orientation === 'landscape' ? 'Landscape' : 'Portrait');
+        fitPaper();
+      }
     };
     const resize = new ResizeObserver(fitPaper);
     let activePrintRestore = null;
@@ -353,8 +412,10 @@
         if (isStandings) saveAll();
         else if (isPlayers) saveStartingListExportOptions(options);
         else if (isPairings) savePairingsExportOptions(options);
-        const pageLabel = isPairings ? `${data.currentTournament} · Round ${round}` : isStandings ? '' : `${data.currentTournament} · ${heading}`;
-        activePrintRestore = printReport(paper.innerHTML, filename, pageLabel);
+        const pageLabel = isPairings ? `${data.currentTournament} · Round ${round}` : `${data.currentTournament} · ${heading}`;
+        const layout = readLayout();
+        savePrintLayout(kind, layout);
+        activePrintRestore = printReport(paper.innerHTML, filename, pageLabel, layout);
       }
     });
     d.addEventListener('close', () => {
