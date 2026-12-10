@@ -4536,3 +4536,60 @@ button[onclick*="showFideComplianceLog"],
     max-height: calc(var(--cp-phone-visible-height,100dvh) - 16px) !important;
   }
 }
+
+
+/* All seven destinations stay visible on a phone; keep the original tab nodes,
+   keyboard behavior and full accessible names. */
+.cp-phone-row-action { display: none !important; }
+@media screen and (max-width: 768px) {
+  #appWindow > .tabs {
+    display: grid !important;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+    overflow: visible !important;
+  }
+  #appWindow > .tabs > .tab[data-cp-phone-tab] {
+    box-sizing: border-box;
+    min-width: 0 !important;
+    width: 100% !important;
+    padding: 4px 2px !important;
+    min-height: 44px !important;
+    border-radius: 9px !important;
+    font-size: 0 !important;
+    white-space: normal !important;
+    text-align: center;
+  }
+  #appWindow > .tabs > .tab[data-cp-phone-tab]::after {
+    content: attr(data-cp-phone-tab);
+    font-size: 12px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  #appWindow > .tabs > #tabChessResults { grid-column: span 2; }
+  #appWindow :is(#registration,#standings) table.cp-phone-card-table:not(.cp-phone-full-table) .cp-phone-row-action {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px !important;
+    min-width: 60px !important;
+    max-width: 100% !important;
+    height: auto !important;
+    padding: 5px 10px !important;
+    margin: 4px 0 0 6px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    background: #f8fafc !important;
+    color: #0f3d91 !important;
+    font-size: 13px !important;
+    touch-action: manipulation;
+  }
+  #appWindow :is(#registration,#standings) .cp-phone-row-action::after { content: attr(data-cp-phone-action); }
+}
+@media screen and (min-width: 600px) and (max-width: 768px) {
+  #appWindow > .tabs { grid-template-columns: repeat(7,minmax(0,1fr)); }
+  #appWindow > .tabs > #tabChessResults { grid-column: auto; }
+}
