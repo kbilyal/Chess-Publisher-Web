@@ -87,6 +87,14 @@ jobs:
             const pageErrors = [];
             page.on('pageerror', error => pageErrors.push(error.message));
             await page.route('**/api/fide/search**', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'forced_for_fallback_test' }) }));
+            // Force both service tiers offline; only the static monthly list
+            // and deterministic public-directory fixture may answer.
+            const hubQueries = [];
+            await page.route('https://api.chess-publisher.org/api/v1/fide/search**', route => {
+              hubQueries.push(new URL(route.request().url()).searchParams.get('q'));
+              return route.fulfill({ status: 503, json: { error: 'forced_hub_failure' } });
+            });
+            await page.route('https://lichess.org/api/fide/player?**', route => route.fulfill({ json: [] }));
             await page.goto('http://127.0.0.1:4176/preview-fide.html', { waitUntil: 'networkidle' });
             await page.getByPlaceholder('Name or FIDE ID').fill('Carlsen');
             await page.locator('.companion-fide-row').first().waitFor({ state: 'visible', timeout: 15000 });
@@ -108,6 +116,7 @@ jobs:
             await search.fill('100000');
             await page.locator('.companion-fide-row').first().getByText('Exact directory fixture').waitFor();
             if (directoryRequests.join(',') !== '100000') throw new Error(`Unexpected directory lookups: ${directoryRequests}`);
+            if (hubQueries.includes('1503014') || !hubQueries.includes('100000')) throw new Error(`Wrong exact-ID Hub fallback: ${hubQueries}`);
             const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
             if (overflow > 1) throw new Error(`FIDE fallback UI overflow ${overflow}px at ${viewport.width}px.`);
             if (pageErrors.length) throw new Error(pageErrors.join('\n'));
