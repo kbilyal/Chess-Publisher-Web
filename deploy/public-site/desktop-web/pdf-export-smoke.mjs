@@ -90,7 +90,7 @@ try {
   const preview = dialog.locator('.cp-pdf-report');
   const printRoot = page.locator('#screenPrintReport');
   if (artifacts) await mkdir(artifacts, { recursive: true });
-  async function verifyPrint(filename, documentTitle, { singlePage = false, report = '.cp-pdf-report' } = {}) {
+  async function verifyPrint(filename, documentTitle, { singlePage = false, report = '.cp-pdf-report', orientation = 'portrait' } = {}) {
     const printedReport = printRoot.locator(report);
     const originalTitle = await page.title();
     await dialog.getByRole('button', { name: 'Print / Save PDF' }).click();
@@ -113,7 +113,15 @@ try {
     assert.equal(await dialog.isVisible(), false);
     assert.equal(await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor), 'rgb(255, 255, 255)');
     const pdf = await page.pdf({ path: artifacts && join(artifacts, filename), preferCSSPageSize: true, printBackground: true });
-    const pages = (pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
+    const pdfText = pdf.toString('latin1');
+    const pageBoxes = [...pdfText.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)];
+    assert.ok(pageBoxes.length > 0, 'Generated PDF must contain page dimensions');
+    for (const [,width,height] of pageBoxes) {
+      assert.equal(Number(width)>Number(height),orientation==='landscape','Actual PDF page orientation');
+      assert.ok(Math.abs(Math.min(Number(width),Number(height))-595.28)<3,'A4 short edge');
+      assert.ok(Math.abs(Math.max(Number(width),Number(height))-841.89)<3,'A4 long edge');
+    }
+    const pages = (pdfText.match(/\/Type \/Page\b/g) || []).length;
     if (singlePage) assert.equal(pages, 1, 'One board and sign-off must fit on one page');
     else assert.ok(pages >= 2, 'Long tables must span multiple pages');
     await page.emulateMedia({ media: 'screen' });
@@ -131,6 +139,7 @@ try {
     assert.equal(await page.title(), originalTitle);
     assert.equal(await printedReport.count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue('--cp-pdf-page-label')), '');
+    assert.equal(await page.locator('#cpActivePrintPage').count(),0,'Temporary print page rules must be removed');
   }
 
   await page.locator('#tabRegistration').click();
@@ -160,6 +169,22 @@ try {
   assert.equal(await preview.getByRole('columnheader', { name: 'FIDE ID' }).count(), 1);
   if (artifacts) await dialog.screenshot({ path: join(artifacts, 'starting-list-preview.png') });
   await verifyPrint('starting-list.pdf', /Sofia Open - Starting list/);
+  const orientationControl=dialog.getByLabel('Orientation',{exact:true});
+  const densityControl=dialog.getByLabel('Text size',{exact:true});
+  const pageNumbersControl=dialog.getByLabel('Page numbers',{exact:true});
+  await orientationControl.selectOption('landscape');
+  await densityControl.selectOption('large');
+  await pageNumbersControl.uncheck();
+  assert.equal(await preview.getAttribute('data-orientation'),'landscape');
+  assert.match(await dialog.locator('[data-paper-label]').textContent(),/Landscape/);
+  assert.ok(await preview.locator('tbody td').first().evaluate(cell=>parseFloat(getComputedStyle(cell).fontSize)>17));
+  await verifyPrint('starting-list-landscape.pdf', /Sofia Open - Starting list/,{orientation:'landscape'});
+  await densityControl.selectOption('compact');
+  assert.equal(await preview.locator('tbody td').first().evaluate(cell=>getComputedStyle(cell).fontSize),'12px');
+  await orientationControl.selectOption('portrait');
+  await densityControl.selectOption('standard');
+  await pageNumbersControl.check();
+  await verifyPrint('starting-list-restored.pdf', /Sofia Open - Starting list/);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   assert.equal(await startingButton.evaluate(element => element === document.activeElement), true);
@@ -385,6 +410,9 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(capturePrint);
   await verifyPrint('standings.pdf', /Sofia Open - Final Standings/, { report: '.cp-exact-report' });
+  await dialog.getByLabel('Orientation',{exact:true}).selectOption('landscape');
+  await dialog.getByLabel('Text size',{exact:true}).selectOption('compact');
+  await verifyPrint('standings-landscape.pdf', /Sofia Open - Final Standings/, { report: '.cp-exact-report', orientation:'landscape' });
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   assert.equal(await standingsPdfButton.evaluate(button => button === document.activeElement), true);
@@ -425,6 +453,56 @@ try {
   ]);
   assert.equal(prizeDownload.suggestedFilename(),'Sofia Open_Special_Prizes.txt');
   assert.equal(await readFile(await prizeDownload.path(),'utf8'),'\uFEFF'+prizeText);
+  await dialog.waitFor({state:'detached'});
+  // All remaining legacy document routes must share preview, print and restore.
+  await page.evaluate(()=>{
+    const t=getCurrentTournament();
+    t.settings.generalNotes='TEST GENERAL NOTE ' + 'Long website '.repeat(30);
+    t.regulations.additional='TEST REGULATION NOTE\n'+'Long condition '.repeat(40);
+    t.schedule.notes='TEST SCHEDULE NOTE';
+    t.schedule.rows=[{event:'Round 1',dateTime:'2026-11-24T10:00',description:'TEST ROUND'}];
+    refreshEverything();
+  });
+  for (const [kind,label,note] of [
+    ['general','General','TEST GENERAL NOTE'],
+    ['program','Tournament schedule','TEST SCHEDULE NOTE'],
+    ['regulations','Regulations','TEST REGULATION NOTE']
+  ]) {
+    await page.evaluate(kind=>window.printReport(kind),kind);
+    await dialog.waitFor();
+    assert.match(await dialog.locator('.cp-legacy-print-document').textContent(),new RegExp(note));
+    assert.equal(await dialog.getByLabel('Orientation',{exact:true}).isVisible(),true);
+    await dialog.getByLabel('Orientation',{exact:true}).selectOption('landscape');
+    await dialog.getByLabel('Text size',{exact:true}).selectOption('compact');
+    await verifyPrint(kind+'-landscape.pdf',new RegExp('Sofia Open - '+label),{report:'.cp-legacy-print-document',orientation:'landscape',singlePage:true});
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+  }
+  for(const [fn,label] of [['exportGeneralTxt','General'],['exportParticipantsTxt','Participants'],['exportScheduleTxt','Tournament schedule'],['exportRegulationsTxt','Regulations']]){
+    await page.evaluate(fn=>window[fn](),fn);
+    await dialog.waitFor();
+    assert.equal(await dialog.getByRole('heading',{name:label,exact:true}).count(),1);
+    const original=await txtPreview.textContent();
+    assert.ok(original.length>0);
+    await dialog.getByLabel('Orientation',{exact:true}).selectOption('landscape');
+    assert.equal(await txtPreview.textContent(),original);
+    await page.evaluate(capturePrint);
+    await dialog.getByRole('button',{name:'Print TXT',exact:true}).click();
+    assert.equal(await printRoot.locator('.final-txt-pre').textContent(),original.replace(/\r\n/g,'\n'));
+    await page.emulateMedia({media:'print'});
+    const bytes=await page.pdf({preferCSSPageSize:true});
+    for(const [,w,h] of bytes.toString('latin1').matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g))assert.ok(Number(w)>Number(h));
+    await page.emulateMedia({media:'screen'});
+    await page.evaluate(()=>{window.dispatchEvent(new Event('afterprint'));delete document.body.dataset.printRequested;});
+    assert.equal(await page.locator('#cpActivePrintPage').count(),0);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+  }
+  await page.evaluate(()=>window.printTextReport('TEST WIDE '+ 'X'.repeat(500),'General'));
+  await dialog.waitFor();
+  assert.equal(await txtPreview.evaluate(e=>e.classList.contains('cp-txt-wrap')),true);
+  assert.match(await txtPreview.textContent(),/X{500}/);
+  await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
   assert.deepEqual(errors, []);
   console.log('Shared Starting List, Pairings and Standings export dialogs passed. Pairings and Standings TXT preview, download and print matched. PDF printing and mobile controls passed.');
