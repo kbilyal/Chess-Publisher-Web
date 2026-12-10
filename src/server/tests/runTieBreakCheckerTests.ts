@@ -57,8 +57,8 @@ const dupReport = runTieBreakIntegrityCheck(dupTournament);
 assert(dupReport.status === 'ERROR', 'Duplicate tie-breaks trigger ERROR status');
 assert(dupReport.issues.some(i => i.code === 'DUPLICATE_TIE_BREAK'), 'Detects DUPLICATE_TIE_BREAK code');
 
-// Test 4: Deprecated criteria in FIDE 2026 profile
-console.log('--- Test 4: Deprecated Criteria Warning ---');
+// Test 4: Progressive Score remains valid under FIDE C.07 Article 7.5
+console.log('--- Test 4: Progressive Score accepted ---');
 const depTournament: Tournament = {
   ...INITIAL_TOURNAMENT_DATA,
   regulations: {
@@ -70,7 +70,7 @@ const depTournament: Tournament = {
   }
 };
 const depReport = runTieBreakIntegrityCheck(depTournament);
-assert(depReport.issues.some(i => i.code === 'OBSOLETE_CRITERION'), 'Detects OBSOLETE_CRITERION for Progressive Score in FIDE 2026');
+assert(!depReport.issues.some(i => i.code === 'OBSOLETE_CRITERION'), 'Progressive Score is permitted by Article 7.5 in FIDE 2026');
 
 // Test 5: Forfeit counting configuration warning
 console.log('--- Test 5: Non-standard Forfeits Warning ---');
