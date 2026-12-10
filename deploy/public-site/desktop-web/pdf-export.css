@@ -270,3 +270,67 @@
   }
   #screenPrintReport :is(.cp-pdf-report, .cp-standings-pdf-report) th { position: static; }
 }
+
+
+/* Match the compact black-and-white Final Standings report, while retaining
+   the existing field presets, round details and writable result area. */
+.cp-pdf-report.cp-print-unified {
+  color: #000; background: #fff; font: 11pt/1.10 Calibri, Arial, sans-serif;
+  text-align: left;
+}
+.cp-print-unified :is(.cp-pdf-report-header, .cp-pdf-pairings-header) {
+  border: 0; padding: 0; margin: 0 0 12px;
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-tournament {
+  color: #000; font: 400 9pt/1.2 Calibri, Arial, sans-serif;
+  margin: 0 0 14px; white-space: normal; overflow-wrap: anywhere;
+}
+.cp-pdf-report.cp-print-unified h1 {
+  color: #000; font: 400 12pt/1.2 Calibri, Arial, sans-serif;
+  margin: 0 0 10px;
+}
+.cp-print-unified .cp-pdf-report-facts,
+.cp-print-unified .cp-pdf-round-details :is(dt,dd),
+.cp-print-unified .cp-pdf-round-summary,
+.cp-print-unified .cp-pdf-round-summary strong {
+  color: #000; font-size: 9pt; font-weight: 400;
+}
+.cp-print-unified .cp-pdf-round-card {
+  border: 1px solid #b7b7b7; border-radius: 0; min-width: 46px;
+  padding: 3px 8px; background: #fff; color: #000;
+}
+.cp-print-unified .cp-pdf-round-card strong { font-size: 15pt; }
+.cp-print-unified .cp-pdf-round-summary { margin-top: 6px; border-top: 0; padding-top: 0; }
+.cp-print-unified .cp-pdf-round-details { margin-top: 6px; }
+.cp-pdf-report.cp-print-unified .cp-pdf-table {
+  font: inherit; line-height: 1.08; border-collapse: collapse; table-layout: fixed;
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-table :is(th,td) {
+  border: 1px solid #b7b7b7; padding: 2px 4px; background: #fff;
+  color: #000; vertical-align: middle; overflow-wrap: anywhere;
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-table th {
+  background: #f2f2f2; font-size: 11pt; font-weight: 400;
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-table tbody tr:nth-child(even) td { background: #fff; }
+.cp-pdf-report.cp-print-unified :is(.cp-pdf-name,.cp-pdf-player-name,.cp-pdf-title-tag) {
+  font-weight: 400; color: #000;
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-white { text-align: left; }
+.cp-print-unified .cp-pdf-white .cp-pdf-player-meta { justify-content: flex-start; }
+.cp-print-unified .cp-pdf-player-meta { font-size: 9pt; color: #000; gap: 1px 5px; }
+.cp-print-unified .cp-pdf-no-opponent { color: #000; }
+.cp-print-unified .cp-pdf-piece { display: none; }
+.cp-print-unified .cp-pdf-score-box { border: 1px solid #888; border-radius: 0; height: 5mm; }
+.cp-print-unified .cp-pdf-sign-off { border-radius: 0; color: #000; }
+.cp-print-unified.cp-pdf-bold :is(.cp-pdf-table td,.cp-pdf-table th,.cp-pdf-player-name,.cp-pdf-title-tag) { font-weight: 700; }
+.cp-pdf-prize-group { margin: 0 0 12px; }
+.cp-pdf-prize-group h2 { margin: 0 0 4px; font: 700 11pt/1.2 Calibri, Arial, sans-serif; break-after: avoid-page; }
+.cp-pdf-prize-note { margin: 0 0 4px; font: 9pt/1.25 Calibri, Arial, sans-serif; break-after: avoid-page; }
+@media print {
+  #screenPrintReport .cp-print-unified { page: cp-tournament-report; }
+  #screenPrintReport .cp-print-unified .cp-pdf-table :is(th,td) { padding: 2px 3.5px; }
+  #screenPrintReport .cp-print-unified .cp-pdf-table thead { display: table-header-group !important; }
+  #screenPrintReport .cp-print-unified .cp-pdf-table tr { break-inside: avoid-page; page-break-inside: avoid; }
+  #screenPrintReport .cp-print-unified .cp-pdf-prize-group { break-inside: auto; }
+}

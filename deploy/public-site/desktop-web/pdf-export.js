@@ -1,7 +1,7 @@
 (() => {
   const legacyPrint = window.printReport;
   const html = value => escapeHtml(String(value ?? ''));
-  const reportTitles = { players: 'Starting list', pairings: 'Pairings', standings: 'Standings' };
+  const reportTitles = { players: 'Starting list', pairings: 'Pairings', standings: 'Standings', prizes: 'Special prizes' };
   const fieldLabels = {
     board: 'Board number', sno: 'Start number', title: 'Chess title', rating: 'Rating',
     federation: 'Federation', fideId: 'FIDE ID', gender: 'Gender', birth: 'Birth date / year',
@@ -24,7 +24,7 @@
   function startingTable(rows, options) {
     const labels = { ...fieldLabels, sno: 'No.', title: 'Title', name: 'Player', fed: 'Fed.', birth: 'Birth' };
     const columns = startingListExportColumns(options);
-    return `<table class="cp-pdf-table cp-pdf-starting"><thead><tr>${columns.map(({ key }) =>
+    return `<table class="cp-exact-table cp-pdf-table cp-pdf-starting"><thead><tr>${columns.map(({ key }) =>
       `<th scope="col" class="cp-pdf-${key}">${html(labels[key])}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((player, index) => `<tr>${columns.map(({ key }) =>
         `<td class="cp-pdf-${key}">${html(startingListExportValue(player, index, key)) || '–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -86,7 +86,7 @@
     }
     return `<header class="cp-pdf-pairings-header">
       <div class="cp-pdf-pairings-heading">
-        <div><p class="cp-pdf-tournament">${html(data.currentTournament)}</p><h1>Pairings</h1></div>
+        <div><p class="cp-pdf-tournament cp-exact-tournament">${html(data.currentTournament)}</p><h1 class="cp-exact-report-title">Pairings</h1></div>
         <div class="cp-pdf-round-card"><span>Round</span><strong>${html(round)}</strong></div>
       </div>
       ${details.length ? `<dl class="cp-pdf-round-details">${details.map(([label, value]) =>
@@ -102,7 +102,7 @@
   }
 
   function pairingTable(rows, options) {
-    return `<table class="cp-pdf-table cp-pdf-pairings"><thead><tr>
+    return `<table class="cp-exact-table cp-pdf-table cp-pdf-pairings"><thead><tr>
       ${options.board ? '<th scope="col" class="cp-pdf-board">Board</th>' : ''}
       <th scope="col" class="cp-pdf-white"><span class="cp-pdf-piece"></span>White</th>
       <th scope="col" class="cp-pdf-result">Result</th>
@@ -121,7 +121,7 @@
     if (kind === 'pairings') {
       const font = options.fontFamily !== pairingsExportDefaults().fontFamily
         ? ` style="font-family:${html(pairingsExportFontCss(options.fontFamily))}"` : '';
-      return `<article class="cp-pdf-report${options.bold ? ' cp-pdf-bold' : ''}" lang="en"${font}>
+      return `<article class="cp-pdf-report cp-exact-report cp-print-unified${options.bold ? ' cp-pdf-bold' : ''}" lang="en"${font}>
         ${pairingHeader(tournament, round, rows)}
         ${pairingTable(rows, options)}
         ${options.signOff ? `<section class="cp-pdf-sign-off" aria-label="Arbiter sign-off">
@@ -132,16 +132,38 @@
     }
     const date = [...new Set([settings.startDate, settings.endDate].map(formatReportDate).filter(Boolean))].join(' – ');
     const meta = [Array.from(new Set([settings.city, settings.venue].filter(Boolean))).join(', '), date, settings.timeControl].filter(Boolean);
-    return `<article class="cp-pdf-report" lang="en">
+    return `<article class="cp-pdf-report cp-exact-report cp-print-unified" lang="en">
       <header class="cp-pdf-report-header">
-        <p class="cp-pdf-tournament">${html(data.currentTournament)}</p>
-        <h1>Starting list</h1>
+        <p class="cp-pdf-tournament cp-exact-tournament">${html(data.currentTournament)}</p>
+        <h1 class="cp-exact-report-title">Starting list</h1>
         <div class="cp-pdf-report-facts">
           <span class="cp-pdf-count">${rows.length} ${rows.length === 1 ? 'player' : 'players'}</span>
           ${meta.map(value => `<span>${html(value)}</span>`).join('')}
         </div>
       </header>
       ${startingTable(rows, options)}
+    </article>`;
+  }
+
+  function prizeMarkup(result) {
+    return `<article class="cp-pdf-report cp-exact-report cp-print-unified cp-pdf-prizes" lang="en">
+      <header class="cp-pdf-report-header">
+        <p class="cp-pdf-tournament cp-exact-tournament">${html(data.currentTournament)}</p>
+        <h1 class="cp-exact-report-title">Special prizes</h1>
+        <div class="cp-pdf-report-facts"><span>Tournament year: ${html(result.year)}</span><span>Places per category: ${html(result.places)}</span></div>
+      </header>
+      ${result.groups.map(group=>`<section class="cp-pdf-prize-group">
+        <h2>${html(group.name)}</h2>
+        ${group.note ? `<p class="cp-pdf-prize-note">${html(group.note)}</p>` : ''}
+        ${group.players.length ? `<table class="cp-exact-table cp-pdf-table cp-pdf-prize-table"><thead><tr>
+          <th scope="col" class="cp-pdf-sno">Place</th><th scope="col" class="cp-pdf-name">Name</th>
+          <th scope="col" class="cp-pdf-rating">Rtg</th><th scope="col" class="cp-pdf-fed">FED</th><th scope="col" class="cp-pdf-result">Pts</th>
+        </tr></thead><tbody>${group.players.map(p=>`<tr>
+          <td class="cp-pdf-sno">${html(p.specialPrizePlace)}</td><td class="cp-pdf-name">${html(p.name)}</td>
+          <td class="cp-pdf-rating">${html(Number(p.rating)||0)}</td><td class="cp-pdf-fed">${html(p.fed)}</td>
+          <td class="cp-pdf-result">${html(Number(p.score||0).toFixed(1))}</td>
+        </tr>`).join('')}</tbody></table>`:'<p>No eligible players.</p>'}
+      </section>`).join('') || '<p>No categories selected.</p>'}
     </article>`;
   }
 
@@ -178,9 +200,11 @@
     const isPlayers = kind === 'players';
     const isPairings = kind === 'pairings';
     const isStandings = kind === 'standings';
+    const isPrizes = kind === 'prizes';
+    const noSettings = isStandings || isPrizes;
     const isTxt = format === 'txt';
     const round = isPairings ? getSelectedPairingRoundNumber() : null;
-    const rows = isStandings ? getCurrentTournament().players
+    const rows = noSettings ? getCurrentTournament().players
       : isPlayers ? startingListExportPlayers() : buildLivePairingsRows();
     const heading = reportTitles[kind];
     if (!rows.length) {
@@ -189,9 +213,9 @@
       return;
     }
 
-    const saved = isStandings ? {} : isPlayers ? getStartingListExportOptions() : getPairingsExportOptions();
-    const defaults = isStandings ? {} : isPlayers ? startingListExportDefaults() : { ...pairingsExportDefaults(), signOff: false };
-    const presets = isStandings ? [] : isTxt ? [
+    const saved = noSettings ? {} : isPlayers ? getStartingListExportOptions() : getPairingsExportOptions();
+    const defaults = noSettings ? {} : isPlayers ? startingListExportDefaults() : { ...pairingsExportDefaults(), signOff: false };
+    const presets = noSettings ? [] : isTxt ? [
       ['public', 'Public', defaults],
       ['arbiter', 'Arbiter result sheet', { ...defaults, resultMode: 'boxes' }],
       ['detailed', 'Detailed', {
@@ -224,7 +248,7 @@
         <button type="button" class="cp-pdf-close" data-close aria-label="Close">×</button>
       </header>
       <div class="cp-pdf-layout">
-        ${isStandings ? '' : `<aside class="cp-pdf-settings">
+        ${noSettings ? '' : `<aside class="cp-pdf-settings">
           <fieldset><legend>Preset</legend>
             <div class="cp-pdf-presets">${presets.map(([key, label]) =>
               `<button type="button" data-preset="${key}" aria-pressed="false">${label}</button>`).join('')}</div>
@@ -265,7 +289,7 @@
     if (txtPreview) paper.append(txtPreview);
     const buildText = isStandings
       ? () => cpBeta69.buildFixedText(refreshFinalStandings(), getLanguage() === 'bg')
-      : buildPairingsReadableText;
+      : isPrizes ? () => buildSpecialPrizesText() : buildPairingsReadableText;
     const read = () => ({
       ...saved,
       ...Object.fromEntries(controls.map(input => [input.name, input.type === 'checkbox' ? input.checked : input.value])),
@@ -289,6 +313,8 @@
       } else if (isStandings) {
         paper.innerHTML = withExportLanguage(() => buildPrintReport('standings'));
         paper.firstElementChild.classList.add('cp-standings-pdf-report');
+      } else if (isPrizes) {
+        paper.innerHTML = prizeMarkup(calculateSpecialPrizeGroups());
       } else {
         paper.innerHTML = reportMarkup(kind, rows, options, round);
       }
@@ -311,10 +337,12 @@
       }
       if (button.hasAttribute('data-export')) {
         if (isPairings) savePairingsExportOptions(read());
-        exportTextFile(txtPreview.textContent, isStandings ? 'Standings' : `Pairings_R${round || ''}`);
+        exportTextFile(txtPreview.textContent, isStandings ? 'Standings' : isPrizes ? 'Special_Prizes' : `Pairings_R${round || ''}`);
         d.close();
       }
       if (button.hasAttribute('data-print')) {
+        activePrintRestore?.();
+        activePrintRestore = null;
         const reportName = isStandings ? 'Final Standings' : heading;
         const filename = `${data.currentTournament} - ${reportName}${isPairings ? ` - Round ${round}` : ''}`;
         if (txtPreview) {
@@ -324,8 +352,8 @@
         const options = read();
         if (isStandings) saveAll();
         else if (isPlayers) saveStartingListExportOptions(options);
-        else savePairingsExportOptions(options);
-        const pageLabel = isPairings ? `${data.currentTournament} · Round ${round}` : '';
+        else if (isPairings) savePairingsExportOptions(options);
+        const pageLabel = isPairings ? `${data.currentTournament} · Round ${round}` : isStandings ? '' : `${data.currentTournament} · ${heading}`;
         activePrintRestore = printReport(paper.innerHTML, filename, pageLabel);
       }
     });
@@ -346,6 +374,7 @@
   window.openStartingListExportDialog = () => openExport('players');
   window.openPairingsExportDialog = (target = 'pdf') =>
     openExport('pairings', String(target).toLowerCase() === 'txt' ? 'txt' : 'pdf');
+  window.openSpecialPrizeExportDialog = (format = 'pdf') => openExport('prizes', format === 'txt' ? 'txt' : 'pdf');
   window.openStandingsTxtExportDialog = () => openExport('standings', 'txt');
   window.printReport = kind => Object.hasOwn(reportTitles, kind) ? openExport(kind) : legacyPrint(kind);
 })();
