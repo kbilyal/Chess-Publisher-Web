@@ -214,7 +214,10 @@
         ? '@bottom-left { content: var(--cp-pdf-page-label, "ChessPublisher"); font: 8pt Arial, sans-serif; } @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial, sans-serif; }'
         : '@bottom-left { content: none; } @bottom-right { content: none; }';
       pageRule.id = 'cpActivePrintPage';
-      pageRule.textContent = '@media print { @page cp-tournament-report { size: A4 ' + orientation + '; margin: 11mm 12mm 15mm; ' + footer + ' } }';
+      // Chromium can emit an initial default portrait page when only a child
+      // uses a named landscape page. Make the whole print document consistent.
+      const pageBody = 'size: A4 ' + orientation + '; margin: 11mm 12mm 15mm; ' + footer;
+      pageRule.textContent = '@media print { @page { ' + pageBody + ' } @page cp-tournament-report { ' + pageBody + ' } html, body, #screenPrintReport, #screenPrintReport > .cp-print-layout { page: auto !important; } }';
       if (previousPageRule) previousPageRule.remove();
       document.head.append(pageRule);
     }
