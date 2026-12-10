@@ -40,6 +40,16 @@ import sys
 from zipfile import ZIP_DEFLATED, ZipFile
 
 root = Path('gacrux-source')
+# ChessPublisher checker patch CP-TB-2026-01, based on the pinned upstream SHA.
+# FIDE C.07 16.4.2 (2026-03-01): cap at the scheduled tournament rounds.
+# Fail closed if the exact upstream line changes; no pairing algorithm is edited.
+checker = root / 'gacrux' / 'tiebreak.py'
+raw = checker.read_bytes()
+old = b'score = min(score, opointsfordraw * rounds)'
+new = b'score = min(score, opointsfordraw * self.rounds)'
+if raw.count(old) != 1:
+    raise RuntimeError('CP-TB-2026-01 upstream patch context changed')
+checker.write_bytes(raw.replace(old, new))
 with ZipFile(sys.argv[1], 'w', compression=ZIP_DEFLATED) as bundle:
     for source in sorted((root / 'gacrux').glob('*.py')):
         bundle.write(source, source.relative_to(root))
