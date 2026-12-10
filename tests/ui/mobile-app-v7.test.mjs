@@ -71,3 +71,16 @@ requireText(js, 'backdrop.tabIndex = -1', 'Invisible backdrop must not enter the
 requireText(js, 'sheet.inert = true', 'Closed More sheet must not receive focus.');
 requireText(js, 'sheet.inert = false', 'Open More sheet must support keyboard navigation.');
 requireText(js, 'button.hidden = !tab', 'Absent legacy sections must not be offered.');
+
+
+// Mobile registration, existing result selection and visual viewport.
+requireText(css, '#registration .registration-lists', 'Mobile registration needs a dedicated stacked layout.');
+requireText(css, '.cp-mobile-fide-add', 'FIDE rows need a phone-sized explicit add action.');
+requireText(css, '#pairings .result-main-grid button', 'Game result actions need large targets.');
+requireText(css, 'z-index: 2147483010 !important', 'Application modals must cover phone navigation.');
+requireText(css, 'var(--cpm-visible-height, 100dvh)', 'Keyboard-adjusted viewport height is missing.');
+requireText(js, 'row.dispatchEvent(new MouseEvent', 'Mobile add must invoke the existing rating dialog handler.');
+requireText(js, 'new MutationObserver(enhanceFideRows)', 'Dynamically refreshed FIDE results need add actions.');
+requireText(js, 'Back to boards', 'Arbiters need a return shortcut from the result panel.');
+requireText(js, 'window.visualViewport', 'Keyboard handling must be based on the visible viewport.');
+requireText(js, 'Math.abs(viewport.scale - 1)', 'Pinch zoom must not be mistaken for a keyboard.');
