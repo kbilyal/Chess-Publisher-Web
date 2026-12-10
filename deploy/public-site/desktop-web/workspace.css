@@ -4281,3 +4281,28 @@ button[onclick*="showFideComplianceLog"],
     outline-offset: -2px;
   }
 }
+
+
+@media screen and (max-width: 768px) {
+  #appWindow #pairings aside.result-palette .cp-ws-phone-board-nav {
+    grid-template-columns: minmax(0, 1fr) minmax(58px, auto) minmax(0, 1fr) !important;
+    align-items: center;
+  }
+  #appWindow #pairings aside.result-palette .cp-ws-phone-board-position {
+    text-align: center;
+    font-size: 13px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    color: #334155;
+    white-space: nowrap;
+  }
+  #appWindow #pairings aside.result-palette .result-palette-title {
+    align-items: center;
+    min-width: 0;
+  }
+  #appWindow #pairings aside.result-palette #resultPalettePlayers {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal !important;
+  }
+}
