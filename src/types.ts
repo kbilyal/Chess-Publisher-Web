@@ -132,6 +132,8 @@ export interface PlayerRoundState {
   sonnebornCut1?: number;
   sonnebornCut2?: number;
   directEncounter?: number;
+  directEncounterByCriterion?: Record<string, number>;
+  standingRank?: number;
   progressive?: number;
   progressiveCut1?: number;
   aro?: number;

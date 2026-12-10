@@ -112,7 +112,7 @@ export function generateStandingsCsv(tournament: Tournament): string {
     });
 
     return [
-      idx + 1,
+      p.standingRank ?? idx + 1,
       p.id,
       escapeCsv(p.name),
       p.title || '',
@@ -264,7 +264,7 @@ export function generateCrossTableCsv(tournament: Tournament): string {
     for (let r = 1; r <= announcedRounds; r++) {
       const boards = liveBoards[String(r)] || [];
       const match = boards.find(b => b.whiteKey === p.key || b.blackKey === p.key);
-      if (!match) {
+      if (!match || !p.rounds[r - 1]) {
         roundCells.push('-');
       } else {
         const isWhite = match.whiteKey === p.key;
@@ -287,7 +287,7 @@ export function generateCrossTableCsv(tournament: Tournament): string {
     }
 
     return [
-      idx + 1,
+      p.standingRank ?? idx + 1,
       p.id,
       escapeCsv(p.name),
       p.fed,
@@ -317,7 +317,7 @@ export function generateHtmlReport(tournament: Tournament): string {
 
     return `
       <tr style="border-bottom: 1px solid #e2e8f0; ${idx % 2 === 0 ? 'background:#f8fafc;' : ''}">
-        <td style="text-align:center; font-weight:bold;">${idx + 1}</td>
+        <td style="text-align:center; font-weight:bold;">${p.standingRank ?? idx + 1}</td>
         <td style="text-align:center; color:#64748b;">${p.id}</td>
         <td style="font-weight:600;">${p.title ? `<span style="color:#d97706; font-weight:bold;">${p.title}</span> ` : ''}${p.name}</td>
         <td style="text-align:center;">${p.fed}</td>

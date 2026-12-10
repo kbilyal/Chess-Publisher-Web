@@ -1308,6 +1308,11 @@ for relative in adapters:
     js = (desktop / relative).read_text(encoding="utf-8-sig")
     js = re.sub(r"\b(?:window\.)?localStorage\.", "window.cpWebStorage.", js)
     js = js.replace('if(u.protocol==="http:"', 'if(!window.cpDesktopWebAllowed&&u.protocol==="http:"')
+    if relative == "hub/client/hub-snapshot.js":
+        js = replace_once(
+            js, "rows:players.map((player,index)=>({rank:index+1,",
+            "rows:players.map((player,index)=>({rank:player.beta69FinalRank||index+1,",
+        )
     if relative == "webview/HubAdapter.js":
         js = replace_once(js, "window.chrome.webview.postMessage(payload);", "window.__cpBrowserHostBridge.postMessage(payload);")
         js = replace_once(js, 'window.chrome.webview.addEventListener("message",event=>{', 'window.__cpBrowserHostBridge.addEventListener("message",event=>{')
@@ -2346,6 +2351,410 @@ html = replace_once(
       return opt.countForfeits?`${base}/P`:base;
     }""",
 )
+
+# Keep the pinned Desktop artifact intact and apply the standings corrections
+# when generating the organizer workspace. These changes do not touch TRF
+# encoding, the pairing adapter, or either checker.
+html = replace_once(
+    html, 'if(round.kind==="pairing-bye") return 1;         // 16.2.1',
+    'if(round.kind==="pairing-bye" || round.kind==="full-bye") return 1; // 16.2.1',
+)
+html = replace_once(
+    html,
+    'const pr=progressiveValues(p,totalRounds);',
+    'const pr=progressiveValues(p,getCompletedRounds());',
+)
+# Article 8.3 uses the projected scores for both adjusted opponents and the
+# participant's own dummy. The scheduled last round may still be pending.
+start = html.index("function foreClone(players,totalRounds){")
+end = html.index("function standardPoints(", start)
+html = replace_once(html, html[start:end], '''function foreClone(players,totalRounds){
+ const last=Math.max(0,(Number(totalRounds)||1)-1);
+ const clone=players.map(p=>({ ...p, rounds:p.rounds.slice() }));
+ const byKey=new Map(clone.map(p=>[String(p.key),p]));
+ const byId=new Map(clone.map(p=>[p.id,p]));
+ const projected=new Map();
+ for(const p of clone){
+   const previous=p.rounds[last];
+   if(previous?.opp && byId.has(previous.opp)) projected.set(p.id,previous.opp);
+ }
+ for(const board of getCurrentTournament()?.pairings?.liveBoards?.[last+1]||[]){
+   if(!board.whiteKey || !board.blackKey) continue;
+   const white=byKey.get(String(board.whiteKey));
+   const black=byKey.get(String(board.blackKey));
+   if(!white || !black) continue;
+   projected.set(white.id,black.id);
+   projected.set(black.id,white.id);
+ }
+ for(const p of clone){
+   const opponent=projected.get(p.id);
+   if(!opponent) continue;
+   const previous=p.rounds[last];
+   p.score+=.5-(previous?fidePointsFromRound(previous):0);
+   p.rounds[last]={...previous,opp:opponent,result:'=',points:.5,played:true,kind:'played'};
+ }
+ calculateFide2026TieBreakData(clone,totalRounds);
+ return byId;
+}
+''')
+# Article 6.3 first fixes all ranks guaranteed by the original mini-table,
+# then reapplies Direct Encounter to the smaller remaining group.
+html = replace_once(
+    html, '  if(group.length<=1 || depth>group.length+3) return [group];',
+    '  if(group.length<=1) return [group];',
+)
+html = replace_once(
+    html,
+    '''  if(remaining.length===1) out.push([remaining[0]]);
+  else if(remaining.length>1) out.push(remaining);
+
+  return out.length ? out : [group];''',
+    '''  if(!out.length) return [group];
+  return out.concat(resolveDirectEncounterGroups(remaining,depth+1,tie));''',
+)
+# The values and shared place must be based on the groups actually seen at
+# each criterion, including when a preceding criterion split the score group.
+html = replace_once(
+    html,
+    '''  const resolve=(group,tieIndex)=>{
+    if(group.length<=1) return group;
+    if(tieIndex>=tieList.length) return fallback(group);''',
+    '''  for(const player of players){
+    player.directEncounter=0;
+    player.directEncounterByCriterion=Object.create(null);
+  }
+  const resolve=(group,tieIndex)=>{
+    if(group.length<=1 || tieIndex>=tieList.length){
+      const sportingGroup={};
+      for(const player of group) player.standingsSportingGroup=sportingGroup;
+      return group.length<=1 ? group : fallback(group);
+    }''',
+)
+html = replace_once(
+    html,
+    '''      const result=[];
+      for(const deGroup of deGroups){
+        if(deGroup.length<=1) result.push(...deGroup);
+        else result.push(...resolve(deGroup,tieIndex+1));
+      }
+      return result;''',
+    '''      const result=[];
+      let position=0;
+      for(const deGroup of deGroups){
+        const value=group.length-position;
+        for(const player of deGroup){
+          player.directEncounterByCriterion[tie]??=value;
+          player.directEncounter ||= value;
+        }
+        position+=deGroup.length;
+        result.push(...resolve(deGroup,tieIndex+1));
+      }
+      return result;''',
+)
+# Singletons formed by a numeric criterion also pass through the terminal
+# grouping branch so the same groups are available to the exports.
+html = replace_once(
+    html,
+    '''    for(const bucket of buckets){
+      if(bucket.players.length<=1) result.push(...bucket.players);
+      else result.push(...resolve(bucket.players,tieIndex+1));
+    }''',
+    '''    for(const bucket of buckets) result.push(...resolve(bucket.players,tieIndex+1));''',
+)
+html = replace_once(
+    html,
+    '''  const selectedDE=tieList.find(isDirectEncounterTie)||"Direct Encounter (DE) [81]";
+  assignDirectEncounterDisplayScores(players,selectedDE);
+''',
+    '',
+)
+html = replace_once(
+    html, '  if(id===11 || id===81) return Number(player.directEncounter)||0;',
+    '  if(id===11 || id===81) return Number(player.directEncounterByCriterion ? player.directEncounterByCriterion[tie] : player.directEncounter)||0;',
+)
+html = replace_once(
+    html, "if(d==='DE/P')return Number(player.directEncounter)||0;",
+    "if(d==='DE/P')return Number(player.directEncounterByCriterion ? player.directEncounterByCriterion[tie] : player.directEncounter)||0;",
+)
+html = replace_once(
+    html, '''  function officiallyEqual(a,b,ties){
+    if(!a||!b)return false;''',
+    '''  function officiallyEqual(a,b,ties){
+    if(!a||!b)return false;
+    if(a.standingsSportingGroup && b.standingsSportingGroup)
+      return a.standingsSportingGroup===b.standingsSportingGroup;''',
+)
+# FIDE Article 8 excludes the Buchholz family in round robins, including
+# imported TUNX criteria that could otherwise bypass the catalogue.
+html = replace_once(
+    html,
+    '''  const normalized=r.tieBreaks.map(normalizeTieBreakName).filter(x=>x && x!=="None" && (catalog.includes(x)||isSupportedImportedTunxTieBreak(x)));''',
+    '''  const roundRobin=/round robin/i.test(String(tournament?.settings?.tournamentFormat||r.format||""));
+  const normalized=r.tieBreaks.map(normalizeTieBreakName).filter(x=>x && x!=="None"
+    && (!roundRobin || ![77,84].includes(tieBreakId(x)))
+    && (catalog.includes(x)||isSupportedImportedTunxTieBreak(x)));''',
+)
+html = replace_once(
+    html,
+    '''  return [...new Set([...base,...imported].map(normalizeTieBreakName).filter(Boolean))];''',
+    '''  return [...new Set([...base,...imported].map(normalizeTieBreakName)
+    .filter(x=>x && (!/round robin/i.test(format) || ![77,84].includes(tieBreakId(x)))))];''',
+)
+
+html = replace_once(
+    html,
+    '''    p.sonneborn=regularEncounters.reduce((sum,g)=>{
+      const opponent=byId.get(g.opp);
+      return sum+(Number(opponent?.score)||0)*fidePointsFromRound(g);
+    },0);
+    p.sonnebornCut1=p.sonneborn; // RR menu exposes standard SB only.''',
+    '''    const sbElements=regularEncounters.map(game=>{
+      const opponentScore=Number(byId.get(game.opp).score)||0;
+      return {sb:opponentScore*fidePointsFromRound(game),sbSignificanceScore:opponentScore,vur:false};
+    });
+    p.sonneborn=sonnebornVariant2026(sbElements,"SB");
+    p.sonnebornCut1=sonnebornVariant2026(sbElements,"C1");
+    p.roundRobinSonnebornCut2=sonnebornVariable2026(sbElements,0,2);''',
+)
+html = replace_once(
+    html,
+    "if(s.includes('Sonneborn-Berger Cut-2')){const a=rrSbContrib(player).sort((x,y)=>x-y);return a.slice(Math.min(2,a.length)).reduce((x,y)=>x+y,0);}",
+    "if(s.includes('Sonneborn-Berger Cut-2'))return Number(player.roundRobinSonnebornCut2)||0;",
+)
+start = html.index("function rrSbContrib(player){")
+end = html.index("function rrKoya(", start)
+html = replace_once(html, html[start:end], "")
+
+# Keep the Chess-Results wire format and derive its existing equal flag from
+# the same sporting groups used on screen and in the TXT export.
+html = replace_once(
+    html,
+    '''function crPlayersEqual(a,b,ties){
+  if(!a || !b) return false;''',
+    '''function crPlayersEqual(a,b,ties){
+  if(!a || !b) return false;
+  if(Number.isFinite(a.beta69FinalRank) && Number.isFinite(b.beta69FinalRank))
+    return a.beta69FinalRank===b.beta69FinalRank;
+  if(a.standingsSportingGroup && b.standingsSportingGroup)
+    return a.standingsSportingGroup===b.standingsSportingGroup;''',
+)
+
+html = replace_once(
+    html,
+    '''  const announcedRounds=parseInt(getCurrentTournament()?.settings?.rounds)||completed||1;
+  calculateFide2026TieBreakData(players,announcedRounds);''',
+    '''  const announcedRounds=parseInt(getCurrentTournament()?.settings?.rounds)||completed||1;
+  if(!isRoundRobinTournament()){
+    for(const player of players){
+      for(let index=0;index<completed;index++){
+        // A sparse slot in a completed Swiss round is a zero-point absence.
+        // Generated boards still awaiting results are outside this horizon.
+        player.rounds[index]??={opp:0,color:"-",result:"Z",played:false,kind:"zero-bye",points:0};
+      }
+    }
+  }
+  calculateFide2026TieBreakData(players,announcedRounds);''',
+)
+# The TRF snapshot and historical Chess-Results rows use the same announced
+# cap and the same completed-round prefix, including explicit zero-point
+# absences for players omitted from an older round's board array.
+html = replace_once(
+    html,
+    '''    if(typeof calculateFide2026TieBreakData==="function") calculateFide2026TieBreakData(players,limit);''',
+    '''    const announced=Math.max(limit,parseInt(getCurrentTournament()?.settings?.rounds)||limit);
+    if(typeof calculateFide2026TieBreakData==="function") calculateFide2026TieBreakData(players,announced);''',
+)
+html = replace_once(
+    html,
+    '''    if(typeof calculateNumberedTieBreakData==="function") calculateNumberedTieBreakData(players,byId,limit);
+    if(typeof assignDirectEncounterDisplayScores==="function") assignDirectEncounterDisplayScores(players);''',
+    '''    if(typeof calculateNumberedTieBreakData==="function") calculateNumberedTieBreakData(players,byId,announced,limit,limit);''',
+)
+html = replace_once(
+    html,
+    '''  calculateNumberedTieBreakData(players,byId,announcedRounds);
+  const tieList=getSelectedTieBreaksInPriority();''',
+    '''  calculateNumberedTieBreakData(players,byId,announcedRounds,completed,getLatestGeneratedRound());
+  const tieList=getSelectedTieBreaksInPriority();''',
+)
+html = replace_once(
+    html, '''function foreClone(players,totalRounds){
+ const last=Math.max(0,(Number(totalRounds)||1)-1);''',
+    '''function foreClone(players,totalRounds,projectThrough){
+ const last=Math.max(0,(Number(totalRounds)||1)-1);''',
+)
+html = replace_once(
+    html, ' for(const board of getCurrentTournament()?.pairings?.liveBoards?.[last+1]||[]){',
+    ''' const finalBoards=projectThrough>last ? getCurrentTournament()?.pairings?.liveBoards?.[last+1] : [];
+ for(const board of finalBoards||[]){''',
+)
+html = replace_once(
+    html,
+    'window.calculateNumberedTieBreakData=function(players,byId,totalRounds){const r=originalCalc(players,byId,totalRounds);if(!isSwiss(getCurrentTournament()))return r;const fore=foreClone(players,totalRounds);',
+    'window.calculateNumberedTieBreakData=function(players,byId,totalRounds,completed=getCompletedRounds(),projectThrough=getLatestGeneratedRound()){const r=originalCalc(players,byId,totalRounds);if(!isSwiss(getCurrentTournament()))return r;const fore=foreClone(players,totalRounds,projectThrough);',
+)
+html = replace_once(html, 'const pr=progressiveValues(p,getCompletedRounds());', 'const pr=progressiveValues(p,completed);')
+start = html.index("function crStandingsAfterRound(roundNo,tieList){")
+end = html.index("function validateChessResultsIdentity(){", start)
+html = replace_once(html, html[start:end], '''function crStandingsAfterRound(roundNo){
+  return window.__cpTrfCompliance.standingsThrough(roundNo).players;
+}
+
+''')
+
+# Article 10 requires published handling of unrated players. A saved
+# unrated-rating option records the arbiter's choice (0 means exclude).
+# Keep older rated rankings and configured preferences available on reload.
+html = replace_once(
+    html,
+    '''function getSelectedTieBreaksInPriority(){
+  return [...getTournamentTieBreakPriority()];
+}''',
+    r'''function getSelectedTieBreaksInPriority(){
+  const tournament=getCurrentTournament();
+  const configured=[...getTournamentTieBreakPriority(tournament)];
+  const start=String(tournament?.settings?.startDate||"").slice(0,10);
+  if(start && start<"2026-03-01") return configured;
+
+  const usesRating=tie=>[80,88].includes(tieBreakId(tie)) || /\(RTNG(?:\/R)?\)/i.test(tie);
+  if(!configured.some(usesRating)) return configured;
+  const unrated=(tournament?.players||[]).some(player=>!(Number(player.rating)>0));
+  if(!unrated) return configured;
+
+  const options=tournament?.regulations?.tieBreakOptions||{};
+  return configured.filter(tie=>!usesRating(tie) || (
+    Object.hasOwn(options[tie]||{},"unratedRating") &&
+    options[tie].unratedRating!==null && options[tie].unratedRating!=="" &&
+    Number.isFinite(Number(options[tie].unratedRating))
+  ));
+}''',
+)
+
+# The August 2024 edition of Article 16.4 used the participant's own
+# score without either cap. The checker already chooses that edition
+# from the event start date carried in the TRF.
+html = replace_once(
+    html,
+    '''      if(cat===2 || cat===4){
+        // Forfeits: cap at scheduled opponent's adjusted score.
+        const scheduled=r.opp ? byId.get(r.opp) : null;
+        const cap=scheduled ? Number(scheduled.adjustedScore2026)||0 : dummy;
+        dummy=Math.min(dummy,cap);
+      }else{
+        // Other unplayed categories: cap at draw score * number of rounds.
+        dummy=Math.min(dummy,0.5*totalRounds);
+      }''',
+    '''      const startDate=String(getCurrentTournament()?.settings?.startDate||"").slice(0,10);
+      const uses2024Rules=startDate>="2024-08-01" && startDate<"2026-03-01";
+      if(!uses2024Rules){
+        if(cat===2 || cat===4){
+          const scheduled=r.opp ? byId.get(r.opp) : null;
+          if(scheduled) dummy=Math.min(dummy,Number(scheduled.adjustedScore2026)||0);
+        }else{
+          dummy=Math.min(dummy,0.5*totalRounds);
+        }
+      }''',
+)
+
+html = replace_once(
+    html, 'return !!round && (round.kind==="half-bye" || round.kind==="zero-bye");',
+    'return !!round && (round.kind==="half-bye" || round.kind==="zero-bye" || round.kind==="late-entry");',
+)
+html = replace_once(
+    html,
+    '''    const notElected=(p.rounds||[]).slice(0,completed).filter(g=>
+      g && (g.kind==="half-bye" || g.kind==="zero-bye" || isForfeitLossRound(g))
+    ).length;''',
+    '''    const notElected=(p.rounds||[]).slice(0,completed).filter(isVURRound).length;''',
+)
+html = replace_once(
+    html,
+    '''  // ST-04: if all announced tie-breaks are exhausted, use a persistent
+  // drawing-of-lots value. Never invent Rating/Name as an unannounced tie-break.
+  const fallback=(group)=>[...group].sort((a,b)=>{
+    const diff=getStandingsLotValue(b)-getStandingsLotValue(a);
+    if(Math.abs(diff)>1e-15) return diff;
+    return Number(a.id||0)-Number(b.id||0);
+  });''',
+    '''  // Display unresolved players by pairing number. The final standings
+  // policy handles an explicit drawing of lots or an arbiter's recorded order.
+  const fallback=(group)=>[...group].sort((a,b)=>Number(a.id||0)-Number(b.id||0));''',
+)
+
+html = replace_once(
+    html,
+    '''    let place=1;
+    for(const g of groups){
+      const ordered=orderedGroup(g,m);
+      if(m===MODES.SAME){
+        for(const p of ordered){p.beta69FinalRank=place;p.beta69Tied=g.tied;p.beta69TieGroup=g.key;out.push(p);}
+        place+=g.players.length; // competition ranking: 1,1,3
+      }else{
+        for(const p of ordered){p.beta69FinalRank=place++;p.beta69Tied=g.tied;p.beta69TieGroup=g.key;out.push(p);}
+      }
+    }
+    st.players=out;st.finalTieMode=m;st.unresolvedTieGroups=groups.filter(g=>g.tied).length;return st;''',
+    '''    let place=1,unresolved=0;
+    const resolution=state();
+    for(const g of groups){
+      const draw=resolution?.draws?.[g.key]?.values;
+      const order=resolution?.manual?.[g.key];
+      const drawn=m===MODES.LOTS && draw && g.players.every(p=>Number.isFinite(draw[identity(p)]));
+      const orderedManually=m===MODES.MANUAL && Array.isArray(order) &&
+        order.length===g.players.length && g.players.every(p=>order.includes(identity(p)));
+      const resolved=g.tied && (drawn || orderedManually);
+      const ordered=resolved?orderedGroup(g,m):g.players;
+      if(g.tied && !resolved) unresolved++;
+      for(const p of ordered){
+        p.beta69FinalRank=resolved?place++:place;
+        p.beta69Tied=g.tied && !resolved;
+        p.beta69TieGroup=g.key;
+        out.push(p);
+      }
+      if(!resolved) place+=g.players.length;
+    }
+    st.players=out;st.finalTieMode=m;st.unresolvedTieGroups=unresolved;return st;''',
+)
+
+html = replace_once(
+    html,
+    '''    p.koya=regularEncounters.reduce((sum,g)=>{
+      const opponent=byId.get(g.opp);
+      if(!opponent || (Number(opponent.score)||0)+1e-9<koyaThreshold) return sum;
+      return sum+fidePointsFromRound(g);
+    },0);''',
+    '''    const koyaAt=threshold=>regularEncounters.reduce((sum,g)=>{
+      const opponent=byId.get(g.opp);
+      if((Number(opponent.score)||0)+1e-9<threshold) return sum;
+      return sum+fidePointsFromRound(g);
+    },0);
+    p.koya=koyaAt(koyaThreshold);
+    p.koyaLimits={
+      "L1":koyaAt(gamesPerPlayer/2+.5),"L2":koyaAt(gamesPerPlayer/2+1),
+      "L-1":koyaAt(gamesPerPlayer/2-.5),"L-2":koyaAt(gamesPerPlayer/2-1)
+    };''',
+)
+start = html.index("function rrState(){")
+end = html.index("const originalStandingValue=window.standingTieBreakValue;", start)
+html = replace_once(html, html[start:end], "")
+for code, offset in (("L1", ".5"), ("L2", "1"), ("L-1", "-.5"), ("L-2", "-1")):
+    html = replace_once(
+        html, f"if(s.includes('Koya System (KS/{code})'))return rrKoya(player,{offset});",
+        f"if(s.includes('Koya System (KS/{code})'))return Number(player.koyaLimits?.['{code}'])||0;",
+    )
+# The pinned interface already displays these entries. Use the same
+# catalogue for validation so selecting them survives calculation/reload.
+html = replace_once(
+    html,
+    "const originalPopulateTB=window.populateTieBreakMenus;",
+    '''const roundRobinCatalog=window.getTieBreakCatalogForTournament;
+if(typeof roundRobinCatalog==='function') window.getTieBreakCatalogForTournament=function(tournament=t()){
+  const catalogue=roundRobinCatalog(tournament);
+  return isRoundRobinTournament(tournament) ? [...new Set([...catalogue,...RR_TB])] : catalogue;
+};
+const originalPopulateTB=window.populateTieBreakMenus;''',
+)
+
 
 # Clean up export button labels without changing any onclick handlers or functionality.
 for before, after in (

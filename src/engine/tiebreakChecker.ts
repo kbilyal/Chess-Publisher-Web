@@ -608,7 +608,7 @@ export class TieBreakReferenceEngine {
 
     const seenCodes = new Set<string>();
     for (const tb of configuredTieBreaks) {
-      const { code, name } = getTieBreakCodeAndName(tb);
+      const { code } = getTieBreakCodeAndName(tb);
       if (seenCodes.has(code)) {
         issues.push({
           id: `tb-duplicate-${code}`,
@@ -621,20 +621,7 @@ export class TieBreakReferenceEngine {
       }
       seenCodes.add(code);
 
-      // Check obsolete criteria under FIDE 2026
-      if (rulesProfile === 'FIDE 2026' || rulesProfile === 'FIDE_2026_03') {
-        if (code === 'PS' || /progressive/i.test(name)) {
-          issues.push({
-            id: `tb-obsolete-${code}`,
-            code: 'OBSOLETE_CRITERION',
-            severity: 'WARNING',
-            tieBreak: tb,
-            issue: `Criterion ${name} (${code}) is obsolete and not recommended under FIDE 2026 regulations.`,
-            fideArticle: 'Article 13'
-          });
-        }
-      }
-
+      // Progressive Score remains a valid criterion under FIDE C.07 Article 7.5.
       // Check non-standard forfeit rules
       const opts = snapshot.tieBreakOptions?.[tb];
       if (opts?.countForfeits && (code.startsWith('BH') || code.startsWith('SB'))) {

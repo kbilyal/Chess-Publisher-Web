@@ -66,7 +66,7 @@ export function preparePairing({ trf, round, rounds, topColor = 'W', unpaired = 
     if (line.slice(historyEnd).trim()) throw invalid('Export the TRF through the round before the requested draw.');
     players.add(player);
   }
-  if (players.size < 2 || players.size > 400) throw invalid('This preview accepts 2 to 400 players.');
+  if (players.size < 2 || players.size > 500) throw invalid('This preview accepts 2 to 500 players.');
   if (!Array.isArray(unpaired) || unpaired.some(player => !Number.isInteger(player) || !players.has(player))) {
     throw invalid('Unpaired entries must be pairing numbers from the uploaded file.');
   }

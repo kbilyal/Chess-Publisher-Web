@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## FIDE tie-break audit candidate (2026-12-10)
+
+The browser and React standings corrections are on `codex/fide-tiebreak-audit`. The isolated tournament simulator checks values, opponent contributions and ranks against a separate FIDE reference. The full release gate remains blocked by the documented Article 16.4.2 checker discrepancy, the browser field limit and native acceptance. See [the audit report](docs/TIEBREAK-AUDIT-2026-12-10.md).
+
 ## Reuse the confirmed Cloud snapshot on Web refresh (2026-12-09)
 
 When a reload finds a newer Cloud revision, the Web client uses the same authenticated snapshot to check for board-only updates and reconcile the tournament. The whole-tournament pull still checks the linked tournament identity and rereads the snapshot if Cloud reports a newer revision during that check. The browser regression reloads an older roster with delayed snapshot responses and checks that automatic reception downloads the new roster once and preserves the existing Starting List numbers.

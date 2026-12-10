@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Tie-break audit candidate acceptance (2026-12-10)
+
+Review the [FIDE audit report](docs/TIEBREAK-AUDIT-2026-12-10.md) and its reproducible checker fixture. Native Windows and Safari acceptance and the 500-player browser scenario remain open. The draft candidate does not change release or deployment status.
+
 Keep the Web Chess-Results regression that republishes on the original TNR after rating changes and round reset, including a TNR saved only in Tournament Setup and an older detached link.
 
 Keep the Web player update checks for personal-field subsets, frozen preview values, date-effective K-Factor, verified zero handling, and rollback after a failed save.
