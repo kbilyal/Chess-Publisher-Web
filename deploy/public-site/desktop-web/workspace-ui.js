@@ -966,6 +966,17 @@
       tabBar.dataset.cpWsNavBound = '1';
       tabBar.setAttribute('role', 'tablist');
       const getVisibleTabs = () => qsa('.tab', tabBar).filter(el => el.style.display !== 'none');
+      const phoneLabels = {
+        tabMain: 'Setup', tabRegistration: 'Players', tabPairings: 'Pairings',
+        tabStandings: 'Standings', tabExport: 'Export', tabSchedule: 'Schedule',
+        tabChessResults: 'Chess-Results'
+      };
+      Object.entries(phoneLabels).forEach(([id, label]) => {
+        const tab = byId(id);
+        if (!tab) return;
+        tab.dataset.cpPhoneTab = label;
+        tab.setAttribute('aria-label', tab.textContent.trim());
+      });
       let lastActiveTab = null;
       const syncTabAria = () => {
         getVisibleTabs().forEach(tab => {
@@ -1125,6 +1136,23 @@
           Array.from(row.cells).forEach((cell, index) => {
             if (cell.dataset.cpPhoneLabel !== labels[index]) cell.dataset.cpPhoneLabel = labels[index];
           });
+          // Native row double-click is hard to discover on touchscreens.
+          // Invoke the existing handler without changing any cell data.
+          const actionCell = kind === 'players' ? row.cells[2] : kind === 'standings' ? row.querySelector('.final-name-col') : null;
+          if (actionCell && typeof row.ondblclick === 'function' && !actionCell.querySelector('.cp-phone-row-action')) {
+            const action = make('button', 'cp-phone-row-action');
+            action.type = 'button';
+            action.dataset.cpPhoneAction = kind === 'players' ? 'Edit' : 'Games';
+            action.setAttribute('aria-label', (kind === 'players' ? 'Edit player ' : 'View games for ') + actionCell.textContent.trim());
+            action.addEventListener('click', event => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!window.matchMedia('(max-width: 768px)').matches) return;
+              row.dispatchEvent(new MouseEvent('dblclick', { bubbles: false, cancelable: true, view: window }));
+            });
+            action.addEventListener('dblclick', event => event.stopPropagation());
+            actionCell.appendChild(action);
+          }
         });
       }
       const observer = new MutationObserver(labelCells);
