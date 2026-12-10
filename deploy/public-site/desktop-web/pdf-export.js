@@ -1,7 +1,7 @@
 (() => {
   const legacyPrint = window.printReport;
   const html = value => escapeHtml(String(value ?? ''));
-  const reportTitles = { players: 'Starting list', pairings: 'Pairings', standings: 'Standings', prizes: 'Special prizes' };
+  const reportTitles = { players: 'Starting list', pairings: 'Pairings', standings: 'Standings', prizes: 'Special prizes', general: 'General', program: 'Tournament schedule', regulations: 'Regulations', participants: 'Participants' };
   const fieldLabels = {
     board: 'Board number', sno: 'Start number', title: 'Chess title', rating: 'Rating',
     federation: 'Federation', fideId: 'FIDE ID', gender: 'Gender', birth: 'Birth date / year',
@@ -231,25 +231,26 @@
     }
   }
 
-  function openExport(kind, format = 'pdf') {
+  function openExport(kind, format = 'pdf', suppliedText = null) {
     if (document.getElementById('cpPdfDialog')) return;
     const isPlayers = kind === 'players';
     const isPairings = kind === 'pairings';
     const isStandings = kind === 'standings';
     const isPrizes = kind === 'prizes';
-    const noSettings = isStandings || isPrizes;
+    const isDocument = ['general','program','regulations','participants'].includes(kind);
+    const noSettings = isStandings || isPrizes || isDocument;
     const isTxt = format === 'txt';
     const round = isPairings ? getSelectedPairingRoundNumber() : null;
     const rows = noSettings ? getCurrentTournament().players
       : isPlayers ? startingListExportPlayers() : buildLivePairingsRows();
     const heading = reportTitles[kind];
-    if (!rows.length) {
+    if (!isDocument && !rows.length) {
       appAlert(isPairings ? 'There are no pairings for the selected round.'
         : 'There are no players to export.', heading, 'warning');
       return;
     }
 
-    const savedLayout = readPrintLayout(kind);
+    const savedLayout = readPrintLayout(kind + (isTxt ? '.txt' : ''));
     const saved = noSettings ? {} : isPlayers ? getStartingListExportOptions() : getPairingsExportOptions();
     const defaults = noSettings ? {} : isPlayers ? startingListExportDefaults() : { ...pairingsExportDefaults(), signOff: false };
     const presets = noSettings ? [] : isTxt ? [
@@ -285,8 +286,8 @@
         <button type="button" class="cp-pdf-close" data-close aria-label="Close">×</button>
       </header>
       <div class="cp-pdf-layout">
-        ${noSettings && isTxt ? '' : `<aside class="cp-pdf-settings">
-          ${isTxt ? '' : `<fieldset class="cp-print-layout-controls"><legend>Page layout</legend>
+        ${`<aside class="cp-pdf-settings">
+          ${`<fieldset class="cp-print-layout-controls"><legend>Page layout</legend>
             <label class="cp-pdf-select">Orientation<select data-layout="orientation" aria-label="Orientation"><option value="portrait">A4 portrait</option><option value="landscape">A4 landscape</option></select></label>
             <label class="cp-pdf-select">Text size<select data-layout="density" aria-label="Text size"><option value="compact">Compact · 9 pt</option><option value="standard">Standard · 11 pt</option><option value="large">Large · 13 pt</option></select></label>
             <label class="cp-pdf-page-numbers"><input type="checkbox" data-layout="pageNumbers" aria-label="Page numbers"> Page numbers</label>
@@ -339,7 +340,7 @@
     };
     const txtPreview = isTxt ? document.createElement('pre') : null;
     if (txtPreview) paper.append(txtPreview);
-    const buildText = isStandings
+    const buildText = suppliedText !== null ? () => suppliedText : isStandings
       ? () => cpBeta69.buildFixedText(refreshFinalStandings(), getLanguage() === 'bg')
       : isPrizes ? () => buildSpecialPrizesText() : buildPairingsReadableText;
     const read = () => ({
@@ -361,12 +362,19 @@
       }
       if (txtPreview) {
         txtPreview.textContent = withExportLanguage(() => buildText(options));
+        const layout = readLayout();
+        paper.dataset.orientation = layout.orientation;
+        txtPreview.dataset.density = layout.density;
+        d.querySelector('[data-paper-label]').textContent = 'TXT · A4 ' + (layout.orientation === 'landscape' ? 'landscape' : 'portrait');
         fitPaper();
       } else if (isStandings) {
         paper.innerHTML = withExportLanguage(() => buildPrintReport('standings'));
         paper.firstElementChild.classList.add('cp-standings-pdf-report');
       } else if (isPrizes) {
         paper.innerHTML = prizeMarkup(calculateSpecialPrizeGroups());
+      } else if (isDocument) {
+        paper.innerHTML = withExportLanguage(() => buildPrintReport(kind));
+        paper.firstElementChild.classList.add('cp-legacy-print-document');
       } else {
         paper.innerHTML = reportMarkup(kind, rows, options, round);
       }
@@ -399,7 +407,7 @@
       }
       if (button.hasAttribute('data-export')) {
         if (isPairings) savePairingsExportOptions(read());
-        exportTextFile(txtPreview.textContent, isStandings ? 'Standings' : isPrizes ? 'Special_Prizes' : `Pairings_R${round || ''}`);
+        exportTextFile(txtPreview.textContent, isStandings ? 'Standings' : isPrizes ? 'Special_Prizes' : isDocument ? heading.replace(/ /g,'_') : `Pairings_R${round || ''}`);
         d.close();
       }
       if (button.hasAttribute('data-print')) {
@@ -408,7 +416,10 @@
         const reportName = isStandings ? 'Final Standings' : heading;
         const filename = `${data.currentTournament} - ${reportName}${isPairings ? ` - Round ${round}` : ''}`;
         if (txtPreview) {
-          activePrintRestore = printReport(`<div class="print-doc final-txt-print"><pre class="final-txt-pre">${html(txtPreview.textContent)}</pre></div>`, filename);
+          const layout = readLayout();
+          savePrintLayout(kind+'.txt',layout);
+          const safeDensity = ['compact','standard','large'].includes(layout.density) ? layout.density : 'standard';
+          activePrintRestore = printReport(`<div class="print-doc final-txt-print cp-print-layout" data-density="${safeDensity}"><pre class="final-txt-pre">${html(txtPreview.textContent)}</pre></div>`, filename, `${data.currentTournament} · ${reportName}`, layout);
           return;
         }
         const options = read();
@@ -440,5 +451,13 @@
     openExport('pairings', String(target).toLowerCase() === 'txt' ? 'txt' : 'pdf');
   window.openSpecialPrizeExportDialog = (format = 'pdf') => openExport('prizes', format === 'txt' ? 'txt' : 'pdf');
   window.openStandingsTxtExportDialog = () => openExport('standings', 'txt');
-  window.printReport = kind => Object.hasOwn(reportTitles, kind) ? openExport(kind) : legacyPrint(kind);
+  window.printReport = kind => Object.hasOwn(reportTitles, kind) && kind !== 'participants' ? openExport(kind) : legacyPrint(kind);
+  // Keep the original text generation, but give every legacy TXT entry
+  // the same preview and safe print lifecycle. No report content is rewritten.
+  window.printTextReport = (text, title) => {
+    const kind = {General:'general',Program:'program',Regulations:'regulations',Participants:'participants','Special Prizes':'prizes'}[title];
+    if (kind) return openExport(kind,'txt',String(text??''));
+    const layout = readPrintLayout('other.txt');
+    return printReport(`<div class="print-doc cp-print-layout final-txt-print"><pre class="final-txt-pre">${html(text)}</pre></div>`, `${data.currentTournament} - ${title}`, String(title), layout);
+  };
 })();
