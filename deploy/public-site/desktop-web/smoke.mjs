@@ -366,6 +366,15 @@ try {
   await page.locator('#main').waitFor();
   assert.equal(await page.locator('#mainTournamentSelect').inputValue(), 'Browser workflow test');
   console.log('Tournament created in the Google-authenticated web workspace.');
+  const advice = page.locator('#cpSwissTieBreakAdvice');
+  await advice.waitFor({state:'attached'});
+  const beforeAdvice = await page.evaluate(() => JSON.stringify(getCurrentTournament().regulations.tieBreaks));
+  await advice.locator('summary').click();
+  assert.match(await advice.innerText(), /BH-C1 → BH → SB → WON → BWG/);
+  assert.match(await advice.innerText(), /Swiss only/);
+  assert.equal(await page.evaluate(() => JSON.stringify(getCurrentTournament().regulations.tieBreaks)), beforeAdvice);
+  await advice.locator('summary').click();
+
 
   await page.locator('#cpMenuMyCloudTournaments').waitFor({ state: 'attached' });
   await page.locator('#cpMenuGuestArbiterAccess').waitFor({ state: 'attached' });
