@@ -652,6 +652,51 @@ try {
 
         }
       }
+      // Cross-page mobile cards use the original rows and input nodes.
+      const phoneTables = {
+        registration: ['registeredBody', 'cpPhonePlayersView'],
+        standings: ['finalStandingsBody', 'cpPhoneStandingsView'],
+        schedule: ['scheduleBody', 'cpPhoneScheduleView']
+      };
+      if (phoneTables[pageId]) {
+        const [bodyId, toggleId] = phoneTables[pageId];
+        const toggle = page.locator('#' + toggleId);
+        if (phone && pageId === 'registration') {
+          await page.locator('[data-reg-pane="starting"]').click();
+        }
+        if (phone) {
+          assert.ok(await toggle.isVisible(), pageId + ' card/table switch must be visible');
+          assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().height >= 44));
+          const rows = page.locator('#' + bodyId + ' tr.cp-phone-data-row:visible');
+          assert.ok(await rows.count() > 0, pageId + ' requires card fixture rows');
+          const row = rows.first();
+          const before = await row.evaluate(el => ({
+            text: el.textContent, fields: Array.from(el.querySelectorAll('input,select,textarea')).map(field => field.value)
+          }));
+          const geometry = await row.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            const frame = el.closest('.table-frame');
+            return { display: getComputedStyle(el).display,
+              contained: Array.from(el.cells).every(cell => {
+                const r = cell.getBoundingClientRect();
+                return r.left >= rect.left - 1 && r.right <= rect.right + 1;
+              }),
+              overflow: frame.scrollWidth - frame.clientWidth };
+          });
+          assert.equal(geometry.display, 'grid', pageId + ' must start in card view');
+          assert.ok(geometry.contained && geometry.overflow <= 2, pageId + ' phone card horizontal overflow: ' + JSON.stringify(geometry));
+          await toggle.click();
+          assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+          assert.notEqual(await row.evaluate(el => getComputedStyle(el).display), 'grid');
+          await toggle.click();
+          assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+          assert.deepEqual(await row.evaluate(el => ({
+            text: el.textContent, fields: Array.from(el.querySelectorAll('input,select,textarea')).map(field => field.value)
+          })), before, pageId + ' view switches must not modify data');
+        } else {
+          assert.equal(await toggle.isVisible(), false, pageId + ' card toggle must not leak into desktop');
+        }
+      }
       if (pageId === 'registration') await snap(page, `registration-visual-${vp.width}`);
     }
   }
