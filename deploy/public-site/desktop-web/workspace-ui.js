@@ -1162,6 +1162,57 @@
     });
   }
 
+  // Search only the already-authorized tournament rows; original open/history
+  // handlers, list fetching, ordering and account scope are untouched.
+  function enhanceTournamentSearch() {
+    function bind(list, id, rowSelector, nameSelector, wrapper) {
+      if (!list || byId(id)) return;
+      const tools = make('div', 'cp-phone-tournament-search');
+      const input = make('input', 'cp-phone-tournament-query');
+      input.id = id;
+      input.type = 'search';
+      input.placeholder = 'Find tournament…';
+      input.setAttribute('aria-label', 'Find tournament');
+      input.autocomplete = 'off';
+      const count = make('span', 'cp-phone-tournament-count');
+      count.setAttribute('role', 'status');
+      tools.append(input, count);
+      (wrapper || list).before(tools);
+      const phone = window.matchMedia('(max-width: 768px)');
+      const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
+      function filter() {
+        const query = phone.matches ? normalize(input.value) : '';
+        const rows = qsa(rowSelector, list).filter(row => row.querySelector(nameSelector));
+        let visible = 0;
+        rows.forEach(row => {
+          const match = !query || normalize(qs(nameSelector, row).textContent).includes(query);
+          row.classList.toggle('cp-phone-tournament-filtered', !match);
+          if (match) visible++;
+        });
+        count.textContent = query ? visible + ' of ' + rows.length : '';
+      }
+      input.addEventListener('input', filter);
+      phone.addEventListener?.('change', filter);
+      new MutationObserver(filter).observe(list, { childList: true, subtree: true, characterData: true });
+      filter();
+    }
+    const modalBody = byId('cpNewOnlineTournamentBody');
+    bind(modalBody, 'cpPhoneOnlineSearch', 'tr', 'td:first-child b', modalBody?.closest('.table-frame'));
+    function bindAccount() {
+      const accountList = byId('cpUserTournamentsList');
+      if (!accountList) return false;
+      bind(accountList, 'cpPhoneAccountSearch', '.cp-user-tournament-row', '.cp-user-tournament-item');
+      return true;
+    }
+    if (!bindAccount()) {
+      const menu = byId('classicMenuBar');
+      if (menu) {
+        const observer = new MutationObserver(() => { if (bindAccount()) observer.disconnect(); });
+        observer.observe(menu, { childList: true, subtree: true });
+      }
+    }
+  }
+
   function enhancePhoneViewport() {
     const root = document.documentElement;
     const viewport = window.visualViewport;
@@ -1195,6 +1246,7 @@
     enhanceNavigationAndMenus();
     enhanceMobileShell();
     enhancePhoneTables();
+    enhanceTournamentSearch();
     enhancePhoneViewport();
   }
 
