@@ -4443,7 +4443,7 @@ button[onclick*="showFideComplianceLog"],
     display: block !important;
     width: 100% !important;
   }
-  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row:not([hidden]):not(.cp-search-hidden) {
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row:not([hidden]):not(.cp-search-hidden):not([style*="display: none"]) {
     display: grid !important;
     grid-template-columns: repeat(3,minmax(0,1fr));
     align-items: start;
@@ -4609,7 +4609,7 @@ button[onclick*="showFideComplianceLog"],
     gap: 6px !important;
   }
   #appWindow #pairings #nextRoundSummary button { min-height: 44px !important; }
-  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row[style*="display: none"] {
+  #appWindow #pairings #nextRoundTableContainer table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row[style*="display: none"] {
     display: none !important;
   }
   #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(2) {
