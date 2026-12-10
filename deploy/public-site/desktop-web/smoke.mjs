@@ -599,6 +599,24 @@ try {
             await steps.first().click();
             assert.ok(await row.evaluate(el => el.classList.contains('live-selected')), 'Previous must restore first visible board');
             assert.equal(await row.textContent(), before, 'Navigation must not change result or player data');
+            const position = page.locator('#cpPhoneBoardPosition');
+            assert.equal(await position.textContent(), '1 / ' + await rows.count());
+            await steps.last().click();
+            assert.equal(await position.textContent(), '2 / ' + await rows.count());
+            await steps.first().click();
+            const search = page.locator('#pairingsPlayerSearch');
+            await search.fill('Alpha One');
+            await page.waitForFunction(() => document.getElementById('cpPhoneBoardPosition')?.textContent === '1 / 1');
+            assert.equal(await rows.count(), 1);
+            assert.ok(await steps.first().isDisabled() && await steps.last().isDisabled(), 'One filtered board must disable both steps');
+            await search.fill('ZZZ-nonexistent-mobile-fixture');
+            await page.waitForFunction(() => document.getElementById('cpPhoneBoardPosition')?.textContent === '0 / 0');
+            assert.equal(await rows.count(), 0);
+            assert.ok(await steps.first().isDisabled() && await steps.last().isDisabled(), 'Empty search must disable navigation');
+            await search.fill('');
+            await page.waitForFunction(() => document.querySelectorAll('#livePairingsBody tr[data-board-index]:not([hidden]):not(.cp-search-hidden)').length === 2);
+            assert.equal(await rows.count(), 2);
+
           }
 
 
