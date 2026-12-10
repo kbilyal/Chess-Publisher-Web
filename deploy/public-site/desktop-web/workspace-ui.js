@@ -975,7 +975,14 @@
         const tab = byId(id);
         if (!tab) return;
         tab.dataset.cpPhoneTab = label;
-        tab.setAttribute('aria-label', tab.textContent.trim());
+        const fullLabel = tab.textContent.trim();
+        tab.setAttribute('aria-label', fullLabel);
+        const desktopLabel = make('span', 'cp-tab-desktop-label');
+        // Keep the original label nodes and the existing tab click handler.
+        desktopLabel.append(...Array.from(tab.childNodes));
+        const mobileLabel = make('span', 'cp-tab-phone-label', label);
+        mobileLabel.setAttribute('aria-hidden', 'true');
+        tab.append(desktopLabel, mobileLabel);
       });
       let lastActiveTab = null;
       const syncTabAria = () => {
