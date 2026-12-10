@@ -628,6 +628,29 @@ try {
             await search.fill('');
             await page.waitForFunction(() => document.querySelectorAll('#livePairingsBody tr[data-board-index]:not([hidden]):not(.cp-search-hidden)').length === 2);
             assert.equal(await rows.count(), 2);
+            if (vp.width === 390) {
+              const manager = page.locator('#nextRoundManager');
+              const disclosure = page.locator('#toggleNextRoundPlayersBtn');
+              const wasCollapsed = await manager.evaluate(el => el.classList.contains('cp-ws-nr-collapsed'));
+              if (wasCollapsed) await disclosure.click();
+              const toggle = page.locator('#cpPhoneNextRoundView');
+              await toggle.waitFor({state:'visible'});
+              const statusRows = page.locator('#nextRoundPlayersBody tr.cp-phone-data-row:visible');
+              assert.ok(await statusRows.count() > 0);
+              const statusRow = statusRows.first();
+              const values = await statusRow.locator('input,select').evaluateAll(fields => fields.map(field => field.value));
+              assert.equal(await statusRow.evaluate(el => getComputedStyle(el).display), 'grid');
+              await toggle.click();
+              assert.notEqual(await statusRow.evaluate(el => getComputedStyle(el).display), 'grid');
+              await toggle.click();
+              assert.deepEqual(await statusRow.locator('input,select').evaluateAll(fields => fields.map(field => field.value)), values);
+              const nextSearch = page.locator('#nextRoundSearch');
+              await nextSearch.fill('ZZZ-nonexistent-status-fixture');
+              assert.equal(await statusRows.count(), 0, 'Phone status cards must respect existing search filters');
+              await nextSearch.fill('');
+              assert.ok(await statusRows.count() > 0);
+              if (wasCollapsed) await disclosure.click();
+            }
 
           }
 
