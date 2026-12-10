@@ -388,3 +388,25 @@
   #screenPrintReport .cp-print-layout .cp-exact-table thead { display: table-header-group !important; }
   #screenPrintReport .cp-print-layout .cp-exact-table tr { break-inside: avoid-page; page-break-inside: avoid; }
 }
+
+
+/* Document reports and fixed-width TXT use the same print workspace. */
+.cp-pdf-paper.cp-txt-paper { width: 210mm; min-width: 0; min-height: 297mm; padding: 11mm 12mm 15mm; }
+.cp-pdf-paper.cp-txt-paper[data-orientation="landscape"] { width: 297mm; min-height: 210mm; }
+.cp-txt-paper pre { font-family: "Courier New", Consolas, monospace; line-height: 1.25; tab-size: 4; }
+.cp-legacy-print-document { max-width: 100%; color: #000; background: #fff; font-size: var(--cp-print-size); overflow-wrap: anywhere; }
+.cp-legacy-print-document .design-hero { padding: 8px 0; border: 0; border-bottom: 1px solid #999; border-radius: 0; background: #fff; color: #000; }
+.cp-legacy-print-document .design-hero-title { font-size: 14pt; color: #000; }
+.cp-legacy-print-document .design-hero-sub { font-size: 11pt; color: #000; }
+.cp-legacy-print-document .design-badge { color: #000; border-color: #bbb; background: #fff; white-space: normal; }
+.cp-legacy-print-document .print-kv { grid-template-columns: minmax(0, 34%) minmax(0, 1fr); gap: 4px 8px; }
+.cp-legacy-print-document .print-kv > div { min-width: 0; overflow-wrap: anywhere; }
+.cp-legacy-print-document .design-section-title { color: #000; background: #fff; border: 0; border-bottom: 1px solid #aaa; }
+.cp-legacy-print-document .design-player-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: var(--cp-print-size); }
+.cp-legacy-print-document .design-player-table :is(th,td) { white-space: normal; overflow-wrap: anywhere; border: 1px solid #b7b7b7; padding: var(--cp-print-row-padding) 4px; background: #fff; color: #000; }
+.cp-legacy-print-document .design-player-table th { background: #f2f2f2; }
+.cp-legacy-print-document .print-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media print {
+  #screenPrintReport .cp-print-layout .final-txt-pre { font-size: var(--cp-txt-font, 9pt) !important; font-family: "Courier New", Consolas, monospace !important; line-height: 1.25; tab-size: 4; max-width: 100%; }
+  #screenPrintReport .cp-legacy-print-document :is(.print-kv,.print-pre) { break-inside: auto; }
+}
