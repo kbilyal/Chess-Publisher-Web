@@ -522,6 +522,19 @@
     const rules = qs('.setup-rules-box', main);
     if (essentials) essentials.classList.add('cp-ws-card', 'cp-ws-setup-card');
     if (rules) rules.classList.add('cp-ws-card', 'cp-ws-setup-card');
+    // Advisory only: never replace existing or already announced regulations.
+    const tieManager = byId('tieBreakPriorityList')?.closest('.tie-break-manager');
+    if (tieManager) {
+      const advice = make('details', 'cp-ws-details-card cp-ws-tiebreak-advice');
+      advice.id = 'cpSwissTieBreakAdvice';
+      advice.append(
+        make('summary', null, 'Recommended tie-breaks (Swiss only)'),
+        make('p', null, 'BH-C1 → BH → SB → WON → BWG'),
+        make('p', 'muted', 'An optional sequence for individual Swiss events. Use the published tournament regulations and announce tie-breaks before the event. This recommendation does not change the selected criteria. Exact ties remain possible and never block prize exports.')
+      );
+      tieManager.append(advice);
+    }
+
     if (essentials && rules) {
       essentials.insertAdjacentElement('afterend', rules);
     }
