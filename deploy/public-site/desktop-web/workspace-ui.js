@@ -1105,12 +1105,13 @@
     const configs = [
       ['registeredBody', 'cpPhonePlayersView', 'Player list view', 'players'],
       ['finalStandingsBody', 'cpPhoneStandingsView', 'Standings view', 'standings'],
-      ['scheduleBody', 'cpPhoneScheduleView', 'Schedule view', 'schedule']
+      ['scheduleBody', 'cpPhoneScheduleView', 'Schedule view', 'schedule'],
+      ['nextRoundPlayersBody', 'cpPhoneNextRoundView', 'Next-round player view', 'next-round']
     ];
     configs.forEach(([bodyId, id, label, kind]) => {
       const body = byId(bodyId);
       const table = body?.closest('table');
-      const frame = table?.closest('.table-frame');
+      const frame = table?.closest('.table-frame, #nextRoundTableContainer');
       if (!body || !table || !frame || byId(id)) return;
       table.classList.add('cp-phone-card-table', 'cp-phone-card-' + kind);
       const tools = make('div', 'cp-phone-card-tools');
@@ -1138,12 +1139,12 @@
           });
           // Native row double-click is hard to discover on touchscreens.
           // Invoke the existing handler without changing any cell data.
-          const actionCell = kind === 'players' ? row.cells[2] : kind === 'standings' ? row.querySelector('.final-name-col') : null;
+          const actionCell = kind === 'players' ? row.cells[2] : kind === 'standings' ? row.querySelector('.final-name-col') : kind === 'next-round' ? row.cells[1] : null;
           if (actionCell && typeof row.ondblclick === 'function' && !actionCell.querySelector('.cp-phone-row-action')) {
             const action = make('button', 'cp-phone-row-action');
             action.type = 'button';
-            action.dataset.cpPhoneAction = kind === 'players' ? 'Edit' : 'Games';
-            action.setAttribute('aria-label', (kind === 'players' ? 'Edit player ' : 'View games for ') + actionCell.textContent.trim());
+            action.dataset.cpPhoneAction = kind === 'players' ? 'Edit' : kind === 'standings' ? 'Games' : 'Details';
+            action.setAttribute('aria-label', (kind === 'players' ? 'Edit player ' : kind === 'standings' ? 'View games for ' : 'View status details for ') + actionCell.textContent.trim());
             action.addEventListener('click', event => {
               event.preventDefault();
               event.stopPropagation();
