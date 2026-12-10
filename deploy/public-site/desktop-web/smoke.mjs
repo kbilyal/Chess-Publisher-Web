@@ -429,6 +429,21 @@ try {
     await page.evaluate(() => cpFlushPersistence());
   }
 
+  // Before any games, tied players must show their real numeric shared place,
+  // not a medal per player. Compare the display with the existing rank policy.
+  await page.locator('#tabStandings').click();
+  const preRoundPlaces = await page.evaluate(() => {
+    const st = calculateFinalStandings();
+    return {
+      actual: [...document.querySelectorAll('#finalStandingsBody .final-place')].map(cell => cell.textContent.trim()),
+      expected: st.players.map((p, i) => String(window.cpBeta69.rankOf(p, i)))
+    };
+  });
+  assert.equal(preRoundPlaces.actual.length, 4);
+  assert.deepEqual(preRoundPlaces.actual, preRoundPlaces.expected);
+  assert.ok(preRoundPlaces.actual.every(rank => /^\d+$/.test(rank)));
+  await page.locator('#tabRegistration').click();
+
   // Exercise Safari/Firefox's missing native picker in the actual workspace.
   // This is a Chromium capability simulation, not real WebKit certification.
   await page.evaluate(() => {
@@ -529,6 +544,16 @@ try {
         const search = page.locator('#standingsPlayerSearch');
         const prizes = page.locator('#specialPrizeAgeChoices').locator('xpath=ancestor::div[contains(@class,"groupbox")][1]');
         const normalHeight = await table.evaluate(el => el.getBoundingClientRect().height);
+        const ranks = await page.evaluate(() => {
+          const st = calculateFinalStandings();
+          return {
+            actual: [...document.querySelectorAll('#finalStandingsBody .final-place')].map(cell => cell.textContent.trim()),
+            expected: st.players.map((p, i) => String(window.cpBeta69.rankOf(p, i)))
+          };
+        });
+        assert.ok(ranks.actual.length > 0);
+        assert.deepEqual(ranks.actual, ranks.expected);
+        assert.ok(ranks.actual.every(rank => /^\d+$/.test(rank)));
         const initialRows = await table.locator('tbody').innerText();
         const initialSearch = await search.inputValue();
         const prizeVisibility = await prizes.isVisible();
