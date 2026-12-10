@@ -1,0 +1,57 @@
+name: Post-deploy private single tournament
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/live-single-tournament.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      AUDIT_RELEASE: 1afa186c198f827be9d216882d97d6be262886e6
+      AUDIT_URL: https://chess-publisher.org/app/
+      AUDIT_MODE: live-single
+      AUDIT_PLAYWRIGHT: ${{ runner.temp }}/audit-playwright
+      AUDIT_ARTIFACTS: ${{ runner.temp }}/live-audit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/audit-playwright" --no-save playwright@1.58.2
+          "$RUNNER_TEMP/audit-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Require successful exact production deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/48616045245")"
+            test "$(jq -r .head_sha <<< "$result")" = "$AUDIT_RELEASE"
+            if [[ "$(jq -r .status <<< "$result")" == completed ]]; then
+              test "$(jq -r .conclusion <<< "$result")" = success
+              echo "Exact production deployment PASS: $AUDIT_RELEASE"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Production deployment did not complete within the test gate."
+          exit 1
+      - name: Run one private tournament against deployed website
+        run: |
+          mkdir -p "$AUDIT_ARTIFACTS"
+          node tests/tiebreak-audit/simulate.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-single-tournament
+          path: ${{ runner.temp }}/live-audit/
