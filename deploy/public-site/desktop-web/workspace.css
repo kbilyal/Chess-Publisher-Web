@@ -4416,14 +4416,14 @@ button[onclick*="showFideComplianceLog"],
     align-items: center;
     padding: 5px 8px;
   }
-  #appWindow :is(#registration,#standings,#schedule) .cp-phone-card-tools {
+  #appWindow :is(#registration,#standings,#schedule,#pairings) .cp-phone-card-tools {
     display: flex !important;
     justify-content: flex-end;
     flex-shrink: 0;
     padding: 6px 8px;
   }
   #appWindow .cp-phone-card-toggle { min-height: 44px !important; }
-  #appWindow :is(#registration,#standings,#schedule) table.cp-phone-card-table:not(.cp-phone-full-table) {
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) {
     display: block !important;
     box-sizing: border-box;
     width: 100% !important;
@@ -4432,18 +4432,18 @@ button[onclick*="showFideComplianceLog"],
     border: 0 !important;
     padding: 6px !important;
   }
-  #appWindow :is(#registration,#standings,#schedule) table.cp-phone-card-table:not(.cp-phone-full-table) thead {
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) thead {
     position: absolute !important;
     width: 1px !important;
     height: 1px !important;
     clip-path: inset(50%);
     overflow: hidden !important;
   }
-  #appWindow :is(#registration,#standings,#schedule) table.cp-phone-card-table:not(.cp-phone-full-table) tbody {
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tbody {
     display: block !important;
     width: 100% !important;
   }
-  #appWindow :is(#registration,#standings,#schedule) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row:not([hidden]):not(.cp-search-hidden) {
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row:not([hidden]):not(.cp-search-hidden) {
     display: grid !important;
     grid-template-columns: repeat(3,minmax(0,1fr));
     align-items: start;
@@ -4458,12 +4458,12 @@ button[onclick*="showFideComplianceLog"],
     background: #fff !important;
     color: #172b4d !important;
   }
-  #appWindow :is(#registration,#standings,#schedule) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row:is([hidden],.cp-search-hidden) { display: none !important; }
-  #appWindow :is(#registration,#standings,#schedule) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row.selected {
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row:is([hidden],.cp-search-hidden) { display: none !important; }
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row.selected {
     background: #eff6ff !important;
     border-color: #2563eb !important;
   }
-  #appWindow :is(#registration,#standings,#schedule) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row > td {
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row > td {
     display: block !important;
     box-sizing: border-box;
     width: auto !important;
@@ -4478,7 +4478,7 @@ button[onclick*="showFideComplianceLog"],
     text-align: left !important;
     font-size: 13px !important;
   }
-  #appWindow :is(#registration,#standings,#schedule) table.cp-phone-card-table:not(.cp-phone-full-table) td[data-cp-phone-label]::before {
+  #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) td[data-cp-phone-label]::before {
     content: attr(data-cp-phone-label);
     display: block;
     font-size: 11px;
@@ -4570,7 +4570,7 @@ button[onclick*="showFideComplianceLog"],
     overflow-wrap: anywhere;
   }
   #appWindow > .tabs > #tabChessResults { grid-column: span 2; }
-  #appWindow :is(#registration,#standings) table.cp-phone-card-table:not(.cp-phone-full-table) .cp-phone-row-action {
+  #appWindow :is(#registration,#standings,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) .cp-phone-row-action {
     display: inline-flex !important;
     align-items: center;
     justify-content: center;
@@ -4587,9 +4587,48 @@ button[onclick*="showFideComplianceLog"],
     font-size: 13px !important;
     touch-action: manipulation;
   }
-  #appWindow :is(#registration,#standings) .cp-phone-row-action::after { content: attr(data-cp-phone-action); }
+  #appWindow :is(#registration,#standings,#pairings) .cp-phone-row-action::after { content: attr(data-cp-phone-action); }
 }
 @media screen and (min-width: 600px) and (max-width: 768px) {
   #appWindow > .tabs { grid-template-columns: repeat(7,minmax(0,1fr)); }
   #appWindow > .tabs > #tabChessResults { grid-column: auto; }
+}
+
+
+/* Phone next-round management uses original status fields and filter logic. */
+@media screen and (max-width: 768px) {
+  #appWindow #pairings #nextRoundTableContainer {
+    max-height: 55dvh !important;
+    min-width: 0 !important;
+  }
+  #appWindow #pairings .cp-ws-nr-filter-row { align-items: stretch !important; }
+  #appWindow #pairings .cp-ws-nr-tools-right { width: 100%; margin-left: 0; }
+  #appWindow #pairings #nextRoundSummary {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+  #appWindow #pairings #nextRoundSummary button { min-height: 44px !important; }
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row[style*="display: none"] {
+    display: none !important;
+  }
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(2) {
+    grid-column: span 2;
+    font-weight: 700;
+  }
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(4),
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) tr.cp-phone-data-row > td:nth-child(6) {
+    grid-column: 1 / -1;
+  }
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) :is(input,select) {
+    box-sizing: border-box;
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) :is(.next-round-player-line,.next-round-status-note) {
+    white-space: normal !important;
+    flex-wrap: wrap !important;
+    overflow-wrap: anywhere;
+  }
 }
