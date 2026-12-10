@@ -238,6 +238,23 @@ try {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const box = await dialog.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= 390, 'Dialog must fit on a phone');
+  const phoneSettings = dialog.locator('[data-phone-panel="settings"]');
+  const phonePreview = dialog.locator('[data-phone-panel="preview"]');
+  assert.equal(await phonePreview.getAttribute('aria-pressed'), 'true');
+  assert.ok(await dialog.locator('.cp-pdf-preview').isVisible());
+  assert.equal(await dialog.locator('.cp-pdf-settings').isVisible(), false);
+  assert.ok(await phoneSettings.evaluate(el => el.getBoundingClientRect().height >= 44));
+  const savedOrientation = await dialog.getByLabel('Orientation', {exact:true}).inputValue();
+  await phoneSettings.click();
+  assert.ok(await dialog.locator('.cp-pdf-settings').isVisible());
+  assert.equal(await dialog.locator('.cp-pdf-preview').isVisible(), false);
+  assert.ok(await dialog.getByLabel('Orientation', {exact:true}).isVisible());
+  await phonePreview.click();
+  assert.equal(await phonePreview.getAttribute('aria-pressed'), 'true');
+  assert.ok(await dialog.locator('.cp-pdf-preview').isVisible());
+  assert.equal(await dialog.getByLabel('Orientation', {exact:true}).inputValue(), savedOrientation);
+  assert.ok(await dialog.locator('[data-print]').isVisible());
+
   if (artifacts) await dialog.screenshot({ path: join(artifacts, 'pairings-mobile.png') });
   await dialog.getByRole('button', { name: 'Actual size' }).click();
   assert.equal(await dialog.getByRole('button', { name: 'Actual size' }).getAttribute('aria-pressed'), 'true');
