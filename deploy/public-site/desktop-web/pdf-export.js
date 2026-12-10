@@ -339,6 +339,16 @@
       paper.style.zoom = zoomButton.getAttribute('aria-pressed') === 'true' ? 1 : zoom;
     };
     const txtPreview = isTxt ? document.createElement('pre') : null;
+    // Fit fixed-width data to printable width without cutting off columns.
+    // Very long lines may wrap rather than becoming illegibly small.
+    const txtFontPoints = (text, layout) => {
+      const preferred = {compact:9,standard:11,large:13}[layout.density] || 11;
+      const available = ((layout.orientation === 'landscape' ? 297 : 210) - 24) * 96 / 25.4 - 4;
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.font = preferred + 'pt "Courier New", monospace';
+      const longest = String(text).split(/\r?\n/).reduce((max,line)=>Math.max(max,ctx.measureText(line.replace(/\t/g,'    ')).width),0);
+      return Math.max(6,Math.floor(Math.min(preferred,preferred*available/Math.max(1,longest))*10)/10);
+    };
     if (txtPreview) paper.append(txtPreview);
     const buildText = suppliedText !== null ? () => suppliedText : isStandings
       ? () => cpBeta69.buildFixedText(refreshFinalStandings(), getLanguage() === 'bg')
@@ -365,6 +375,7 @@
         const layout = readLayout();
         paper.dataset.orientation = layout.orientation;
         txtPreview.dataset.density = layout.density;
+        txtPreview.style.fontSize = txtFontPoints(txtPreview.textContent,layout)+'pt';
         d.querySelector('[data-paper-label]').textContent = 'TXT · A4 ' + (layout.orientation === 'landscape' ? 'landscape' : 'portrait');
         fitPaper();
       } else if (isStandings) {
@@ -419,7 +430,7 @@
           const layout = readLayout();
           savePrintLayout(kind+'.txt',layout);
           const safeDensity = ['compact','standard','large'].includes(layout.density) ? layout.density : 'standard';
-          activePrintRestore = printReport(`<div class="print-doc final-txt-print cp-print-layout" data-density="${safeDensity}"><pre class="final-txt-pre">${html(txtPreview.textContent)}</pre></div>`, filename, `${data.currentTournament} · ${reportName}`, layout);
+          activePrintRestore = printReport(`<div class="print-doc final-txt-print cp-print-layout" data-density="${safeDensity}"><pre class="final-txt-pre" style="--cp-txt-font:${txtFontPoints(txtPreview.textContent,layout)}pt">${html(txtPreview.textContent)}</pre></div>`, filename, `${data.currentTournament} · ${reportName}`, layout);
           return;
         }
         const options = read();
