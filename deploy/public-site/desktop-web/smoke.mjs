@@ -555,6 +555,18 @@ try {
       if (phone) {
         const tabHeight = await page.locator(`#${tabId}`).evaluate(el => el.getBoundingClientRect().height);
         assert.ok(tabHeight >= 44, `${vp.width}px ${tabId} touch target is too small: ${tabHeight}`);
+        const navigation = await page.evaluate(() => {
+          const tabBar = document.querySelector('#appWindow > .tabs');
+          const rect = tabBar.getBoundingClientRect();
+          const tabs = Array.from(tabBar.querySelectorAll('[data-cp-phone-tab]'));
+          return { count: tabs.length, visible: tabs.every(tab => {
+            const b = tab.getBoundingClientRect();
+            return b.width > 0 && b.height >= 44 && b.left >= rect.left - 1 && b.right <= rect.right + 1 &&
+              b.top >= rect.top - 1 && b.bottom <= rect.bottom + 1;
+          }), bottom: rect.bottom, contentBottom: document.querySelector('#appWindow > .content').getBoundingClientRect().bottom };
+        });
+        assert.equal(navigation.count, 7);
+        assert.ok(navigation.visible && navigation.bottom >= navigation.contentBottom, 'Phone destinations must all be visible below content: ' + JSON.stringify(navigation));
         if (pageId === 'pairings') {
           const heights = await page.locator('#pairings aside.result-palette .result-main-action').evaluateAll(nodes =>
             nodes.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().height));
@@ -684,6 +696,18 @@ try {
               overflow: frame.scrollWidth - frame.clientWidth };
           });
           assert.equal(geometry.display, 'grid', pageId + ' must start in card view');
+          if (pageId !== 'schedule') {
+            const action = row.locator('.cp-phone-row-action');
+            assert.ok(await action.isVisible(), pageId + ' needs explicit touch action');
+            assert.ok(await action.evaluate(el => el.getBoundingClientRect().height >= 44));
+            if (vp.width === 390) {
+              await action.click();
+              const modal = page.locator(pageId === 'registration' ? '#editPlayerModal' : '#standingsPlayerHistoryModal');
+              await modal.waitFor({state:'visible'});
+              await page.evaluate(pid => pid === 'registration' ? closeEditPlayerModal() : closeStandingsPlayerHistory(), pageId);
+              await modal.waitFor({state:'hidden'});
+            }
+          }
           assert.ok(geometry.contained && geometry.overflow <= 2, pageId + ' phone card horizontal overflow: ' + JSON.stringify(geometry));
           await toggle.click();
           assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
