@@ -33,6 +33,7 @@ const named = [
 const specs = named.map((entry, i) => ({ entry, seed: i + 1 })).filter(({ seed }) =>
   AUDIT_MODE === 'named' || (AUDIT_MODE === 'extreme' && seed === 9) ||
   (AUDIT_MODE === 'supported' && seed !== 9) || (AUDIT_MODE === 'performance' && (seed === 7 || seed === 8)));
+if (AUDIT_MODE === 'live-single') specs.push({ seed: 64107, entry: ['live Swiss', 64, 7] });
 if (AUDIT_MODE === 'requested') specs.push({ seed: 30020, entry: ['requested Swiss', 300, 9] });
 for (let seed = +AUDIT_SEED; seed < +AUDIT_SEED + +AUDIT_COUNT; seed++) {
   const random = generator(seed);
@@ -367,15 +368,15 @@ async function simulate({ entry: [name, count, rounds, draws = .33, accelerated 
       if (state === 'reported') recordFailure('BBP', { title: 'TEST ONLY', seed, round, trf, output, status: result.status, signal: result.signal, error: result.error?.message });
     }
   }
-  if (AUDIT_MODE === 'requested') {
+  if (AUDIT_MODE === 'requested' || AUDIT_MODE === 'live-single') {
     const rows = referenceStandings(players, history, rounds);
     const actual = await page.evaluate(() => calculateFinalStandings().tieList);
     const codes = actual.map(tie => Object.keys(rankingCriteria).find(code => rankingCriteria[code] === tie));
     assert.ok(codes.every(Boolean));
     const ranks = expectedRanks(rows, history, codes);
     await verifyOutput(ranks, 'Swiss');
-    await auditSpecialPrizes('Swiss 300');
-    saveEvidence('swiss-300-final', { players, history, ranks, reference: rows, seed });
+    await auditSpecialPrizes('Swiss '+count);
+    saveEvidence('swiss-'+count+'-final', { players, history, ranks, reference: rows, seed });
   }
   stats.completedTournaments++;
 }
@@ -664,7 +665,15 @@ async function simulateRoundRobin20() {
 }
 
 try {
-  await page.goto(new URL('workspace.html', AUDIT_URL).href);
+  const workspace = new URL('workspace.html', AUDIT_URL);
+  if(AUDIT_MODE==='live-single')workspace.searchParams.set('audit',process.env.AUDIT_RELEASE || 'live');
+  await page.goto(workspace.href);
+  if(AUDIT_MODE==='live-single'){
+    const published = await page.evaluate(()=>typeof calculateSpecialPrizeGroups==='function' &&
+      calculateSpecialPrizeGroups.toString().includes('Unresolved tie at prize cutoff') &&
+      resolveDirectEncounterGroups.toString().includes('if(isRoundRobinTournament()) return [group]'));
+    assert.equal(published,true,'Expected released prize and DE corrections');
+  }
   await page.locator('#firstTournamentName').fill('TEST ONLY - standings audit');
   await page.locator('#cpNewTournamentCreateBtn').click();
   await page.locator('#main').waitFor();
@@ -677,6 +686,12 @@ try {
       recordFailure('simulation', { title: 'TEST ONLY', ...spec, error: error.stack || String(error) });
     }
     if (stats.seeds.length % 50 === 0) console.log(`Attempted ${stats.seeds.length} tournaments`);
+  }
+  if(AUDIT_MODE==='live-single'){
+    if(stats.completedTournaments!==1 || stats.games!==224 || stats.pairingChecks.passed!==7 ||
+       stats.rankingChecks!==21 || stats.exportChecks!==3 || !(stats.prizeChecks>0)){
+      recordFailure('live-single-incomplete',{completed:stats.completedTournaments,stats});
+    }
   }
   if(AUDIT_MODE==='requested'){
     try{await simulateRoundRobin20();}
