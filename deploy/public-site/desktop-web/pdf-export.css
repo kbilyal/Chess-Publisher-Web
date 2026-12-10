@@ -416,3 +416,15 @@
 @media print {
   #screenPrintReport .cp-print-layout .final-txt-pre.cp-txt-wrap { white-space: pre-wrap !important; overflow-wrap: anywhere !important; }
 }
+
+/* Include legacy documents and TXT in the same print-only white canvas.
+   The report can be printed from any workspace tab or theme. */
+@media print {
+  html:has(#screenPrintReport > .cp-print-layout),
+  body:has(#screenPrintReport > .cp-print-layout),
+  #screenPrintReport:has(> .cp-print-layout) {
+    background: #fff !important;
+    color: #000 !important;
+    overflow: visible !important;
+  }
+}
