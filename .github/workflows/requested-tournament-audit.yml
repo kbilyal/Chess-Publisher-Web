@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/requested-tournament-audit.yml'
+      - 'tests/tiebreak-audit/simulate.mjs'
   workflow_dispatch:
 
 permissions:
@@ -11,7 +12,7 @@ permissions:
   actions: read
 
 jobs:
-  verify-live:
+  requested:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
