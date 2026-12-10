@@ -538,7 +538,7 @@ try {
         assert.equal(await prizes.isVisible(), false);
         assert.equal(await table.locator('tbody').innerText(), initialRows);
         assert.equal(await search.inputValue(), initialSearch);
-        assert.equal(await page.locator('#standings .cp-ws-export-segmented').isVisible(), true);
+        assert.equal(await page.locator('#standings > .cp-ws-command-strip .cp-ws-export-segmented').isVisible(), true);
         const expandedHeight = await table.evaluate(el => el.getBoundingClientRect().height);
         assert.ok(expandedHeight + 2 >= normalHeight, `Expanded standings shrank at ${vp.width}px: ${normalHeight} -> ${expandedHeight}`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 2));
