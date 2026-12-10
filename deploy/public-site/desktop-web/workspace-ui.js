@@ -379,6 +379,13 @@
       const frame = qs('.table-frame', mainBox);
       if (frame) frame.id = 'cpStandingsTableFrame';
       const applyExpanded = expanded => {
+        // Measure the actual normal table, not the card (its controls can wrap).
+        if (expanded && frame) {
+          standings.style.setProperty('--cp-standings-normal-height',
+            Math.ceil(frame.getBoundingClientRect().height) + 'px');
+        } else {
+          standings.style.removeProperty('--cp-standings-normal-height');
+        }
         standings.classList.toggle('cp-ws-standings-expanded', expanded);
         expand.setAttribute('aria-pressed', String(expanded));
         expand.textContent = expanded ? 'Restore view' : 'Expand standings';
