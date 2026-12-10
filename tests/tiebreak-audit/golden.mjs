@@ -147,17 +147,26 @@ export async function runGolden(page, { setup, setRound, standings, recordFailur
     assert.equal(result.check?.state, 'pass', JSON.stringify(result));
   });
 
-  await check('Article 16.4.2 checker discrepancy remains observable', async () => {
+  await check('Article 16.4.2 independent checker uses scheduled rounds', async () => {
     await setup(roster(3), 5, false);
     await setRound(1, [[1, 0, 'PAB'], [2, 3, '½ - ½']]);
     const result = await officialCheck([bh]);
     const player = result.payload?.expected.find(row => row.startNo === 1);
     // FIDE Article 16.4.2 caps the dummy at 0.5 * 5 announced rounds.
-    // The pinned checker caps at 0.5 * 1 in an intermediate round.
+    // The patched checker must independently agree; mismatches are not suppressed.
     assert.equal(player?.values.BH, 1, JSON.stringify(result));
-    assert.equal(result.check?.state, 'fail', JSON.stringify(result));
-    assert.match(result.check.mismatches.join(' '), /StartNo 1.*BH: 1 \/ Gacrux 0\.5/);
+    assert.equal(result.check?.state, 'pass', JSON.stringify(result));
+    assert.deepEqual(result.check.mismatches, []);
     saveEvidence('checker-interim-cap', { title: 'TEST ONLY', regulation: '16.4.2', ...result });
+  });
+
+  await check('Article 16.4.2 checker final-round cap', async () => {
+    await setup(roster(3), 1, false);
+    await setRound(1, [[1, 0, 'PAB'], [2, 3, '½ - ½']]);
+    const result = await officialCheck([bh]);
+    assert.equal(result.payload?.expected.find(row => row.startNo === 1)?.values.BH, 0.5, JSON.stringify(result));
+    assert.equal(result.check?.state, 'pass', JSON.stringify(result));
+    assert.deepEqual(result.check.mismatches, []);
   });
 
   await check('Article 10 applies the declared handling of unrated opponents', async () => {
