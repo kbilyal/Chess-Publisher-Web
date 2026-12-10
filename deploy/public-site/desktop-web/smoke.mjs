@@ -586,6 +586,21 @@ try {
           assert.equal(await view.getAttribute('aria-pressed'), 'false');
           assert.equal(await row.evaluate(el => getComputedStyle(el).display), 'grid');
           assert.equal(await row.textContent(), before);
+          const nav = page.locator('#cpPhoneBoardNavigation');
+          assert.ok(await nav.isVisible(), 'Board navigation must remain available when extras are collapsed');
+          assert.ok(await page.locator('#pairingsFilterMissing').isVisible(), 'Missing filter must remain accessible');
+          const steps = nav.locator('button');
+          assert.ok((await steps.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().height))).every(h => h >= 44));
+          if (await rows.count() > 1) {
+            await row.click();
+            assert.ok(await steps.first().isDisabled(), 'Previous must stop at first visible board');
+            await steps.last().click();
+            assert.ok(await rows.nth(1).evaluate(el => el.classList.contains('live-selected')), 'Next must select second visible board');
+            await steps.first().click();
+            assert.ok(await row.evaluate(el => el.classList.contains('live-selected')), 'Previous must restore first visible board');
+            assert.equal(await row.textContent(), before, 'Navigation must not change result or player data');
+          }
+
 
         }
         if (pageId === 'registration') {
