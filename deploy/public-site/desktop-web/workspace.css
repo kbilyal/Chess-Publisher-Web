@@ -4466,6 +4466,13 @@ button[onclick*="showFideComplianceLog"],
   #appWindow :is(#registration,#standings,#schedule,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) tr.cp-phone-data-row > td {
     display: block !important;
     box-sizing: border-box;
+    /* Inherited desktop standings cells are fixed at 28px. Allow the
+       mobile row to grow for its 44px action instead of overlapping. */
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    position: static !important;
+    align-self: stretch;
     width: auto !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -4579,7 +4586,7 @@ button[onclick*="showFideComplianceLog"],
     max-width: 100% !important;
     height: auto !important;
     padding: 5px 10px !important;
-    margin: 4px 0 0 6px !important;
+    margin: 6px 0 0 !important;
     border: 1px solid #cbd5e1 !important;
     border-radius: 8px !important;
     background: #f8fafc !important;
@@ -4672,4 +4679,13 @@ button[onclick*="showFideComplianceLog"],
   #appWindow #classicMenuBar .cp-user-tournament-row { align-items: stretch; gap: 6px; }
   #appWindow #classicMenuBar .cp-user-tournament-item { min-height: 52px !important; flex-wrap: wrap; white-space: normal !important; overflow-wrap: anywhere; text-align: left; }
   #appWindow #classicMenuBar .cp-user-mini-btn { min-height: 44px !important; }
+}
+
+@media screen and (max-width: 768px) {
+  #appWindow #standings table.cp-phone-card-standings:not(.cp-phone-full-table) .final-name-col > .cp-phone-row-action,
+  #appWindow #registration table.cp-phone-card-players:not(.cp-phone-full-table) .cp-phone-row-action,
+  #appWindow #pairings table.cp-phone-card-next-round:not(.cp-phone-full-table) .cp-phone-row-action {
+    display: flex !important;
+    width: fit-content !important;
+  }
 }
