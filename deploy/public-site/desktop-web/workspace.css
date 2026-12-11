@@ -1373,36 +1373,48 @@ button[onclick*="showFideComplianceLog"],
   display: none !important;
 }
 
-#appWindow #pairings #pairingsResortStartingListBtn,
-#appWindow #pairings .cp-r9-resort-button {
-  background: #0f766e !important;
-  border-color: #0f766e !important;
-  color: #ffffff !important;
+/* Match the secondary actions in the Pairings header, not the legacy
+   desktop resort-button styling. Generation remains the primary action. */
+#appWindow #pairings .cp-ws-pairings-card .cp-ws-card-header-right :is(#pairingsResortStartingListBtn, #pairingsHubPublishBtn) {
+  width: auto !important;
+  min-height: 34px !important;
+  height: 34px !important;
+  padding: 0 11px !important;
+  border: 1px solid #93b4e8 !important;
+  border-radius: 6px !important;
+  background: #ffffff !important;
+  color: #0f3d91 !important;
+  font-size: 12px !important;
   font-weight: 600 !important;
+  letter-spacing: normal !important;
+  line-height: 1.25 !important;
+  box-shadow: none !important;
+  white-space: normal !important;
+  cursor: pointer !important;
 }
-
-#appWindow #pairings #pairingsResortStartingListBtn:hover:not(:disabled),
-#appWindow #pairings .cp-r9-resort-button:hover:not(:disabled) {
-  background: #115e59 !important;
-  border-color: #115e59 !important;
-  color: #ffffff !important;
+#appWindow #pairings .cp-ws-pairings-card .cp-ws-card-header-right :is(#pairingsResortStartingListBtn, #pairingsHubPublishBtn):hover:not(:disabled) {
+  background: #eaf1fc !important;
+  border-color: #1d64d8 !important;
 }
-
-#appWindow #pairings #pairingsResortStartingListBtn:disabled,
-#appWindow #pairings .cp-r9-resort-button:disabled {
-  background: #cbd5e1 !important;
+#appWindow #pairings .cp-ws-pairings-card .cp-ws-card-header-right :is(#pairingsResortStartingListBtn, #pairingsHubPublishBtn):disabled {
+  background: #f1f5f9 !important;
   border-color: #cbd5e1 !important;
   color: #64748b !important;
+  cursor: not-allowed !important;
 }
-
-#appWindow #pairings .cp-ws-pairings-card .cp-ws-card-header-right :is(#btnGenerateGacrux, #pairingsResortStartingListBtn) {
+#appWindow #pairings .cp-ws-pairings-card .cp-ws-card-header-right #btnGenerateGacrux {
   width: auto !important;
   white-space: nowrap;
 }
-
-#pairings .cp-ws-pairings-card .cp-ws-card-header-right #pairingsResortStartingListBtn {
-  min-height: 38px !important;
-  padding-inline: 10px !important;
+@media (max-width: 760px) {
+  #appWindow #pairings .cp-ws-pairings-card .cp-ws-card-header-right :is(#pairingsResortStartingListBtn, #pairingsHubPublishBtn) {
+    min-height: 44px !important;
+    height: auto !important;
+    padding: 8px 10px !important;
+    font-size: 13px !important;
+    border-radius: 8px !important;
+    overflow-wrap: anywhere;
+  }
 }
 
 #pairings :is(#cpPairingGenerateActionsTop, #cpR9PairingActionsHeading) {
