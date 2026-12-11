@@ -1,0 +1,68 @@
+name: Private snapshot storage resilience candidate
+on:
+  pull_request:
+    paths:
+      - 'workers/storage-resilience/**'
+      - '.github/workflows/private-storage-resilience.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-storage-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test workers/storage-resilience/snapshot-storage.test.mjs
+  read-only-live-diagnostics:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check public API and provider status without accessing tournament data
+        run: |
+          set -eu
+          status=$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' https://api.chess-publisher.org/api/v1/health || true)
+          echo "Hub basic health: $status (does not exercise snapshot storage)"
+          curl --silent --show-error --max-time 15 https://status.backblaze.com/api/v2/status.json -o "$RUNNER_TEMP/b2-status.json" || true
+          python - <<'PY'
+          import json, os
+          try:
+              with open(os.path.join(os.environ['RUNNER_TEMP'], 'b2-status.json')) as f:
+                  status = json.load(f).get('status', {})
+              indicator = status.get('indicator')
+              print('Backblaze public status:', indicator if indicator in ('none','minor','major','critical','maintenance') else 'unknown')
+          except (OSError, ValueError):
+              print('Backblaze public status unavailable')
+          PY
+      - name: Inspect Worker binding inventory without revealing values
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare read-only inspection blocked: credentials not available"
+            exit 0
+          fi
+          code=$(curl --silent --show-error --max-time 20 -o "$RUNNER_TEMP/storage-bindings.json" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/chess-publisher-hub-api-beta/settings" || true)
+          echo "Worker settings HTTP: $code"
+          python - <<'PY'
+          import json, os
+          path = os.path.join(os.environ['RUNNER_TEMP'], 'storage-bindings.json')
+          try:
+              with open(path) as f:
+                  response = json.load(f)
+              if response.get('success') is not True:
+                  print('Binding inspection unavailable'); raise SystemExit(0)
+              bindings = response.get('result', {}).get('bindings', [])
+              print('R2 binding count:', sum(b.get('type') == 'r2_bucket' for b in bindings))
+              print('D1 binding count:', sum(b.get('type') == 'd1' for b in bindings))
+              print('B2-related binding count:', sum('B2' in str(b.get('name','')).upper() for b in bindings))
+              print('No binding values, secrets or private snapshot contents disclosed.')
+          except (OSError, ValueError, TypeError):
+              print('Binding inspection unavailable')
+          finally:
+              if os.path.exists(path): os.remove(path)
+          PY
