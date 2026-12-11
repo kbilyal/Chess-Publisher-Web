@@ -2773,9 +2773,9 @@ const originalPopulateTB=window.populateTieBreakMenus;''',
 )
 
 
-# Special prizes inherit the existing overall sporting ranks. Do not silently
-# choose one member of an unresolved tie at the configured prize cutoff.
-# These are candidate lists, not an automatic allocation of cash or awards.
+# Special prizes inherit sporting ranks but obey the configured row limit.
+# A warning explicitly identifies omitted tied candidates; preview order is not
+# an automatic allocation of cash or awards.
 html = replace_once(
     html,
     '  return {year:specialPrizeYear(),places,groups:groups.map(group=>({...group,players:rankedPlayers.filter(group.test).slice(0,places)}))};',
@@ -2788,8 +2788,8 @@ html = replace_once(
     });
     const candidates=ranked.filter(p=>p.specialPrizePlace<=places);
     const cutoffTie=candidates.length>places;
-    const note=cutoffTie?"Unresolved tie at prize cutoff: "+candidates.length+" eligible candidates for "+places+" places. Resolve according to tournament regulations before awarding prizes.":"";
-    return {...group,players:candidates,cutoffTie,note};
+    const note=cutoffTie?"Unresolved tie at prize cutoff: "+candidates.length+" eligible candidates for "+places+" places. Showing only "+places+" rows; "+(candidates.length-places)+" tied candidates are not shown. Display order is not an award decision. Resolve according to tournament regulations before awarding prizes.":"";
+    return {...group,players:ranked.slice(0,places),cutoffTie,note};
   })};''',
 )
 # Saved special-prize results are historical snapshots, not authoritative
