@@ -26,6 +26,10 @@ jobs:
           set -eu
           status=$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' https://api.chess-publisher.org/api/v1/health || true)
           echo "Hub basic health: $status (does not exercise snapshot storage)"
+          for endpoint in https://engine.chess-publisher.org/api/engine/health https://chess-publisher-web-engine.kyamranbilyal.workers.dev/api/engine/health https://chess-publisher.org/app/ https://web.chess-publisher.org/companion-build-info.json; do
+            printf '%s ' "$endpoint"
+            curl --silent --show-error --max-time 15 -o /dev/null -w 'HTTP=%{http_code} connect=%{time_connect}s first_byte=%{time_starttransfer}s total=%{time_total}s\\n' "$endpoint" || true
+          done
           curl --silent --show-error --max-time 15 https://status.backblaze.com/api/v2/status.json -o "$RUNNER_TEMP/b2-status.json" || true
           python - <<'PY'
           import json, os
@@ -95,12 +99,14 @@ jobs:
           parts = list(BytesParser(policy=default).parsebytes(envelope).iter_parts())
           print('Live Worker module count:', len(parts))
           candidates = []
-          for part in parts:
+          for i, part in enumerate(parts):
               payload = part.get_payload(decode=True) or b''
-              if b'async function getArbiterTournament(' in payload and b'async function b2DownloadJson(' in payload:
+              markers = {name: name.encode() in payload for name in ('getArbiterTournament','b2DownloadJson','b2UploadJson','buildRestrictedArbiterTournament','arbiter_snapshot_b2_v1','private_cloud_sync_lineage_v1','b2_failure','/api/v1/arbiter/tournament')}
+              print('Module', i, 'bytes', len(payload), 'markers', markers)
+              if b'async function getArbiterTournament(' in payload:
                   candidates.append(payload)
           if len(candidates) != 1:
-              raise SystemExit('Unable to uniquely identify live Hub module.')
+              raise SystemExit('Unable to uniquely identify live Arbiter handler.')
           source = candidates[0]
           print('Live Hub contains B2 authorization helper:', b'b2_authorize_account' in source)
           print('Live Hub contains B2 transaction cap handling:', b'transaction_cap_exceeded' in source)
