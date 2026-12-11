@@ -209,10 +209,33 @@ try {
     assert.equal(await preview.locator('.cp-pdf-score-box').count(), 57);
     assert.equal(await results.last().locator('.cp-pdf-score-box').count(), 0);
   }
-  await verifyMixedResults();
+  const notice = preview.locator('.cp-pdf-player-notice');
+  assert.equal(await notice.count(), 1, 'Player notice is the default');
+  const noticeHeaders = () => notice.getByRole('columnheader').allTextContents();
+  assert.deepEqual(await noticeHeaders(), ['Bd.','No.','White','Rtg','Pts','Result','Pts','Rtg','Black','No.']);
+  const firstNoticeRow = notice.locator('tbody tr').first();
+  assert.deepEqual(await firstNoticeRow.locator('.cp-notice-sno').allTextContents(), ['1','2']);
+  assert.deepEqual(await firstNoticeRow.locator('.cp-notice-rating').allTextContents(), ['2450','2449']);
+  const scoreValue = value => Number(value.trim().replace('½','.5').replace(',','.'));
+  assert.deepEqual((await firstNoticeRow.locator('.cp-notice-points').allTextContents()).map(scoreValue), [0.5,0.5],
+    'Printed points must be before selected round, not include its result');
+  const secondNoticeRow = notice.locator('tbody tr').nth(1);
+  assert.deepEqual((await secondNoticeRow.locator('.cp-notice-points').allTextContents()).map(scoreValue), [0,0],
+    'Zero points must be printed rather than treated as missing');
+  assert.match(await firstNoticeRow.locator('.cp-pdf-white').textContent(), /Иванов <Юноши>/);
+  assert.match(await firstNoticeRow.locator('.cp-pdf-black').textContent(), /Player 002/);
+  assert.deepEqual((await results.allTextContents()).slice(0,4), ['1 - 0','½ - ½','0F - 1F','–']);
+  assert.equal(await notice.locator('.cp-pdf-score-box').count(),0);
+  assert.equal(await results.last().textContent(),'');
+  assert.ok(await notice.locator('th.cp-pdf-result').evaluate(cell => cell.getBoundingClientRect().width / cell.closest('table').getBoundingClientRect().width < .105));
+  await verifyPrint('pairings-player-notice.pdf', /Sofia Open - Pairings - Round 2/);
+  await dialog.getByLabel('Orientation',{exact:true}).selectOption('landscape');
+  await verifyPrint('pairings-player-notice-landscape.pdf', /Sofia Open - Pairings - Round 2/,{orientation:'landscape'});
+  await dialog.getByLabel('Orientation',{exact:true}).selectOption('portrait');
   await dialog.getByRole('button', { name: 'Compact' }).click();
-  await verifyMixedResults();
-  await dialog.getByRole('button', { name: 'Standard' }).click();
+  assert.equal(await notice.count(),1);
+  assert.deepEqual(await noticeHeaders(), ['Bd.','White','Rtg','Result','Rtg','Black']);
+  await dialog.getByRole('button', { name: 'Player notice' }).click();
   assert.equal(await preview.locator('h1').textContent(), 'Pairings');
   await assertUnifiedPrintStyle();
   assert.equal(await preview.locator('.cp-pdf-round-card strong').textContent(), '2');
@@ -223,6 +246,7 @@ try {
   assert.match(await preview.locator('tbody tr').last().textContent(), /Bye\s*PAB/);
   assert.equal(await preview.getByRole('heading', { name: 'Arbiter sign-off' }).count(), 0);
   await dialog.getByRole('button', { name: 'Arbiter sheet' }).click();
+  await verifyMixedResults();
   const signOff = preview.getByRole('region', { name: 'Arbiter sign-off' });
   assert.deepEqual(await signOff.locator('span').allTextContents(), ['Name', 'Signature', 'Date / time']);
   await dialog.getByText('Customize fields', { exact: true }).click();
