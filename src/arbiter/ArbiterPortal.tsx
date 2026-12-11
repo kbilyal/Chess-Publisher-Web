@@ -196,7 +196,10 @@ export const ArbiterPortal: React.FC = () => {
   const overwriteApprovalsRef = useRef<Record<string, OverwriteApproval>>({});
   const observedResultsRef = useRef<Record<string, ResultObservation> | null>(null);
   const ownResultWritesRef = useRef<Record<string, string>>({});
+  const acceptedViewRef = useRef<ArbiterTournamentView | null>(null);
   const loadInFlightRef = useRef(false);
+  const pollFailuresRef = useRef(0);
+  const nextPollAtRef = useRef(0);
   const busyRef = useRef(false);
   const sessionTokenRef = useRef(sessionToken);
   busyRef.current = busy;
@@ -220,34 +223,66 @@ export const ArbiterPortal: React.FC = () => {
   }, [activeRound, busy, drafts, followNewestRound, newestRound, overwriteConfirmation, view]);
 
   const acceptTournamentView = (next: ArbiterTournamentView) => {
+    const previous = acceptedViewRef.current;
+    if (previous?.id === next.id && previous.revision > next.revision) return;
+    acceptedViewRef.current = next;
     setView(current => current?.id === next.id && current.revision > next.revision ? current : next);
   };
 
   const loadTournament = async (token = sessionToken, quiet = false) => {
-    if (!token) return;
-    if (quiet && (!navigator.onLine || document.visibilityState === 'hidden' || loadInFlightRef.current || busyRef.current)) return;
+    if (!token || loadInFlightRef.current) return;
+    if (quiet && (!navigator.onLine || document.visibilityState === 'hidden' || busyRef.current || Date.now() < nextPollAtRef.current)) return;
     loadInFlightRef.current = true;
     if (!quiet) setBusy(true);
     try {
-      const response = await arbiterApi.tournament(token);
+      const known = quiet && pollFailuresRef.current === 0 ? acceptedViewRef.current : null;
+      const response = known ? await arbiterApi.pollTournament(token, known) : await arbiterApi.tournament(token);
       if (sessionTokenRef.current !== token) return;
+      if (response?.unchanged === true) {
+        if (response.ok !== true || !known || !response.session?.name || response.tournament?.id !== known.id ||
+            response.tournament.revision !== known.revision) {
+          throw new Error('Cloud returned an invalid unchanged-revision response.');
+        }
+        pollFailuresRef.current = 0;
+        nextPollAtRef.current = 0;
+        setSessionName(response.session.name);
+        setRefreshState('live');
+        return known;
+      }
+      if (response?.ok !== true || !response.session?.name || !response.tournament?.id ||
+          !Number.isSafeInteger(response.tournament.revision) || !Array.isArray(response.tournament.players) ||
+          !response.tournament.pairings?.liveBoards) {
+        throw new Error('Cloud returned incomplete tournament data. Retrying connection safely.');
+      }
       acceptTournamentView(response.tournament);
       setSessionName(response.session.name);
+      pollFailuresRef.current = 0;
+      nextPollAtRef.current = 0;
       setRefreshState('live');
       if (!quiet) setMessage('Connected · live Cloud state is current.');
       return response.tournament;
     } catch (error: any) {
       if (sessionTokenRef.current !== token) throw error;
       setRefreshState('stale');
+      // A failing storage dependency must not be hammered by every connected phone.
+      // Keep the first retry at 5s, then back off to 10/20/40/60s with jitter.
+      pollFailuresRef.current += 1;
+      const retryDelay = Math.min(60000, 5000 * 2 ** Math.min(4, pollFailuresRef.current - 1));
+      const jitter = pollFailuresRef.current > 1 ? Math.random() * 1000 : 0;
+      nextPollAtRef.current = pollFailuresRef.current === 1 ? 0 : Date.now() + retryDelay + jitter;
       if (error?.status === 401 || error?.status === 403) {
         safeRemoveStorage(localStorage, storageKey);
-        safeRemoveStorage(typeof sessionStorage !== 'undefined' ? sessionStorage : undefined, draftsStorageKey);
-        setDrafts({});
+        // Keep invitation-scoped drafts until a newly authorized session can
+        // validate their exact round, board and player identities against Cloud.
+        overwriteApprovalsRef.current = {};
+        ownResultWritesRef.current = {};
+        setOverwriteConfirmation(null);
         setDiscardedDrafts(false);
         setExternalResultNotices([]);
         setSessionToken('');
+        acceptedViewRef.current = null;
         setView(null);
-        setMessage('This Arbiter Access session is no longer valid. Ask the organizer for a new QR code.');
+        setMessage('Session is no longer valid. Rejoin using your name. Unsent results are kept in this tab; if the invitation was revoked, ask the organizer for a new QR code.');
       } else if (!quiet) {
         setMessage(error?.message || 'Could not synchronize the tournament.');
       }
@@ -292,6 +327,8 @@ export const ArbiterPortal: React.FC = () => {
 
   useEffect(() => {
     if (!sessionToken) return;
+    pollFailuresRef.current = 0;
+    nextPollAtRef.current = 0;
     void loadTournament(sessionToken).catch(() => undefined);
     pollRef.current = window.setInterval(() => void loadTournament(sessionToken, true).catch(() => undefined), 5000);
     const synchronizeWhenActive = () => {
@@ -376,6 +413,9 @@ export const ArbiterPortal: React.FC = () => {
     setMessage('');
     try {
       const response = await arbiterApi.join(accessCode, name.trim(), deviceId());
+      if (response?.ok !== true || !response.sessionToken?.trim() || !response.session?.name || !response.tournament?.id) {
+        throw new Error('Cloud did not confirm the guest login. Please try joining again.');
+      }
       try {
         localStorage.setItem(storageKey, response.sessionToken);
       } catch {}
