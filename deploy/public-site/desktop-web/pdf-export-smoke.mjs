@@ -394,6 +394,12 @@ try {
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
 
+  await page.evaluate(()=>{
+    const t=getCurrentTournament();
+    getSpecialPrizeConfig().ages=['U8','U10','U18','50+','65+'];
+    ['2018','2017','2008','1961','1976','-','2000'].forEach((birth,i)=>t.players[i].birth=birth);
+    refreshFinalStandings();
+  });
   await page.locator('#tabStandings').click();
   const standingsExports = page.locator('#standings .cp-ws-command-strip .cp-ws-export-segmented');
   const standingsTxtButton = standingsExports.getByRole('button', { name: 'Export TXT', exact: true });
@@ -402,6 +408,19 @@ try {
   assert.equal(await dialog.getByRole('heading', { name: 'Standings', exact: true }).count(), 1);
   assert.equal(await dialog.locator('.cp-pdf-dialog-head p').textContent(), 'Export TXT');
   const standingsText = await txtPreview.textContent();
+  const ageTick=dialog.getByRole('checkbox',{name:'Age category',exact:true});
+  assert.equal(await ageTick.isChecked(),false);
+  await ageTick.check();
+  const ageText=await txtPreview.textContent();
+  assert.match(ageText,/Възр\. гр\.|Age cat\./);
+  const ageFixtures=[['Александър Иванов <Юноши>','U8'],['Player 002','U10'],['Player 003','U18'],['Player 004','65+'],['Player 005','50+'],['Player 006','Unknown'],['Player 007','-']];
+  for(const [name,age] of ageFixtures){
+    const row=ageText.split('\n').find(line=>line.includes(name));
+    assert.ok(row,'TXT row for '+name);
+    assert.ok(row.trimEnd().endsWith(' '+age),'TXT age category for '+name+': '+row);
+  }
+  await ageTick.uncheck();
+  assert.equal(await txtPreview.textContent(),standingsText,'Unchecked restores original TXT');
   assert.equal(standingsText, await page.evaluate(() => withExportLanguage(() =>
     cpBeta69.buildFixedText(refreshFinalStandings(), getLanguage() === 'bg'))));
   assert.match(standingsText, /КРАЙНО КЛАСИРАНЕ/);
@@ -433,6 +452,18 @@ try {
   await dialog.waitFor({ state: 'detached' });
   assert.equal(await standingsTxtButton.evaluate(button => button === document.activeElement), true);
 
+  // Export the checked TXT as well, not merely its preview.
+  await standingsTxtButton.click();
+  await dialog.waitFor();
+  await dialog.getByRole('checkbox',{name:'Age category',exact:true}).check();
+  const ageExportText=await txtPreview.textContent();
+  const [ageDownload]=await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button',{name:'Export TXT',exact:true}).click()
+  ]);
+  assert.equal(await readFile(await ageDownload.path(),'utf8'),'\uFEFF'+ageExportText);
+  await dialog.waitFor({state:'detached'});
+
   const standingsPdfButton = standingsExports.getByRole('button', { name: 'Export PDF', exact: true });
   await standingsPdfButton.click();
   await dialog.waitFor();
@@ -442,6 +473,19 @@ try {
   assert.equal(await standingsReport.locator('tbody tr').count(), 121);
   assert.match(await standingsReport.locator('.cp-exact-report-title').textContent(), /Ranking after Round/);
   assert.match(await standingsReport.locator('tbody').textContent(), /Александър Иванов <Юноши>/);
+  const pdfAgeTick=dialog.getByRole('checkbox',{name:'Age category',exact:true});
+  assert.equal(await pdfAgeTick.isChecked(),false);
+  assert.equal(await standingsReport.locator('.x-age-category').count(),0);
+  await pdfAgeTick.check();
+  assert.equal(await standingsReport.locator('th.x-age-category').textContent(),'Age cat.');
+  assert.equal(await standingsReport.locator('td.x-age-category').count(),121);
+  for(const [name,age] of ageFixtures){
+    const row=standingsReport.locator('tbody tr').filter({hasText:name});
+    assert.equal(await row.locator('td.x-age-category').textContent(),age);
+  }
+  await pdfAgeTick.uncheck();
+  assert.equal(await standingsReport.locator('.x-age-category').count(),0);
+  await pdfAgeTick.check();
   assert.equal(await page.evaluate(() => window.__cpTxtPrintCalls), 2, 'Opening the PDF preview does not start printing');
   if (artifacts) await dialog.screenshot({ path: join(artifacts, 'standings-pdf-preview.png') });
   await page.setViewportSize({ width: 320, height: 730 });
