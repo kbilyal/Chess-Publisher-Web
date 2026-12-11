@@ -1,0 +1,165 @@
+name: Deploy Arbiter exact-revision polling
+on:
+  pull_request:
+    paths:
+      - 'workers/storage-resilience/patch-arbiter-conditional-read.py'
+      - 'workers/storage-resilience/verify-live-conditional-read.mjs'
+      - '.github/workflows/deploy-arbiter-conditional-read.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'workers/storage-resilience/patch-arbiter-conditional-read.py'
+      - 'workers/storage-resilience/verify-live-conditional-read.mjs'
+      - '.github/workflows/deploy-arbiter-conditional-read.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('cp-arbiter-conditional-pr-{0}', github.event.pull_request.number) || 'cp-hub-conditional-production' }}
+  cancel-in-progress: false
+env:
+  HUB_WORKER_NAME: chess-publisher-hub-api-beta
+  HUB_PUBLIC_BASE: https://api.chess-publisher.org
+  BASELINE_SHA256: f9cf92d0c5b245348215eff90b659dae7c90ff763fbb125aa5c5e38b9ffc29e5
+jobs:
+  verify-and-deploy:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recover known executable and previous deployment
+        id: baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          work="$RUNNER_TEMP/cp-conditional"
+          mkdir -p "$work"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$HUB_WORKER_NAME"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api" -o "$work/live.multipart"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api/deployments" -o "$work/deployments.json"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api/settings" -o "$work/settings-before.json"
+          python - <<'PY'
+          from pathlib import Path
+          from email.parser import BytesParser
+          from email.policy import default
+          import hashlib,json,os
+          work=Path(os.environ['RUNNER_TEMP'])/'cp-conditional'
+          raw=(work/'live.multipart').read_bytes()
+          first=raw.splitlines()[0].decode('ascii','strict')
+          assert first.startswith('--'), 'Unexpected Worker format'
+          msg=BytesParser(policy=default).parsebytes((f'Content-Type: multipart/form-data; boundary={first[2:]}\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw)
+          executable=[]; maps=[]
+          for part in msg.iter_parts():
+              data=part.get_payload(decode=True) or b''
+              if part.get_content_type()=='application/source-map' or (part.get_filename() or '').endswith('.map'):
+                  maps.append(json.loads(data))
+              elif b'async function getArbiterTournament(' in data and b'b2DownloadJson' in data:
+                  executable.append(data)
+          assert len(executable)==1 and len(maps)==1, 'Expected one known executable and original source map'
+          payload=executable[0]
+          sha=hashlib.sha256(payload).hexdigest()
+          assert sha==os.environ['BASELINE_SHA256'], 'Live Worker drifted; refusing deployment'
+          originals=[x for x in maps[0].get('sourcesContent',[]) if isinstance(x,str) and all(m in x for m in ['async function getArbiterTournament(','private_cloud_sync_lineage_v1','arbiter_canonical_snapshot_read_v1','arbiter_snapshot_b2_v1'])]
+          assert len(originals)==1, 'Original source lineage missing'
+          (work/'worker.mjs').write_bytes(payload)
+          (work/'original.mjs').write_text(originals[0])
+          rows=json.loads((work/'deployments.json').read_text())['result']['deployments']
+          versions=rows[0]['versions']
+          assert len(versions)==1 and float(versions[0]['percentage'])==100, 'Expected one active version'
+          previous=versions[0]['version_id']
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+              out.write('previous='+previous+'\n')
+          print('Exact production baseline verified:',sha)
+          PY
+      - name: Test narrow read-only change against exact executable
+        id: target
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/cp-conditional"
+          python3 workers/storage-resilience/patch-arbiter-conditional-read.py "$work/worker.mjs" "$work/original.mjs"
+          node --check "$work/worker.mjs"
+          node workers/storage-resilience/verify-live-conditional-read.mjs "$work/worker.mjs"
+          echo "sha=$(sha256sum "$work/worker.mjs" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Deploy exact tested code only on main
+        id: upload
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          PREVIOUS: ${{ steps.baseline.outputs.previous }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/cp-conditional"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$HUB_WORKER_NAME"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api/deployments" -o "$work/pre-upload.json"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          rows=json.loads((Path(os.environ['RUNNER_TEMP'])/'cp-conditional'/'pre-upload.json').read_text())['result']['deployments']
+          versions=rows[0]['versions']
+          assert len(versions)==1 and versions[0]['version_id']==os.environ['PREVIOUS'] and float(versions[0]['percentage'])==100, 'Active deployment changed; refusing overwrite'
+          PY
+          status="$(curl --silent --show-error --max-time 60 -o "$work/upload.json" -w '%{http_code}' -X PUT -H "$auth" -F 'metadata={"main_module":"worker.js"};type=application/json' -F "worker.js=@$work/worker.mjs;type=application/javascript+module" "$api/content")"
+          echo "Worker content update HTTP: $status"
+          test "$status" -ge 200 && test "$status" -lt 300
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          assert json.loads((Path(os.environ['RUNNER_TEMP'])/'cp-conditional'/'upload.json').read_text()).get('success') is True
+          PY
+      - name: Verify live content, settings and role boundaries
+        if: steps.upload.outputs.changed == 'true'
+        env:
+          TARGET: ${{ steps.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/cp-conditional"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$HUB_WORKER_NAME"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api" -o "$work/after.multipart"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api/settings" -o "$work/settings-after.json"
+          python - <<'PY'
+          from pathlib import Path
+          from email.parser import BytesParser
+          from email.policy import default
+          import hashlib,json,os
+          work=Path(os.environ['RUNNER_TEMP'])/'cp-conditional'
+          raw=(work/'after.multipart').read_bytes()
+          first=raw.splitlines()[0].decode('ascii','strict')
+          msg=BytesParser(policy=default).parsebytes((f'Content-Type: multipart/form-data; boundary={first[2:]}\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw)
+          sources=[p.get_payload(decode=True) or b'' for p in msg.iter_parts() if p.get_content_type()!='application/source-map' and not (p.get_filename() or '').endswith('.map')]
+          assert len(sources)==1
+          assert hashlib.sha256(sources[0]).hexdigest()==os.environ['TARGET'], 'Live executable hash mismatch'
+          def bindings(file):
+              r=json.loads((work/file).read_text())['result']
+              return sorted(json.dumps(b,sort_keys=True) for b in r['bindings'])
+          assert bindings('settings-before.json')==bindings('settings-after.json'), 'Worker bindings changed unexpectedly'
+          print('Exact live content and binding inventory verified')
+          PY
+          code() { curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(code "$HUB_PUBLIC_BASE/api/v1/health")" = 200
+          test "$(code "$HUB_PUBLIC_BASE/api/v1/arbiter/tournament?knownTournamentId=private-test&knownRevision=1")" = 401
+          test "$(code "$HUB_PUBLIC_BASE/api/v1/cloud/workspace")" = 401
+          echo 'ARBITER_CONDITIONAL_PRODUCTION=PASS'
+      - name: Roll back verified content update if a gate fails
+        if: failure() && steps.upload.outputs.changed == 'true'
+        env:
+          PREVIOUS: ${{ steps.baseline.outputs.previous }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/cp-conditional"
+          python - <<'PY' > "$work/rollback.json"
+          import json,os
+          print(json.dumps({'strategy':'percentage','versions':[{'version_id':os.environ['PREVIOUS'],'percentage':100}]}))
+          PY
+          curl --fail --silent --show-error --max-time 30 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data-binary "@$work/rollback.json" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$HUB_WORKER_NAME/deployments?force=true" >/dev/null
+          echo 'Previous Worker version restored'
+      - name: Remove temporary Worker source and settings
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/cp-conditional"

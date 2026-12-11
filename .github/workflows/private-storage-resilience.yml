@@ -1,0 +1,215 @@
+name: Private snapshot storage resilience candidate
+on:
+  pull_request:
+    paths:
+      - 'workers/storage-resilience/**'
+      - '.github/workflows/private-storage-resilience.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-storage-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test workers/storage-resilience/*.test.mjs
+  read-only-live-diagnostics:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check public API and provider status without accessing tournament data
+        run: |
+          set -eu
+          status=$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' https://api.chess-publisher.org/api/v1/health || true)
+          echo "Hub basic health: $status (does not exercise snapshot storage)"
+          curl --silent --show-error --max-time 15 https://api.chess-publisher.org/api/v1/health -o "$RUNNER_TEMP/hub-health.json" || true
+          python - <<'PY'
+          import json, os
+          try:
+              with open(os.path.join(os.environ['RUNNER_TEMP'], 'hub-health.json')) as f: value=json.load(f)
+              print('Reported health flags:', {k:v for k,v in value.items() if k in ('ok','d1','b2','organizerAuth') and isinstance(v,bool)})
+          except (OSError,ValueError,TypeError):
+              print('Health body unavailable')
+          PY
+          for endpoint in https://engine.chess-publisher.org/api/engine/health https://chess-publisher-web-engine.kyamranbilyal.workers.dev/api/engine/health https://chess-publisher.org/app/ https://web.chess-publisher.org/companion-build-info.json; do
+            printf '%s ' "$endpoint"
+            curl --silent --show-error --max-time 15 -o /dev/null -w 'HTTP=%{http_code} connect=%{time_connect}s first_byte=%{time_starttransfer}s total=%{time_total}s\\n' "$endpoint" || true
+          done
+          curl --silent --show-error --max-time 15 https://status.backblaze.com/api/v2/status.json -o "$RUNNER_TEMP/b2-status.json" || true
+          python - <<'PY'
+          import json, os
+          try:
+              with open(os.path.join(os.environ['RUNNER_TEMP'], 'b2-status.json')) as f:
+                  status = json.load(f).get('status', {})
+              indicator = status.get('indicator')
+              print('Backblaze public status:', indicator if indicator in ('none','minor','major','critical','maintenance') else 'unknown')
+          except (OSError, ValueError):
+              print('Backblaze public status unavailable')
+          PY
+      - name: Inspect Worker binding inventory without revealing values
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare read-only inspection blocked: credentials not available"
+            exit 0
+          fi
+          code=$(curl --silent --show-error --max-time 20 -o "$RUNNER_TEMP/storage-bindings.json" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/chess-publisher-hub-api-beta/settings" || true)
+          echo "Worker settings HTTP: $code"
+          python - <<'PY'
+          import json, os
+          path = os.path.join(os.environ['RUNNER_TEMP'], 'storage-bindings.json')
+          try:
+              with open(path) as f:
+                  response = json.load(f)
+              if response.get('success') is not True:
+                  print('Binding inspection unavailable'); raise SystemExit(0)
+              bindings = response.get('result', {}).get('bindings', [])
+              print('R2 binding count:', sum(b.get('type') == 'r2_bucket' for b in bindings))
+              print('D1 binding count:', sum(b.get('type') == 'd1' for b in bindings))
+              print('B2-related binding count:', sum('B2' in str(b.get('name','')).upper() for b in bindings))
+              print('No binding values, secrets or private snapshot contents disclosed.')
+          except (OSError, ValueError, TypeError):
+              print('Binding inspection unavailable')
+          finally:
+              if os.path.exists(path): os.remove(path)
+          PY
+      - name: Inspect R2 API availability without creating a bucket
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then exit 0; fi
+          code=$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" || true)
+          echo "R2 bucket inventory HTTP: $code (read-only; write permission not tested)"
+      - name: Dry-run conditional read patch on exact live Worker (no deployment)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Live-source dry-run blocked: Cloudflare credentials unavailable"
+            exit 0
+          fi
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          export work
+          curl --fail --silent --show-error --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/chess-publisher-hub-api-beta" -o "$work/live.multipart"
+          python - <<'PY'
+          from pathlib import Path
+          from email.parser import BytesParser
+          from email.policy import default
+          import os, hashlib
+          work = Path(os.environ['work'])
+          raw = (work / 'live.multipart').read_bytes()
+          first = raw.splitlines()[0].decode('ascii', 'strict')
+          if not first.startswith('--'):
+              raise SystemExit('Unexpected live Worker format.')
+          envelope = (f'Content-Type: multipart/form-data; boundary={first[2:]}\r\nMIME-Version: 1.0\r\n\r\n').encode() + raw
+          parts = list(BytesParser(policy=default).parsebytes(envelope).iter_parts())
+          print('Live Worker module count:', len(parts))
+          import json
+          candidates = []
+          maps = []
+          for i, part in enumerate(parts):
+              payload = part.get_payload(decode=True) or b''
+              filename = part.get_filename() or ''
+              print('Module', i, 'filename', filename or '(unnamed)', 'content type', part.get_content_type(), 'bytes', len(payload))
+              if part.get_content_type() == 'application/source-map' or filename.endswith('.map'):
+                  maps.append(json.loads(payload))
+              elif b'async function getArbiterTournament(' in payload and b'b2DownloadJson' in payload:
+                  candidates.append(payload)
+          if len(candidates) != 1 or len(maps) != 1:
+              raise SystemExit('Unable to uniquely identify executable Hub and source map.')
+          source = candidates[0]
+          originals = [v for v in (maps[0].get('sourcesContent') or []) if isinstance(v,str) and 'async function getArbiterTournament(' in v and 'arbiter_snapshot_b2_v1' in v and 'private_cloud_sync_lineage_v1' in v and 'arbiter_canonical_snapshot_read_v1' in v]
+          if len(originals) != 1:
+              raise SystemExit('Cannot uniquely identify protected original source.')
+          (work / 'original-source.mjs').write_text(originals[0])
+          print('Selected executable module, and independently confirmed original lineage markers from its source map.')
+          print('Live Hub contains B2 authorization helper:', b'b2_authorize_account' in source)
+          print('Live Hub contains B2 transaction cap handling:', b'transaction_cap_exceeded' in source)
+          print('Live Hub contains B2 download cap handling:', b'download_cap_exceeded' in source)
+          print('Live Hub contains B2 timeout handling:', b'AbortSignal.timeout' in source or b'AbortController' in source)
+          print('Live Hub contains B2 conditional revision handler:', b'arbiter_conditional_snapshot_read_v1' in source)
+          (work / 'worker.mjs').write_bytes(source)
+          print('Live Worker SHA256:', hashlib.sha256(source).hexdigest())
+          import re
+          s = source.decode('utf-8')
+          start = s.index('async function getArbiterTournament(')
+          next_fn = re.search(r'\n[ \t]*async function ',s[start+1:])
+          end = start+1+next_fn.start() if next_fn else len(s)
+          handler = s[start:end]
+          # Report formatting only, not literal application source.
+          before = s[max(0,start-12):start]
+          print('Handler declaration preceding delimiter codes:', [ord(ch) for ch in before])
+          for match in re.finditer(r'buildRestrictedArbiterTournament\(env, row\)', handler):
+              if match.start() < 1500:
+                  following = handler[match.end():match.end()+45]
+                  print('Snapshot read following format:', re.sub(r'[A-Za-z0-9_]+','X',repr(following)))
+          print('Handler literal backslash-n count first 800 chars:', handler[:800].count('\\n'))
+          print('Handler newline count first 800 chars:', handler[:800].count('\n'))
+
+          # Only structural facts, no raw source, environment values or secrets.
+          print('Arbiter GET handler count:', s.count('async function getArbiterTournament('))
+          for marker in ('await arbiterSessionFromBearer(request, env)', 'await cloudTournamentForOrganizer(env, session.organizer_id, session.tournament_id)', 'row.archived_at', 'buildRestrictedArbiterTournament(env, row)', 'const tournament = await', 'return json(request,', 'current_revision'):
+              print('Arbiter handler marker:', marker, handler.find(marker))
+          for name in ('b2Authorize','b2DownloadJson','b2UploadJson','getCloudCurrentSnapshot','getArbiterTournament'):
+              pattern = re.compile(r'async function '+name+r'\([^)]*\)')
+              match = pattern.search(s)
+              if match:
+                  next_fn = re.search(r'\n[ \t]*async function ',s[match.end():])
+                  following = match.end()+next_fn.start() if next_fn else len(s)
+                  fn = s[match.start():following]
+                  print('Function structural flags:',name,{'fetch_calls':fn.count('fetch('),'authorize_calls':fn.count('b2Authorize('),'cache_mentions':fn.lower().count('cache'),'timeout_mentions':fn.lower().count('timeout'),'status_429': '429' in fn,'status_503':'503' in fn})
+
+          PY
+          python3 workers/storage-resilience/patch-arbiter-conditional-read.py "$work/worker.mjs" "$work/original-source.mjs"
+          node --check "$work/worker.mjs" > "$work/syntax.log" 2>&1 || { echo "Patched Worker syntax check failed"; exit 1; }
+          node workers/storage-resilience/verify-live-conditional-read.mjs "$work/worker.mjs"
+          echo "LIVE_WORKER_CONDITIONAL_READ_DRY_RUN=PASS (not deployed)"
+      - name: Query recent Hub storage error counts (redacted)
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then exit 0; fi
+          python - <<'PY'
+          import json, os, time, urllib.request, urllib.error, re
+          endpoint = 'https://api.cloudflare.com/client/v4/accounts/' + os.environ['CLOUDFLARE_ACCOUNT_ID'] + '/workers/observability/telemetry/query'
+          end = int(time.time()*1000)
+          body = {'queryId':'cp-storage-incident-readonly', 'timeframe':{'from':end-4*3600*1000,'to':end}, 'view':'events','limit':2000,'dry':True,
+                  'parameters':{'filterCombination':'and','filters':[{'key':'$metadata.service','type':'string','operation':'eq','value':'chess-publisher-hub-api-beta'}],
+                                'needle':{'value':'b2','matchCase':False,'isRegex':False}}}
+          req = urllib.request.Request(endpoint, data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req,timeout=25) as f: response=json.load(f)
+          except urllib.error.HTTPError as e:
+              print('Observability HTTP:',e.code); raise SystemExit(0)
+          except (OSError,ValueError):
+              print('Observability request unavailable'); raise SystemExit(0)
+          print('Observability response success:', response.get('success',True))
+          result = response.get('result',{})
+          events = result.get('events',[])
+          if isinstance(events,dict): events=events.get('events',[])
+          if not isinstance(events,list): events=[]
+          print('Returned B2-related event count:',len(events))
+          codes=['transaction_cap_exceeded','download_cap_exceeded','storage_cap_exceeded','bad_auth_token','expired_auth_token','unauthorized','service_unavailable','too_many_requests','b2_failure','b2_download_failed','b2_upload_failed','b2_auth_failed']
+          for code in codes:
+              count=sum(code in json.dumps(event).lower() for event in events)
+              if count: print('Known error code:',code,'events:',count)
+          for status in (401,403,429,500,502,503,504):
+              count=sum(bool(re.search(r'(?<![0-9])'+str(status)+r'(?![0-9])',json.dumps(event))) for event in events)
+              if count: print('Status number in B2 event:',status,'events:',count)
+          print('No raw events or credentials printed; zero events does not prove storage healthy.')
+          PY
