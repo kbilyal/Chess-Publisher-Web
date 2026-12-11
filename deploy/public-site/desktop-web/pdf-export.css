@@ -477,3 +477,37 @@
   .cp-pdf-dialog .cp-pdf-dialog-foot div { width: 100%; margin: 0; display: flex; flex-wrap: wrap; }
   .cp-pdf-dialog .cp-pdf-dialog-foot div button { flex: 1 1 auto; min-width: 0; padding: 6px 8px; white-space: normal; }
 }
+
+
+/* Player-facing pairing notice: aligned numeric fields, names get the
+   remaining width, and the middle is only as wide as a printed result. */
+.cp-pdf-report.cp-print-unified .cp-pdf-player-notice :is(th,td) {
+  width: auto;
+  padding-inline: 3px;
+  line-height: 1.18;
+  border-color: #b7b7b7;
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-player-notice th {
+  font-weight: 700;
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-player-notice :is(.cp-pdf-board,.cp-notice-sno,.cp-notice-rating,.cp-notice-points,.cp-pdf-result) {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-player-notice :is(.cp-pdf-board,.cp-notice-name .cp-pdf-player-name) {
+  font-weight: 700;
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-player-notice .cp-pdf-result {
+  font-size: min(var(--cp-print-size,11pt),10pt);
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-player-notice .cp-notice-name {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cp-pdf-player-notice .cp-pdf-player-meta { gap: 1px 5px; }
+@media print {
+  #screenPrintReport .cp-pdf-player-notice thead { display: table-header-group !important; }
+  #screenPrintReport .cp-pdf-player-notice tr { break-inside: avoid-page; page-break-inside: avoid; }
+}
