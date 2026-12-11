@@ -2072,7 +2072,8 @@ for relative in adapters:
     window.cpWebProbeRemoteRevision=async()=>{
       const name=currentName(),t=currentTournament(),id=text(t?.cloud?.cloudTournamentId);
       if(!name||!t||!id)return null;
-      const token=await getToken();if(!token)return null;
+      const token=await getToken();
+      if(!token)throw new Error("Cloud authorization is not ready. Retrying tournament refresh.");
       const response=await api.getTournament(token,id);
       if(currentName()!==name||currentTournament()!==t||text(t?.cloud?.cloudTournamentId)!==id)return null;
       const revision=Number(response?.tournament?.revision);
@@ -2080,7 +2081,8 @@ for relative in adapters:
         throw new Error("Cloud did not confirm the tournament revision.");
       }
       const baseRevision=Math.max(0,Number(t.cloud.baseRevision)||0);
-      if(revision<=baseRevision)return null;
+      if(revision<baseRevision)throw new Error("Cloud reports an older revision than this device. Local tournament retained; retrying safely.");
+      if(revision===baseRevision)return null;
       return {id,name,revision};
     };
     function canReceiveWebTournament(ticket,t,allowPaused=false){
