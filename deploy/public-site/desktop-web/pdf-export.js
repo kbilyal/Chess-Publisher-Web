@@ -130,6 +130,38 @@
     const nameWidth = (100 - cols.reduce((sum, col) => sum + col.width, 0)) / 2;
     return `<table class="cp-exact-table cp-pdf-table cp-pdf-pairings cp-pdf-player-notice"><colgroup>${cols.map(col => `<col style="width:${col.width || nameWidth}%">`).join('')}</colgroup><thead><tr>${cols.map(col => `<th scope="col" class="${col.cls}">${col.label}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${cols.map(col => `<td class="${col.cls}">${col.value(row)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   }
+  // Keep the ordinary public notice rows aligned without abbreviating names.
+  // Use the physical A4 content width, not the zoomed/mobile preview width.
+  function fitPairingNoticeNames(report, layout) {
+    const table = report.querySelector('.cp-pdf-player-notice');
+    if (!table) return;
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return;
+    const contentWidth = ((layout.orientation === 'landscape' ? 297 : 210) - 24) * 96 / 25.4;
+    const columns = [...table.querySelectorAll('colgroup col')];
+    for (const name of table.querySelectorAll('td.cp-notice-name .cp-pdf-player-name')) {
+      const col = columns[name.closest('td').cellIndex];
+      const available = contentWidth * parseFloat(col.style.width) / 100 - 12;
+      const style = getComputedStyle(name);
+      const size = parseFloat(style.fontSize);
+      if (!Number.isFinite(size) || available <= 0) continue;
+      const measure = (text, s, fontSize) => {
+        ctx.font = s.fontStyle + ' ' + s.fontWeight + ' ' + fontSize + 'px ' + s.fontFamily;
+        return ctx.measureText(text).width;
+      };
+      let width = 0;
+      for (const node of name.childNodes) {
+        const s = node.nodeType === Node.ELEMENT_NODE ? getComputedStyle(node) : style;
+        width += measure(node.textContent, s, parseFloat(s.fontSize));
+      }
+      const fitted = Math.floor(Math.min(size, size * available / Math.max(1, width)) * 10) / 10;
+      // Exceptional names may wrap rather than be clipped or made illegible.
+      if (fitted < 10) continue;
+      name.style.fontSize = fitted + 'px';
+      name.classList.add('cp-pdf-name-fit');
+    }
+  }
+
   function pairingTable(rows, options) {
     if (!options.arbiterResultSpace) return pairingNoticeTable(rows, options);
     return `<table class="cp-exact-table cp-pdf-table cp-pdf-pairings"><thead><tr>
@@ -446,6 +478,7 @@
         report.classList.add('cp-print-layout');
         report.dataset.density = layout.density;
         report.dataset.orientation = layout.orientation;
+        if (isPairings) fitPairingNoticeNames(report, layout);
         d.querySelector('[data-paper-label]').textContent = 'A4 · ' + (layout.orientation === 'landscape' ? 'Landscape' : 'Portrait');
         fitPaper();
       }
