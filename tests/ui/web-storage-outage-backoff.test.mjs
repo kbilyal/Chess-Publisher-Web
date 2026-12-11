@@ -52,3 +52,66 @@ test('provider failure cooldown survives edits and explicit pairing checkpoint; 
   await intervals[0]();
   assert.equal(probes, 1, 'Normal inbound updates resume after successful save.');
 });
+
+function outageHarness(backup) {
+  let now = 10000, id = 0;
+  const timers = new Map(), writes = [];
+  const first = { cloud: { internalId: 'local-a', cloudTournamentId: 'remote-a' }, marker: 'a' };
+  const second = { cloud: { internalId: 'local-b', cloudTournamentId: 'remote-b' }, marker: 'b' };
+  const data = { currentTournament: 'A', tournaments: { A: first, B: second } };
+  const window = {
+    cpDesktopWebAllowed: true,
+    cpWebAutoSaveSyncEnabled: () => true,
+    cpWebBackupTournament: async (name, snapshot) => { writes.push(name); return backup(name, snapshot); },
+    ChessPublisherCloudSyncInternals: { tournamentContentHash: async (_name, snapshot) => snapshot.marker, storedBaseFingerprint: () => 'old' },
+    addEventListener() {}, setInterval() { return 99; }, clearInterval() {}
+  };
+  const document = { visibilityState: 'visible', activeElement: null, getElementById: () => null, addEventListener() {} };
+  vm.runInNewContext(source, { window, document, navigator: { onLine: true }, data, console, Date: { now: () => now },
+    setTimeout: (fn, delay) => { const key = ++id; timers.set(key, { fn, at: now + delay, delay }); return key; },
+    clearTimeout: key => timers.delete(key) });
+  return { window, timers, writes, data, queue: tournaments => window.cpWebQueueAutosave({ data: { tournaments } }) };
+}
+test('shared provider failure stops the batch and rotates pending work fairly', async () => {
+  let failed = true;
+  const h = outageHarness(async () => failed ? { ok: false, error: { status: 503 } } : { ok: true, revision: 2 });
+  h.queue(h.data.tournaments);
+  await h.window.cpWebFlushAutosave();
+  assert.deepEqual(h.writes, ['A'], 'Do not hit the failing dependency for every tournament.');
+  failed = false;
+  await h.window.cpWebFlushAutosave();
+  assert.deepEqual(h.writes, ['A', 'B', 'A'], 'Both exact queued jobs remain; the failed job cannot starve others.');
+});
+test('foreground wait times out without releasing a live writer or losing a queued retry', async () => {
+  let release, entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  const result = new Promise(resolve => { release = resolve; });
+  const h = outageHarness(async () => { entered(); return result; });
+  h.queue({ A: h.data.tournaments.A });
+  const upload = h.window.cpWebFlushAutosave();
+  await started;
+  let ran = false;
+  const command = h.window.cpWebRunCloudExclusive(async () => { ran = true; });
+  const rejected = assert.rejects(command, /Cloud save is still pending/);
+  const timeout = [...h.timers.entries()].find(([, timer]) => timer.delay === 10000);
+  assert.ok(timeout, 'Foreground lock wait has a finite deadline.');
+  h.timers.delete(timeout[0]); timeout[1].fn();
+  await rejected;
+  assert.equal(ran, false);
+  assert.equal(h.window.__cpOnlineCloudBusy, true, 'Do not unlock an unconfirmed live writer.');
+  assert.ok([...h.timers.values()].some(t => t.delay === 250), 'Refused command re-arms pending work.');
+  release({ ok: false, error: { status: 503 } });
+  await upload;
+  assert.equal(h.window.__cpOnlineCloudBusy, false);
+  assert.ok([...h.timers.values()].some(t => t.at >= 12500), 'Original writer schedules its recovery after settling.');
+});
+test('refused exclusive operation does not cancel the sole autosave timer', async () => {
+  const h = outageHarness(async () => ({ ok: true, revision: 2 }));
+  h.queue({ A: h.data.tournaments.A });
+  h.window.__cpOnlineCloudBusy = true;
+  await assert.rejects(h.window.cpWebRunCloudExclusive(async () => { throw Error('must not run'); }), /Another Cloud sync/);
+  assert.ok(h.timers.size > 0);
+  h.window.__cpOnlineCloudBusy = false;
+  await h.window.cpWebFlushAutosave();
+  assert.deepEqual(h.writes, ['A']);
+});
