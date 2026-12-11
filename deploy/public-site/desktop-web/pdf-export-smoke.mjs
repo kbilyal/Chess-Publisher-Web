@@ -732,6 +732,8 @@ try {
     await page.evaluate(kind=>window.printReport(kind),kind);
     await dialog.waitFor();
     assert.match(await dialog.locator('.cp-legacy-print-document').textContent(),new RegExp(note));
+    assert.equal(await dialog.locator('.cp-legacy-print-document .print-footer').count(),0,'Legacy report must not include branding footer');
+    assert.doesNotMatch(await dialog.locator('.cp-legacy-print-document').textContent(),/Tournament Manager & Publisher/);
     assert.equal(await dialog.getByLabel('Orientation',{exact:true}).isVisible(),true);
     await dialog.getByLabel('Orientation',{exact:true}).selectOption('landscape');
     await dialog.getByLabel('Text size',{exact:true}).selectOption('compact');
