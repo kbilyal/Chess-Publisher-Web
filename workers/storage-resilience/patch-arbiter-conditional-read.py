@@ -18,17 +18,17 @@ INSERT = """  // arbiter_conditional_snapshot_read_v1
   const conditional = new URL(request.url).searchParams;
   const knownId = conditional.get("knownTournamentId");
   const knownRevision = conditional.get("knownRevision");
-  const revision = Number(row.current_revision);
+  const cpKnownHeadRevision = Number(row.current_revision);
   if (knownId === row.id && row.current_object_key &&
-      Number.isSafeInteger(revision) && revision > 0 &&
-      knownRevision === String(revision)) {
+      Number.isSafeInteger(cpKnownHeadRevision) && cpKnownHeadRevision > 0 &&
+      knownRevision === String(cpKnownHeadRevision)) {
     return json(request, {
       ok: true,
       role: "arbiter",
       permissions: { pairings: true, results: true, publish: false },
       session: { id: session.id, name: session.name },
       unchanged: true,
-      tournament: { id: row.id, revision }
+      tournament: { id: row.id, revision: cpKnownHeadRevision }
     }, 200, { "Cache-Control": "no-store" });
   }
 """
@@ -40,30 +40,29 @@ def patch(source):
                    "private_cloud_sync_lineage_v1"):
         if marker not in source:
             raise ValueError(f"Missing protected baseline marker: {marker}")
-    matches = list(re.finditer(r"(?m)^([ \t]*)async function getArbiterTournament\(", source))
-    if len(matches) != 1:
+    declaration = "async function getArbiterTournament("
+    if source.count(declaration) != 1:
         raise ValueError("Expected exactly one Arbiter GET handler")
-    match = matches[0]
-    indent = match.group(1)
-    start = match.start()
-    closing = re.search(r"(?m)^" + re.escape(indent) + r"\}[;]?\s*$", source[match.end():])
-    if not closing:
-        raise ValueError("Unable to delimit Arbiter GET handler")
-    end = match.end() + closing.end()
+    start = source.index(declaration)
+    # The deployed bundle may place multiple declarations on a single line.
+    # Limit the search to this handler, and require the precise existing
+    # authentication/owner/archive checks before the unique snapshot read.
+    next_declaration = source.find("async function ", start + len(declaration))
+    end = next_declaration if next_declaration != -1 else len(source)
     body = source[start:end]
-    anchor = "".join(indent + line if line.strip() else line for line in ANCHOR.splitlines(keepends=True))
-    insert = "".join(indent + line if line.strip() else line for line in INSERT.splitlines(keepends=True))
-    if body.count(anchor) != 1:
+    read = re.compile(r'const\s+tournament\s*=\s*await\s+buildRestrictedArbiterTournament\(env,\s*row\);\s*return\s+json\(request,\s*\{\s*ok:\s*true,\s*role:\s*"arbiter",')
+    matches = list(read.finditer(body))
+    if len(matches) != 1:
         raise ValueError("Unexpected Arbiter GET implementation")
-    prefix = body[:body.index(anchor)]
+    match = matches[0]
+    prefix = body[:match.start()]
     ordered = ["await arbiterSessionFromBearer(request, env)",
                "await cloudTournamentForOrganizer(env, session.organizer_id, session.tournament_id)",
                "row.archived_at"]
     positions = [prefix.index(marker) for marker in ordered]
-    if positions != sorted(positions):
+    if positions != sorted(positions) or not re.search(r'if\s*\(row\.archived_at\)\s*(?:\{\s*)?throw\b', prefix):
         raise ValueError("Authentication and archive guard order changed")
-    body = body.replace(anchor, insert + anchor, 1)
-    return source[:start] + body + source[end:]
+    return source[:start + match.start()] + "\n" + INSERT + source[start + match.start():]
 
 if __name__ == "__main__":
     path = Path(sys.argv[1])
