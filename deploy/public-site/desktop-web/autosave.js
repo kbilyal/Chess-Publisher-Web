@@ -4,6 +4,7 @@
   const pending = new Map();
   const blocked = new Map();
   const receiveInterval = 1000;
+  const exclusiveWaitLimit = 10000;
   const editableField = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([readonly]), textarea:not([readonly]), [contenteditable="true"]';
   const textField = 'input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], textarea';
   const registrationDraftFields = new Set([
@@ -146,6 +147,15 @@
           blocked.set(name, { hash, internalId: local.cloud?.internalId });
         } else {
           retry = true;
+          // A storage/transport outage is shared by the batch. Do not serially
+          // wait for the same failing provider for every queued tournament.
+          const code = String(result?.error?.code || '');
+          if (status === 429 || status >= 500 || code === 'timeout' || code === 'network_error') {
+            // Preserve a newer queued edit, if one arrived while this job ran.
+            // Otherwise rotate this job to avoid starving other tournaments.
+            if (pending.get(name) === job) { pending.delete(name); pending.set(name, job); }
+            break;
+          }
         }
       }
     } catch (error) {
@@ -223,12 +233,24 @@
   window.cpWebWaitAutosaveIdle = async () => {
     while (running) await running;
   };
+  async function waitForExclusiveAutosaveIdle() {
+    if (!running) return;
+    let deadline;
+    try {
+      await Promise.race([
+        window.cpWebWaitAutosaveIdle(),
+        new Promise((_, reject) => {
+          deadline = setTimeout(() => reject(new Error('Cloud save is still pending. Your locally saved changes are retained. Try this Cloud operation again after it completes.')), exclusiveWaitLimit);
+        })
+      ]);
+    } finally { clearTimeout(deadline); }
+  }
   window.cpWebRunCloudExclusive = async fn => {
     exclusivePending += 1;
     let acquired = false;
     try {
       clearTimeout(timer);
-      await window.cpWebWaitAutosaveIdle();
+      await waitForExclusiveAutosaveIdle();
       if (window.__cpOnlineCloudBusy) {
         throw new Error('Another Cloud sync operation is already running.');
       }
@@ -240,8 +262,10 @@
       if (acquired) {
         window.__cpOnlineCloudBusy = false;
         await reconcileBlockedAndStatus();
-        if (pending.size && !authBlocked) schedule(250);
       }
+      // A refused/timed-out foreground command must never strand a pending
+      // autosave. The original request keeps its lock until it really settles.
+      if (pending.size && !authBlocked) schedule(250);
     }
   };
   window.cpWebSyncPublicationCheckpoint = async tournament => {
