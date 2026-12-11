@@ -518,6 +518,19 @@ try {
   });
   await page.locator('#appMessageOk').click();
   await page.locator('#tabPairings').click();
+  // Resort is a normal secondary toolbar action. Keep its actual handler.
+  const resortToolbar=page.locator('#pairingsResortStartingListBtn');
+  const hubToolbar=page.locator('#pairingsHubPublishBtn');
+  await resortToolbar.waitFor({state:'visible'});
+  assert.equal(await resortToolbar.textContent(),'Resort Starting List');
+  assert.equal(await resortToolbar.getAttribute('onclick'),'resortStartingList()');
+  assert.equal(await resortToolbar.evaluate(el=>el.classList.contains('cp-ws-btn-secondary')),true);
+  const secondaryStyle=el=>{
+    const s=getComputedStyle(el);
+    return [s.borderRadius,s.fontSize,s.fontWeight,s.lineHeight,s.minHeight,s.paddingLeft];
+  };
+  assert.deepEqual(await resortToolbar.evaluate(secondaryStyle),await hubToolbar.evaluate(secondaryStyle));
+  assert.equal(await resortToolbar.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
   // Presentation only: simulate the existing Chess-Results renderer's DOM
   // output; never contact the publication API or modify tournament identity.
   const mergedStatus=page.locator('#roundControlLog > #cpRoundLogChessResults');
