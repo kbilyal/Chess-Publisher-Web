@@ -102,7 +102,7 @@ jobs:
           for i, part in enumerate(parts):
               payload = part.get_payload(decode=True) or b''
               markers = {name: name.encode() in payload for name in ('getArbiterTournament','b2DownloadJson','b2UploadJson','buildRestrictedArbiterTournament','arbiter_snapshot_b2_v1','private_cloud_sync_lineage_v1','b2_failure','/api/v1/arbiter/tournament')}
-              print('Module', i, 'bytes', len(payload), 'markers', markers)
+              print('Module', i, 'filename', part.get_filename(), 'content type', part.get_content_type(), 'bytes', len(payload), 'markers', markers)
               if (b'async function getArbiterTournament(' in payload and
                   b'arbiter_snapshot_b2_v1' in payload and b'private_cloud_sync_lineage_v1' in payload):
                   candidates.append(payload)
@@ -123,6 +123,16 @@ jobs:
           next_fn = re.search(r'\n[ \t]*async function ',s[start+1:])
           end = start+1+next_fn.start() if next_fn else len(s)
           handler = s[start:end]
+          # Report formatting only, not literal application source.
+          before = s[max(0,start-12):start]
+          print('Handler declaration preceding delimiter codes:', [ord(ch) for ch in before])
+          for match in re.finditer(r'buildRestrictedArbiterTournament\(env, row\)', handler):
+              if match.start() < 1500:
+                  following = handler[match.end():match.end()+45]
+                  print('Snapshot read following format:', re.sub(r'[A-Za-z0-9_]+','X',repr(following)))
+          print('Handler literal backslash-n count first 800 chars:', handler[:800].count('\\n'))
+          print('Handler newline count first 800 chars:', handler[:800].count('\n'))
+
           # Only structural facts, no raw source, environment values or secrets.
           print('Arbiter GET handler count:', s.count('async function getArbiterTournament('))
           for marker in ('await arbiterSessionFromBearer(request, env)', 'await cloudTournamentForOrganizer(env, session.organizer_id, session.tournament_id)', 'row.archived_at', 'buildRestrictedArbiterTournament(env, row)', 'const tournament = await', 'return json(request,', 'current_revision'):
