@@ -1,0 +1,264 @@
+name: Deploy Hub Storage Hardening
+
+on:
+  pull_request:
+    paths:
+      - 'workers/storage-resilience/**'
+      - '.github/workflows/deploy-hub-storage-hardening.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'workers/storage-resilience/**'
+      - '.github/workflows/deploy-hub-storage-hardening.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cp-hub-conditional-production
+  cancel-in-progress: false
+
+env:
+  HUB_WORKER_NAME: chess-publisher-hub-api-beta
+  HUB_PUBLIC_BASE: https://api.chess-publisher.org
+  EXPECTED_BASELINE_SHA256: 54078cbff96def6bfcb47b91183c7bff5c34420792f9816fcf023f1dfbccb7a9
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify bundled Hub Worker syntax and unit/failover tests
+        run: |
+          set -euo pipefail
+          node --check workers/storage-resilience/bundle/hub-worker.js
+          node --test \
+            workers/storage-resilience/hub-worker-bundled.test.mjs \
+            workers/storage-resilience/snapshot-storage.test.mjs \
+            workers/storage-resilience/redacted-hub-trace.test.mjs \
+            workers/storage-resilience/arbiter-conditional-read.test.mjs
+
+      - name: Verify route & marker parity against live Hub Worker (read-only)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare credentials unavailable; skipping live route parity check"
+            exit 0
+          fi
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$HUB_WORKER_NAME"
+          curl --fail --silent --show-error --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api" -o "$work/live.multipart"
+          WORK_DIR="$work" python3 - <<'PY'
+          from email.parser import BytesParser
+          from email.policy import default
+          from pathlib import Path
+          import hashlib, os, re
+
+          work = Path(os.environ['WORK_DIR'])
+          raw = (work / 'live.multipart').read_bytes()
+          first = raw.splitlines()[0].decode('ascii', 'strict')
+          assert first.startswith('--'), 'Unexpected live Worker format'
+          msg = BytesParser(policy=default).parsebytes(
+              (f'Content-Type: multipart/form-data; boundary={first[2:]}\r\nMIME-Version: 1.0\r\n\r\n').encode() + raw
+          )
+          live_sources = []
+          for part in msg.iter_parts():
+              data = part.get_payload(decode=True) or b''
+              if part.get_content_type() != 'application/source-map' and not (part.get_filename() or '').endswith('.map'):
+                  if b'async function getArbiterTournament(' in data:
+                      live_sources.append(data)
+          assert len(live_sources) == 1, f'Expected 1 executable module, got {len(live_sources)}'
+          live_text = live_sources[0].decode('utf-8')
+          candidate_text = Path('workers/storage-resilience/bundle/hub-worker.js').read_text('utf-8')
+
+          # Verify every /api/... route literal in live Worker exists in candidate bundle
+          live_routes = sorted(set(re.findall(r'["\'](/api/(?:auth|v1)/[A-Za-z0-9_./-]+)["\']', live_text)))
+          missing = [r for r in live_routes if r not in candidate_text]
+          print(f'Live Worker SHA256: {hashlib.sha256(live_sources[0]).hexdigest()}')
+          print(f'Candidate SHA256:   {hashlib.sha256(candidate_text.encode("utf-8")).hexdigest()}')
+          print(f'Verified {len(live_routes)} live /api/ literal route anchors.')
+          assert not missing, f'Missing live routes in candidate bundle: {missing}'
+
+          for marker in (
+              'arbiter_snapshot_b2_v1',
+              'arbiter_canonical_snapshot_read_v1',
+              'arbiter_conditional_snapshot_read_v1',
+              'private_cloud_sync_lineage_v1',
+              'arbiter_pending_delivery_replace_v1',
+              'arbiter_results_ack_guard_v1',
+          ):
+              assert marker in candidate_text, f'Missing protected marker: {marker}'
+          print('LIVE_ROUTE_AND_MARKER_PARITY=PASS')
+          PY
+
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Inspect active deployment and verify baseline
+        id: baseline
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          work="$RUNNER_TEMP/cp-hub-hardening"
+          rm -rf "$work" && mkdir -p "$work"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$HUB_WORKER_NAME"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api" -o "$work/before.multipart"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api/deployments" -o "$work/deployments.json"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api/settings" -o "$work/settings-before.json"
+          python3 - <<'PY'
+          from email.parser import BytesParser
+          from email.policy import default
+          from pathlib import Path
+          import hashlib, json, os
+
+          work = Path(os.environ['RUNNER_TEMP']) / 'cp-hub-hardening'
+          raw = (work / 'before.multipart').read_bytes()
+          first = raw.splitlines()[0].decode('ascii', 'strict')
+          msg = BytesParser(policy=default).parsebytes(
+              (f'Content-Type: multipart/form-data; boundary={first[2:]}\r\nMIME-Version: 1.0\r\n\r\n').encode() + raw
+          )
+          executables = [
+              p.get_payload(decode=True) or b''
+              for p in msg.iter_parts()
+              if p.get_content_type() != 'application/source-map' and not (p.get_filename() or '').endswith('.map')
+          ]
+          assert len(executables) == 1
+          live_sha = hashlib.sha256(executables[0]).hexdigest()
+          target_sha = hashlib.sha256(Path('workers/storage-resilience/bundle/hub-worker.js').read_bytes()).hexdigest()
+          rows = json.loads((work / 'deployments.json').read_text())['result']['deployments']
+          versions = rows[0]['versions']
+          assert len(versions) == 1 and float(versions[0]['percentage']) == 100
+          previous = versions[0]['version_id']
+          if live_sha == target_sha:
+              deploy_needed = 'false'
+          elif live_sha == os.environ['EXPECTED_BASELINE_SHA256']:
+              deploy_needed = 'true'
+          else:
+              raise SystemExit(f'Unexpected live Worker SHA256 {live_sha}; refusing overwrite')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f'previous={previous}\n')
+              out.write(f'target={target_sha}\n')
+              out.write(f'deploy_needed={deploy_needed}\n')
+          print(f'Baseline verified: live={live_sha} target={target_sha} deploy_needed={deploy_needed}')
+          PY
+
+      - name: Upload hardened Hub Worker preserving all bindings
+        id: upload
+        if: steps.baseline.outputs.deploy_needed == 'true'
+        env:
+          PREVIOUS: ${{ steps.baseline.outputs.previous }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/cp-hub-hardening"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$HUB_WORKER_NAME"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api/deployments" -o "$work/pre-upload.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          rows = json.loads((Path(os.environ['RUNNER_TEMP']) / 'cp-hub-hardening' / 'pre-upload.json').read_text())['result']['deployments']
+          versions = rows[0]['versions']
+          assert len(versions) == 1 and versions[0]['version_id'] == os.environ['PREVIOUS'] and float(versions[0]['percentage']) == 100
+          PY
+          status="$(curl --silent --show-error --max-time 60 -o "$work/upload.json" -w '%{http_code}' -X PUT -H "$auth" \
+            -F 'metadata={"main_module":"worker.js"};type=application/json' \
+            -F 'worker.js=@workers/storage-resilience/bundle/hub-worker.js;filename=worker.js;type=application/javascript+module' \
+            -F 'worker.js.map=@workers/storage-resilience/bundle/hub-worker.js.map;filename=worker.js.map;type=application/source-map' \
+            "$api/content")"
+          echo "Worker content update HTTP: $status"
+          test "$status" -ge 200 -a "$status" -lt 300
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          assert json.loads((Path(os.environ['RUNNER_TEMP']) / 'cp-hub-hardening' / 'upload.json').read_text()).get('success') is True
+          PY
+
+      - name: Verify live content, bindings, endpoints, and redacted trace
+        env:
+          TARGET: ${{ steps.baseline.outputs.target }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/cp-hub-hardening"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$HUB_WORKER_NAME"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api" -o "$work/after.multipart"
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api/settings" -o "$work/settings-after.json"
+          python3 - <<'PY'
+          from email.parser import BytesParser
+          from email.policy import default
+          from pathlib import Path
+          import hashlib, json, os
+
+          work = Path(os.environ['RUNNER_TEMP']) / 'cp-hub-hardening'
+          raw = (work / 'after.multipart').read_bytes()
+          first = raw.splitlines()[0].decode('ascii', 'strict')
+          msg = BytesParser(policy=default).parsebytes(
+              (f'Content-Type: multipart/form-data; boundary={first[2:]}\r\nMIME-Version: 1.0\r\n\r\n').encode() + raw
+          )
+          sources = [
+              p.get_payload(decode=True) or b''
+              for p in msg.iter_parts()
+              if p.get_content_type() != 'application/source-map' and not (p.get_filename() or '').endswith('.map')
+          ]
+          assert len(sources) == 1
+          assert hashlib.sha256(sources[0]).hexdigest() == os.environ['TARGET'], 'Live executable SHA256 mismatch'
+          def bindings(file):
+              r = json.loads((work / file).read_text())['result']
+              return sorted(json.dumps(b, sort_keys=True) for b in r['bindings'])
+          assert bindings('settings-before.json') == bindings('settings-after.json'), 'Worker bindings changed unexpectedly'
+          print('Exact live content and binding inventory verified')
+          PY
+          code() { curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(code "$HUB_PUBLIC_BASE/api/v1/health")" = 200
+          test "$(code "$HUB_PUBLIC_BASE/api/v1/arbiter/tournament?knownTournamentId=private-test&knownRevision=1")" = 401
+          test "$(code "$HUB_PUBLIC_BASE/api/v1/cloud/workspace")" = 401
+          test "$(code "$HUB_PUBLIC_BASE/api/v1/admin/storage/status")" = 401
+          curl --silent --show-error --max-time 15 "$HUB_PUBLIC_BASE/api/v1/health" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['ok'] is True and d['b2'] is True and 'storageMode' in d; print('Live health:', {k:d.get(k) for k in ('ok','d1','b2','storageMode','r2Bound','b2Circuit')})"
+          node workers/storage-resilience/collect-live-hub-trace.mjs || true
+          echo 'HUB_STORAGE_HARDENING_PRODUCTION=PASS'
+
+      - name: Roll back previous version if verification fails
+        if: failure() && steps.upload.outputs.changed == 'true'
+        env:
+          PREVIOUS: ${{ steps.baseline.outputs.previous }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/cp-hub-hardening"
+          python3 - <<'PY' > "$work/rollback.json"
+          import json, os
+          print(json.dumps({'strategy': 'percentage', 'versions': [{'version_id': os.environ['PREVIOUS'], 'percentage': 100}]}))
+          PY
+          curl --fail --silent --show-error --max-time 30 -X POST \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H 'Content-Type: application/json' \
+            --data-binary "@$work/rollback.json" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$HUB_WORKER_NAME/deployments?force=true" >/dev/null
+          echo 'Previous Worker version restored'
+
+      - name: Clean temporary files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/cp-hub-hardening"

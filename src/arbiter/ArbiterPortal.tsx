@@ -265,11 +265,14 @@ export const ArbiterPortal: React.FC = () => {
       if (sessionTokenRef.current !== token) throw error;
       setRefreshState('stale');
       // A failing storage dependency must not be hammered by every connected phone.
-      // Keep the first retry at 5s, then back off to 10/20/40/60s with jitter.
+      // Keep the first retry at 5s (or server Retry-After), then back off to 10/20/40/60s with jitter.
       pollFailuresRef.current += 1;
+      const serverRetryMs = Number(error?.retryAfterSec) > 0 ? Math.min(60000, Number(error.retryAfterSec) * 1000) : 0;
       const retryDelay = Math.min(60000, 5000 * 2 ** Math.min(4, pollFailuresRef.current - 1));
       const jitter = pollFailuresRef.current > 1 ? Math.random() * 1000 : 0;
-      nextPollAtRef.current = pollFailuresRef.current === 1 ? 0 : Date.now() + retryDelay + jitter;
+      nextPollAtRef.current = (pollFailuresRef.current === 1 && serverRetryMs === 0)
+        ? 0
+        : Date.now() + Math.max(retryDelay + jitter, serverRetryMs);
       if (error?.status === 401 || error?.status === 403) {
         safeRemoveStorage(localStorage, storageKey);
         // Keep invitation-scoped drafts until a newly authorized session can
@@ -313,6 +316,8 @@ export const ArbiterPortal: React.FC = () => {
   useEffect(() => {
     const onOnline = () => {
       setOnline(true);
+      pollFailuresRef.current = 0;
+      nextPollAtRef.current = 0;
       if (sessionTokenRef.current) void loadTournament(sessionTokenRef.current, true).catch(() => undefined);
     };
     const onOffline = () => setOnline(false);
