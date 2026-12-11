@@ -393,7 +393,7 @@ button[onclick*="showFideComplianceLog"],
   align-items: center;
 }
 
-#registration #manualName { flex: 2 1 190px; min-width: 160px; }
+#registration #manualFirstName, #registration #manualName { flex: 2 1 190px; min-width: 160px; }
 #registration #manualRating { width: 70px; flex: 0 0 70px; }
 #registration #manualTitle { width: 84px; flex: 0 0 84px; }
 #registration #manualFed { width: 155px; flex: 0 1 155px; }
@@ -3229,7 +3229,7 @@ button[onclick*="showFideComplianceLog"],
 
   #registration .cp-reg-field input,
   #registration .cp-reg-field select,
-  #registration #manualName,
+  #registration #manualFirstName, #registration #manualName,
   #registration #manualRating,
   #registration #manualTitle,
   #registration #manualFed,
