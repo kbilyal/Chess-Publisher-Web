@@ -120,7 +120,8 @@ jobs:
           import re
           s = source.decode('utf-8')
           start = s.index('async function getArbiterTournament(')
-          end = s.index('\nasync function ', start+1)
+          next_fn = re.search(r'\n[ \t]*async function ',s[start+1:])
+          end = start+1+next_fn.start() if next_fn else len(s)
           handler = s[start:end]
           # Only structural facts, no raw source, environment values or secrets.
           print('Arbiter GET handler count:', s.count('async function getArbiterTournament('))
@@ -130,8 +131,9 @@ jobs:
               pattern = re.compile(r'async function '+name+r'\([^)]*\)')
               match = pattern.search(s)
               if match:
-                  following = s.find('\nasync function ',match.end())
-                  fn = s[match.start():following if following!=-1 else len(s)]
+                  next_fn = re.search(r'\n[ \t]*async function ',s[match.end():])
+                  following = match.end()+next_fn.start() if next_fn else len(s)
+                  fn = s[match.start():following]
                   print('Function structural flags:',name,{'fetch_calls':fn.count('fetch('),'authorize_calls':fn.count('b2Authorize('),'cache_mentions':fn.lower().count('cache'),'timeout_mentions':fn.lower().count('timeout'),'status_429': '429' in fn,'status_503':'503' in fn})
 
           PY
