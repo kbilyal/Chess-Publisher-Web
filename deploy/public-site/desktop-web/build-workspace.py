@@ -2810,6 +2810,38 @@ html = replace_once(
     '  document.getElementById("finalDrawsCount").textContent=recordedGames.filter(result=>result==="½ - ½").length;\n\n  if(t?.specialPrizeResult)renderSpecialPrizeResults(calculateSpecialPrizeGroups(st));\n  return st;',
 )
 
+# A single integer limit is shared by the controls and every prize consumer.
+html = replace_once(
+    html,
+    'function getSpecialPrizeConfig(){',
+    '''function normalizeSpecialPrizePlaces(value){
+  if(value==null || String(value).trim()==="")return 3;
+  const n=Number(value);
+  return Number.isFinite(n)?Math.min(20,Math.max(1,Math.trunc(n))):3;
+}
+function getSpecialPrizeConfig(){''',
+)
+html = replace_once(
+    html,
+    'setVal("specialPrizePlaces",Math.max(1,Number(config.places)||3));',
+    'setVal("specialPrizePlaces",normalizeSpecialPrizePlaces(config.places));',
+)
+html = replace_once(
+    html,
+    'config.places=Math.min(20,Math.max(1,Number(val("specialPrizePlaces"))||3));',
+    'config.places=normalizeSpecialPrizePlaces(val("specialPrizePlaces"));\n  setVal("specialPrizePlaces",config.places);',
+)
+html = replace_once(
+    html,
+    'const places=Math.min(20,Math.max(1,Number(config.places)||3));',
+    'const places=normalizeSpecialPrizePlaces(config.places);',
+)
+html = replace_once(
+    html,
+    '  saveData();\n}\n\nfunction specialPrizeYear(){',
+    '  saveData();\n  if(getCurrentTournament()?.specialPrizeResult)renderSpecialPrizeResults(calculateSpecialPrizeGroups());\n}\n\nfunction specialPrizeYear(){',
+)
+
 # Onscreen, TXT and PDF use the same category places and cutoff warning.
 html = replace_once(
     html,
