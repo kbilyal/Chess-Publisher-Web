@@ -1118,6 +1118,58 @@ html = replace_once(
   ];""",
 )
 
+# Parallelize only current-period player-review verification downloads.
+# Preserve ordered extraction, all source checks and atomic generation activation.
+# Manual rating-list refresh retains the original sequential path.
+html = replace_once(
+    html,
+    """async function fetchTextsDirect(){
+  const out={};
+  for(const type of TYPES){
+    if(typeof fetchFideZip!=='function'||typeof extractFirstTextFromZip!=='function') throw new Error('FIDE network downloader is unavailable.');
+    const d=await fetchFideZip(type);const text=await extractFirstTextFromZip(d.buffer);
+    if(text.length<1000) throw new Error(`${LABELS[type]} downloaded list is empty or incomplete.`);
+    // The GitHub mirror can lag behind the monthly FIDE release (browsers cannot read
+    // ratings.fide.com directly because it sends no CORS headers). Detect an outdated
+    // list from its header (e.g. "AUG26") so missing/new players are not silent.
+    let source=d.source||'FIDE download';
+    // Monthly list header check (desktop updater keeps authoritative November 2026 lists)
+    out[type]={text,source};
+  }
+  return out;
+}""",
+    """async function fetchTextsDirect(options={}){
+  const out={};
+  const concurrent=options.reason==='consistency-check';
+  let downloads=null;
+  if(concurrent){
+    if(typeof fetchFideZip!=='function'||typeof extractFirstTextFromZip!=='function') throw new Error('FIDE network downloader is unavailable.');
+    downloads=await Promise.allSettled(TYPES.map(type=>fetchFideZip(type)));
+  }
+  for(const [index,type] of TYPES.entries()){
+    if(typeof fetchFideZip!=='function'||typeof extractFirstTextFromZip!=='function') throw new Error('FIDE network downloader is unavailable.');
+    const download=downloads?.[index];
+    if(download?.status==='rejected') throw download.reason;
+    const d=download?download.value:await fetchFideZip(type);
+    const text=await extractFirstTextFromZip(d.buffer);
+    if(text.length<1000) throw new Error(`${LABELS[type]} downloaded list is empty or incomplete.`);
+    // The GitHub mirror can lag behind the monthly FIDE release (browsers cannot read
+    // ratings.fide.com directly because it sends no CORS headers). Detect an outdated
+    // list from its header (e.g. "AUG26") so missing/new players are not silent.
+    let source=d.source||'FIDE download';
+    // Monthly list header check (desktop updater keeps authoritative November 2026 lists)
+    out[type]={text,source};
+    if(downloads) downloads[index]=null;
+  }
+  return out;
+}""",
+)
+html = replace_once(
+    html,
+    "  return await fetchTextsDirect();",
+    "  return await fetchTextsDirect(options);",
+)
+
 # Store bounded records inside one IndexedDB transaction so Chromium can
 # persist a complete FIDE download without losing the active-generation swap.
 html = replace_once(
