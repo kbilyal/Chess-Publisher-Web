@@ -67,6 +67,21 @@ export type ArbiterTournamentView = {
   };
 };
 
+type ArbiterResponseBase = {
+  ok: boolean;
+  role: 'arbiter';
+  permissions: { pairings: true; results: true; publish: false };
+  session: { id: string; name: string };
+};
+type ArbiterTournamentResponse = ArbiterResponseBase & {
+  unchanged?: false;
+  tournament: ArbiterTournamentView;
+};
+type ArbiterPollResponse = ArbiterTournamentResponse | (ArbiterResponseBase & {
+  unchanged: true;
+  tournament: Pick<ArbiterTournamentView, 'id' | 'revision'>;
+});
+
 async function request(path: string, options: {
   method?: string;
   token?: string;
@@ -161,13 +176,12 @@ export const arbiterApi = {
     }) as Promise<{ ok: boolean; sessionToken: string; session: { id: string; name: string }; tournament: { id: string; name: string } }>,
 
   tournament: (sessionToken: string) =>
-    request('/api/v1/arbiter/tournament', { token: sessionToken }) as Promise<{
-      ok: boolean;
-      role: 'arbiter';
-      permissions: { pairings: true; results: true; publish: false };
-      session: { id: string; name: string };
-      tournament: ArbiterTournamentView;
-    }>,
+    request('/api/v1/arbiter/tournament', { token: sessionToken }) as Promise<ArbiterTournamentResponse>,
+
+  // Older Workers ignore these query parameters and return the full view.
+  // A conditional response is only used for routine reads, never write preflight.
+  pollTournament: (sessionToken: string, known: Pick<ArbiterTournamentView, 'id' | 'revision'>) =>
+    request(`/api/v1/arbiter/tournament?knownTournamentId=${enc(known.id)}&knownRevision=${enc(known.revision)}`, { token: sessionToken }) as Promise<ArbiterPollResponse>,
 
   submitResult: (sessionToken: string, input: {
     round: number;
