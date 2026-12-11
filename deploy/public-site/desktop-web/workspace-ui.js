@@ -129,20 +129,57 @@
     log.dataset.cpCrStatusMerged = '1';
     const mirror = make('div', 'cp-ws-round-cr-status');
     mirror.id = 'cpRoundLogChessResults';
-    const title = make('b', '', 'Chess-Results');
+    const title = make('b', 'cp-ws-log-section-title', 'Chess-Results');
     const summary = make('div', 'cp-ws-round-cr-summary');
+    const meta = make('div', 'cp-ws-round-cr-meta');
     const recent = make('div', 'cp-ws-round-cr-recent');
-    mirror.append(title, summary, recent);
+    mirror.append(title, summary, meta, recent);
+
+    const card = log.closest('.cp-ws-round-log');
+    const header = card?.querySelector('.cp-ws-card-header');
+    if (header) {
+      const expand = make('button', 'cp-ws-log-expand', 'Expand');
+      expand.type = 'button';
+      expand.id = 'cpRoundLogExpand';
+      expand.setAttribute('aria-controls', log.id);
+      expand.setAttribute('aria-expanded', 'false');
+      expand.addEventListener('click', () => {
+        const expanded = card.classList.toggle('cp-ws-log-expanded');
+        expand.textContent = expanded ? 'Compact' : 'Expand';
+        expand.setAttribute('aria-expanded', String(expanded));
+      });
+      header.append(expand);
+    }
+    function organizeRoundContent() {
+      if (log.querySelector(':scope > .cp-ws-log-round-section')) return;
+      const nodes = [...log.childNodes].filter(node => node !== mirror);
+      if (!nodes.length) return;
+      const round = make('section', 'cp-ws-log-round-section');
+      round.append(make('b', 'cp-ws-log-section-title', 'Round & checks'));
+      const participation = make('section', 'cp-ws-log-participation');
+      let target = round;
+      for (const node of nodes) {
+        if (node.nodeType === 1 && node.tagName === 'B' && /^Not paired \/ BYE/i.test(node.textContent)) {
+          target = participation;
+          node.classList.add('cp-ws-log-section-title');
+        }
+        target.append(node);
+      }
+      log.append(round, mirror);
+      if (participation.childNodes.length) log.append(participation);
+    }
     function update() {
       const details = [status.textContent.trim(), upload?.textContent.trim()].filter(Boolean);
-      const tnr = key?.textContent.trim();
-      if (tnr && /^\d+$/.test(tnr)) details.push('TNR ' + tnr);
-      const last = lastUpload?.textContent.trim();
-      if (last && last !== 'Never' && last !== '—') details.push('Last upload: ' + last);
       const line = [...new Set(details)].join(' · ');
+      const tnr = key?.textContent.trim();
+      const last = lastUpload?.textContent.trim();
+      const facts = [];
+      if (tnr && /^\d+$/.test(tnr)) facts.push('TNR ' + tnr);
+      if (last && last !== 'Never' && last !== '—') facts.push('Last upload: ' + last);
+      if (summary.textContent !== line) summary.textContent = line;
+      if (meta.textContent !== facts.join(' · ')) meta.textContent = facts.join(' · ');
       const tone = status.classList.contains('error') ? 'cp-log-bad'
         : status.classList.contains('pending') ? 'cp-log-warn' : 'cp-log-ok';
-      if (summary.textContent !== line) summary.textContent = line;
       const cls = 'cp-ws-round-cr-summary ' + tone;
       if (summary.className !== cls) summary.className = cls;
       const latest = activity?.querySelector('.crlog-line:last-child');
@@ -150,7 +187,8 @@
       if (recent.textContent !== message) recent.textContent = message;
       const recentClass = 'cp-ws-round-cr-recent ' + (latest?.classList.contains('error') ? 'cp-log-bad' : latest?.classList.contains('warn') ? 'cp-log-warn' : 'cp-log-muted');
       if (recent.className !== recentClass) recent.className = recentClass;
-      if (mirror.parentElement !== log) log.prepend(mirror);
+      organizeRoundContent();
+      if (mirror.parentElement !== log) log.append(mirror);
     }
     const observer = new MutationObserver(update);
     // The round renderer replaces its children. Reattach the same status node.
