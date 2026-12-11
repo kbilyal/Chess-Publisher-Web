@@ -245,6 +245,20 @@
     try { localStorage.setItem('cp.print.layout.' + kind, JSON.stringify(layout)); } catch {}
   }
 
+  // Remember only user-facing controls, independently for each report/format.
+  // Local browser preferences do not change tournament data or cloud revisions.
+  function readPrintFields(key) {
+    try {
+      const value = JSON.parse(localStorage.getItem('cp.print.fields.' + key) || '{}');
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    } catch { return {}; }
+  }
+  function savePrintFields(key, controls) {
+    const fields = Object.fromEntries(controls.map(input =>
+      [input.name, input.type === 'checkbox' ? input.checked : input.value]));
+    try { localStorage.setItem('cp.print.fields.' + key, JSON.stringify(fields)); } catch {}
+  }
+
   function printReport(markup, filename, pageLabel, layout = null) {
     const root = document.getElementById('screenPrintReport');
     const pageStyle = document.documentElement.style;
@@ -313,7 +327,8 @@
       return;
     }
 
-    const savedLayout = readPrintLayout(kind + (isTxt ? '.txt' : ''));
+    const preferenceKey = kind + (isTxt ? '.txt' : '');
+    const savedLayout = readPrintLayout(preferenceKey);
     const saved = noSettings ? {} : isPlayers ? {...getStartingListExportOptions(),ageCategory:false} : getPairingsExportOptions();
     const defaults = noSettings ? {} : isPlayers ? startingListExportDefaults() : { ...pairingsExportDefaults(), signOff: false, ...(!isTxt ? { board:true, sno:true, rating:true, points:true, arbiterResultSpace:false } : {}) };
     const presets = noSettings ? [] : isTxt ? [
@@ -440,7 +455,8 @@
       if (input.type === 'checkbox') input.checked = Boolean(options[input.name]);
       else {
         input.value = options[input.name];
-        if (input.name === 'resultMode' && input.selectedIndex < 0) input.value = defaults.resultMode;
+        if (input.selectedIndex < 0) input.value = defaults[input.name];
+        if (input.selectedIndex < 0) input.selectedIndex = 0;
       }
     });
     const draw = () => {
@@ -485,7 +501,12 @@
     };
     const resize = new ResizeObserver(fitPaper);
     let activePrintRestore = null;
-    d.addEventListener('change', draw);
+    const rememberFields = () => savePrintFields(preferenceKey, controls);
+    d.addEventListener('change', event => {
+      if (controls.includes(event.target)) rememberFields();
+      if (layoutControls.includes(event.target)) savePrintLayout(preferenceKey, readLayout());
+      draw();
+    });
     d.addEventListener('click', event => {
       const button = event.target.closest('button');
       if (!button) return;
@@ -497,6 +518,7 @@
       const preset = presets.find(([key]) => key === button.dataset.preset);
       if (preset) {
         write({...preset[2],ageCategory:read().ageCategory});
+        rememberFields();
         draw();
       }
       if (button.hasAttribute('data-export')) {
@@ -536,8 +558,18 @@
     }, { once: true });
     // Public notice is the default; preserve an explicitly saved arbiter
     // sign-off preference and use it to migrate older arbiter print settings.
-    write(isPairings && !isTxt ? {...defaults, ...saved, board:true, sno:true, rating:true, points:true,
-      arbiterResultSpace:Boolean(saved.arbiterResultSpace ?? saved.signOff)} : saved);
+    const initialFields = isPairings && !isTxt ? {...defaults, ...saved, board:true, sno:true, rating:true, points:true,
+      arbiterResultSpace:Boolean(saved.arbiterResultSpace ?? saved.signOff)} : saved;
+    const rememberedFields = readPrintFields(preferenceKey);
+    // Restore only controls present in this dialog; validate types and selects.
+    for (const input of controls) {
+      const value = rememberedFields[input.name];
+      if (input.type === 'checkbox' ? typeof value === 'boolean'
+        : typeof value === 'string' && [...input.options].some(option => option.value === value)) {
+        initialFields[input.name] = value;
+      }
+    }
+    write(initialFields);
     document.body.append(d);
     d.showModal();
     draw();
