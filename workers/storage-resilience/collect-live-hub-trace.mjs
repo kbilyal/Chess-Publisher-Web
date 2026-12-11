@@ -21,9 +21,14 @@ try {
   const url = new URL(body.result.url);
   if (url.protocol !== 'wss:' || url.hostname !== 'tail.developers.workers.dev' || url.username || url.password || url.port) throw Error('unexpected trace host');
   await new Promise(resolve => {
-    let timer = setTimeout(() => finish(), 15000);
+    let settled = false;
+    let timer = setTimeout(() => finish(), 35000);
+    let postEventTimer = null;
     const finish = () => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
+      if (postEventTimer) clearTimeout(postEventTimer);
       try { socket?.close(); } catch {}
       resolve();
     };
@@ -44,6 +49,9 @@ try {
           if (++events > 2000) { finish(); break; }
           const row = summarizeTrace(trace);
           if (row) rows.push(row);
+        }
+        if (rows.length > 0 && !postEventTimer) {
+          postEventTimer = setTimeout(() => finish(), 2500);
         }
       } catch { parseFailures++; }
     });
