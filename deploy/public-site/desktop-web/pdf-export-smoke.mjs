@@ -493,6 +493,83 @@ try {
   assert.equal(prizeDownload.suggestedFilename(),'Sofia Open_Special_Prizes.txt');
   assert.equal(await readFile(await prizeDownload.path(),'utf8'),'\uFEFF'+prizeText);
   await dialog.waitFor({state:'detached'});
+  // Four players play three distinct rounds. The hand-calculated totals are
+  // 3, 2, 1, 0, with no tie at the prize cutoff. Exercise the real change
+  // handler, not just direct config mutation.
+  const expectedPrizeRows=await page.evaluate(()=>{
+    const t=getCurrentTournament();
+    t.players=t.players.slice(0,4).map((p,i)=>({...p,name:'Prize Test '+(i+1),gender:'F',birth:'2010'}));
+    const keys=t.players.map((p,i)=>playerKey(p,i));
+    t.settings.rounds='3';
+    t.regulations.tieBreaks=[];
+    t.pairings.liveBoards=Object.fromEntries([
+      [[0,1],[2,3]], [[0,2],[1,3]], [[0,3],[1,2]]
+    ].map((round,i)=>[i+1,round.map(([a,b],j)=>({
+      board:j+1,whiteKey:keys[a],blackKey:keys[b],result:'1 - 0'
+    }))]));
+    t.specialPrizeConfig={places:3,ages:[],female:true,ratingRanges:[
+      {enabled:false,name:'Rating Test',from:'0',to:'3000'}
+    ]};
+    refreshEverything();
+    renderSpecialPrizeSettings();
+    generateSpecialPrizes();
+    return ['Prize Test 1','Prize Test 2','Prize Test 3','Prize Test 4'];
+  });
+  const prizeLimit=page.locator('#specialPrizePlaces');
+  const setPrizeLimit=async raw=>prizeLimit.evaluate((input,value)=>{
+    input.value=value;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  },raw);
+  const assertPrizeRows=async (limit, count)=>{
+    assert.equal(await prizeLimit.inputValue(),String(limit));
+    assert.equal(await page.evaluate(()=>getSpecialPrizeConfig().places),limit);
+    assert.equal(await specialRows.count(),count);
+    assert.deepEqual(await specialRows.locator('.final-place').allTextContents(),
+      Array.from({length:count},(_,i)=>String(i+1)));
+    assert.deepEqual(await specialRows.locator('td:nth-child(2)').allTextContents(),
+      expectedPrizeRows.slice(0,count));
+    assert.deepEqual(await specialRows.locator('.final-points').allTextContents(),
+      ['3.0','2.0','1.0','0.0'].slice(0,count));
+    assert.doesNotMatch(await page.locator('#specialPrizeResults').textContent(),/undefined|NaN|Unresolved tie at prize cutoff/);
+  };
+  for(const [raw,limit,count] of [
+    ['1',1,1],['2',2,2],['3',3,3],['4',4,4],['20',20,4],
+    ['21',20,4],['0',1,1],['-2',1,1],['2.9',2,2],['',3,3],['2',2,2]
+  ]){
+    await setPrizeLimit(raw);
+    await assertPrizeRows(limit,count);
+  }
+  // Enable a second category via its UI and verify that the limit applies
+  // independently to each category, not across the whole report.
+  await page.locator('[data-prize-range="0"]').evaluate(input=>{
+    input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  assert.equal(await specialRows.count(),4);
+  assert.deepEqual(await specialRows.locator('.final-place').allTextContents(),['1','2','1','2']);
+  assert.deepEqual(await specialRows.locator('.final-points').allTextContents(),['3.0','2.0','3.0','2.0']);
+  await prizesPdf.click();
+  await dialog.waitFor();
+  assert.equal(await preview.locator('tbody tr').count(),4);
+  assert.deepEqual(await preview.locator('tbody .cp-pdf-sno').allTextContents(),['1','2','1','2']);
+  assert.deepEqual(await preview.locator('tbody .cp-pdf-result').allTextContents(),['3.0','2.0','3.0','2.0']);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  await prizesTxt.click();
+  await dialog.waitFor();
+  const limitedText=await txtPreview.textContent();
+  assert.equal((limitedText.match(/^1\. Prize Test 1 .*3\.0 pts/gm)||[]).length,2);
+  assert.equal((limitedText.match(/^2\. Prize Test 2 .*2\.0 pts/gm)||[]).length,2);
+  assert.doesNotMatch(limitedText,/Prize Test [34]|undefined|NaN/);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  // Imported/saved settings are normalized on render too.
+  await page.evaluate(()=>{
+    getSpecialPrizeConfig().places=99;
+    refreshEverything();renderSpecialPrizeSettings();
+  });
+  assert.equal(await prizeLimit.inputValue(),'20');
+  assert.equal(await specialRows.count(),8);
+  console.log('Special prize limit, live settings changes, exact scores, category independence and export parity passed.');
   // All remaining legacy document routes must share preview, print and restore.
   await page.evaluate(()=>{
     const t=getCurrentTournament();
