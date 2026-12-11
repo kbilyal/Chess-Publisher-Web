@@ -116,6 +116,51 @@
     }
   }
 
+  // Mirror the existing Chess-Results UI state inside the same scrolling round log.
+  // Read only: no publishing, bridge calls, state writes or changes to round checks.
+  function enhanceRoundLogChessResults() {
+    const log = byId('roundControlLog');
+    const status = byId('crXmlInterfaceStatus');
+    const upload = byId('crXmlUploadStatus');
+    const key = byId('crXmlTournamentKey');
+    const lastUpload = byId('crXmlLastUpload');
+    const activity = byId('crLiveLog');
+    if (!log || !status || log.dataset.cpCrStatusMerged === '1') return;
+    log.dataset.cpCrStatusMerged = '1';
+    const mirror = make('div', 'cp-ws-round-cr-status');
+    mirror.id = 'cpRoundLogChessResults';
+    const title = make('b', '', 'Chess-Results');
+    const summary = make('div', 'cp-ws-round-cr-summary');
+    const recent = make('div', 'cp-ws-round-cr-recent');
+    mirror.append(title, summary, recent);
+    function update() {
+      const details = [status.textContent.trim(), upload?.textContent.trim()].filter(Boolean);
+      const tnr = key?.textContent.trim();
+      if (tnr && /^\d+$/.test(tnr)) details.push('TNR ' + tnr);
+      const last = lastUpload?.textContent.trim();
+      if (last && last !== 'Never' && last !== '—') details.push('Last upload: ' + last);
+      const line = [...new Set(details)].join(' · ');
+      const tone = status.classList.contains('error') ? 'cp-log-bad'
+        : status.classList.contains('pending') ? 'cp-log-warn' : 'cp-log-ok';
+      if (summary.textContent !== line) summary.textContent = line;
+      const cls = 'cp-ws-round-cr-summary ' + tone;
+      if (summary.className !== cls) summary.className = cls;
+      const latest = activity?.querySelector('.crlog-line:last-child');
+      const message = latest?.textContent.trim() || '';
+      if (recent.textContent !== message) recent.textContent = message;
+      const recentClass = 'cp-ws-round-cr-recent ' + (latest?.classList.contains('error') ? 'cp-log-bad' : latest?.classList.contains('warn') ? 'cp-log-warn' : 'cp-log-muted');
+      if (recent.className !== recentClass) recent.className = recentClass;
+      if (mirror.parentElement !== log) log.prepend(mirror);
+    }
+    const observer = new MutationObserver(update);
+    // The round renderer replaces its children. Reattach the same status node.
+    observer.observe(log, {childList:true});
+    for (const source of [status, upload, key, lastUpload, activity]) {
+      if (source) observer.observe(source, {childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class']});
+    }
+    update();
+  }
+
   function enhancePairings() {
     const pairings = byId('pairings');
     if (!pairings || pairings.dataset.cpWsEnhanced === '1') return;
@@ -1248,6 +1293,7 @@
     enhanceStandings();
     enhanceMainSetup();
     enhanceChessResults();
+    enhanceRoundLogChessResults();
     enhanceSchedule();
     enhanceExportPage();
     enhanceNavigationAndMenus();
