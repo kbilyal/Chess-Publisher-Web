@@ -1894,15 +1894,48 @@ try {
   assert.equal(savedPublication().players[0].rating, 1825);
   assert.equal(savedPublication().chessResults.key, '123456789');
 
-  await publisher.evaluate(() => {
+  const paletteBeforeReset = await publisher.evaluate(() => {
     const t = getCurrentTournament();
     t.pairings.liveBoards['1'] = [{ board: 1, whiteKey: playerKey(t.players[0], 0), blackKey: playerKey(t.players[1], 1), result: '1 - 0' }];
     t.pairings.round = '1';
-    window.resetFixtureRounds = resetTournamentRounds();
+    setVal('pairingsRound', '1');
+    selectedLiveBoardIndex = 0;
+    renderLivePairings(true);
+    return {
+      players: document.getElementById('resultPalettePlayers').textContent,
+      expected: t.players[0].name + '  —  ' + t.players[1].name,
+      result: document.getElementById('resultPaletteCurrent').textContent
+    };
   });
+  assert.equal(paletteBeforeReset.players, paletteBeforeReset.expected, 'The fixture must display both players before reset.');
+  assert.equal(paletteBeforeReset.result, '1 - 0');
+  await publisher.evaluate(() => { window.resetFixtureRounds = resetTournamentRounds(); });
   await publisher.locator('#appMessageModal').filter({ hasText: 'RESET TOURNAMENT' }).waitFor();
   await publisher.locator('#appMessageOk').click();
   await publisher.evaluate(() => window.resetFixtureRounds);
+  const emptyPalette = await publisher.evaluate(() => {
+    const bg = getLanguage() === 'bg';
+    const current = document.getElementById('resultPaletteCurrent');
+    return {
+      players: document.getElementById('resultPalettePlayers').textContent,
+      board: document.getElementById('resultPaletteBoard').textContent,
+      current: current.textContent,
+      currentClass: current.className,
+      swapDisabled: document.getElementById('swapBoardColorsBtn').disabled,
+      selected: selectedLiveBoardIndex,
+      rows: document.querySelectorAll('#livePairingsBody tr').length,
+      expectedPlayers: bg ? 'Изберете дъска' : 'Select a board',
+      expectedBoard: bg ? 'Въвеждане на резултат' : 'Result entry',
+      expectedCurrent: bg ? 'Няма' : 'Not entered'
+    };
+  });
+  assert.equal(emptyPalette.players, emptyPalette.expectedPlayers, 'Reset must remove old player names.');
+  assert.equal(emptyPalette.board, emptyPalette.expectedBoard);
+  assert.equal(emptyPalette.current, emptyPalette.expectedCurrent);
+  assert.equal(emptyPalette.currentClass, 'result-current-empty');
+  assert.equal(emptyPalette.swapDisabled, true);
+  assert.equal(emptyPalette.selected, 0);
+  assert.equal(emptyPalette.rows, 0);
   assert.deepEqual(await publisher.evaluate(() => {
     const t = getCurrentTournament();
     return [getExistingPairingRounds(), t.chessResults.key, t.chessResults.clientId, t.settings.tnr];
