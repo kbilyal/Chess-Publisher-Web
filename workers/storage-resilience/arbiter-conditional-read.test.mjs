@@ -78,3 +78,9 @@ test('supports a Worker bundled inside a module wrapper', () => {
   const source = '(() => {\n' + indented + '\n})();';
   assert.match(patched(source), /arbiter_conditional_snapshot_read_v1/);
 });
+
+test('supports concatenated Worker function declarations', () => {
+  const compact = fixture.replace(/^\/\/[^\n]*\n/m, '').replace(/\n\s*/g,' ');
+  const source = '// arbiter_snapshot_b2_v1 arbiter_canonical_snapshot_read_v1 private_cloud_sync_lineage_v1\n' + compact;
+  assert.match(patched(source), /arbiter_conditional_snapshot_read_v1/);
+});
