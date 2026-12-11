@@ -530,6 +530,29 @@ try {
   assert.equal(await dialog.getByRole('heading', { name: 'Standings', exact: true }).count(), 1);
   assert.equal(await dialog.locator('.cp-pdf-dialog-head p').textContent(), 'Export PDF');
   assert.equal(await standingsReport.locator('tbody tr').count(), 121);
+  // The PDF must reuse the sporting rank, not its row index, and the fixed
+  // pairing number, not a rank or an empty registration-only field.
+  const expectedStandingRows = await page.evaluate(() => {
+    const st = refreshFinalStandings();
+    const roster = new Map(getCurrentTournament().players.map((p,i) =>
+      [playerKey(p,i), Number(p.pairingNumber || p.pairingNo)]));
+    return st.players.map(p => ({
+      rank: String(p.beta69FinalRank),
+      sno: String(roster.get(p.key)),
+    }));
+  });
+  assert.ok(expectedStandingRows.some((p,i) => i>0 && p.rank===expectedStandingRows[i-1].rank),
+    'Fixture must exercise an exact shared place');
+  assert.ok(expectedStandingRows.some((p,i) => p.rank!==String(i+1)),
+    'Fixture must distinguish competition rank from the row index');
+  assert.deepEqual(expectedStandingRows.map(p=>Number(p.sno)).sort((a,b)=>a-b),
+    Array.from({length:121},(_,i)=>i+1),'Every registered pairing number is represented once');
+  const actualStandingRows = await standingsReport.locator('tbody tr').evaluateAll(rows =>
+    rows.map(row=>({rank:row.querySelector('.x-num').textContent.trim(),
+      sno:row.querySelector('.x-sno').textContent.trim()})));
+  assert.deepEqual(actualStandingRows,expectedStandingRows,
+    'PDF ranks and starting numbers must match the canonical standings and roster');
+
   assert.match(await standingsReport.locator('.cp-exact-report-title').textContent(), /Ranking after Round/);
   assert.match(await standingsReport.locator('tbody').textContent(), /Александър Иванов <Юноши>/);
   const pdfAgeTick=dialog.getByRole('checkbox',{name:'Age category',exact:true});
