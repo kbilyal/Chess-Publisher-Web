@@ -2929,6 +2929,21 @@ if html.count('setVal("manualName","");') != 2:
 html = html.replace('setVal("manualName","");', 'setVal("manualName","");setVal("manualFirstName","");')
 
 
+# The standings calculation exposes the fixed pairing number as row.id and
+# the already-resolved competition rank as beta69FinalRank. The legacy PDF
+# template read registration-only fields and printed the row index instead.
+# Reuse both canonical values; do not recalculate ranks or change the tie policy.
+html = replace_once(
+    html,
+    '      const sno=Number(p.pairingNumber||p.pairingNo)||"";',
+    '      const sno=Number(p.id)||"";',
+)
+html = replace_once(
+    html,
+    '        <td class="x-num">${i+1}</td>\n        <td class="x-sno">${sno}</td>',
+    '        <td class="x-num">${Number(p.beta69FinalRank)||i+1}</td>\n        <td class="x-sno">${sno}</td>',
+)
+
 # Optional age-category column in the Web standings PDF and fixed-width TXT.
 html = replace_once(html, "function buildPrintReport(kind){", "function buildPrintReport(kind,options={}){")
 html = replace_once(html, "const st=refreshFinalStandings(),ties=st.tieList||[];\n    const declared=", "const st=refreshFinalStandings(),ties=st.tieList||[];\n    const ageCategory=options.ageCategory?cpStandingsAgeCategoryLookup():null;\n    const declared=")
