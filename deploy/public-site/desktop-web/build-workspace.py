@@ -2816,8 +2816,8 @@ html = replace_once(
 )
 html = replace_once(
     html,
-    'id="specialPrizePlaces" type="number" min="1" max="20" value="3" onchange="saveSpecialPrizeConfig()"',
-    'id="specialPrizePlaces" type="number" min="1" max="20" step="1" value="3" oninput="if(this.value!==\'\' &amp;&amp; this.validity.valid)saveSpecialPrizeConfig()" onchange="saveSpecialPrizeConfig()"',
+    'id="specialPrizePlaces" type="number" min="1" max="20" value="3" style="width:52px" onchange="saveSpecialPrizeConfig()"',
+    'id="specialPrizePlaces" type="number" min="1" max="20" step="1" value="3" style="width:52px" oninput="if(this.value!==\'\' &amp;&amp; this.validity.valid)saveSpecialPrizeConfig()" onchange="saveSpecialPrizeConfig()"',
 )
 html = replace_once(
     html,
