@@ -1,0 +1,28 @@
+name: B2 read-only provider diagnostic
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'workers/storage-resilience/probe-b2-readonly.py'
+      - 'workers/storage-resilience/test_probe_b2.py'
+      - '.github/workflows/b2-provider-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s workers/storage-resilience -p test_probe_b2.py
+  probe:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      CP_B2_PROBE_KEY_ID: ${{ secrets.CP_B2_PROBE_KEY_ID }}
+      CP_B2_PROBE_KEY: ${{ secrets.CP_B2_PROBE_KEY }}
+      CP_B2_PROBE_BUCKET_ID: ${{ secrets.CP_B2_PROBE_BUCKET_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 workers/storage-resilience/probe-b2-readonly.py
