@@ -237,6 +237,8 @@
     const isPairings = kind === 'pairings';
     const isStandings = kind === 'standings';
     const isPrizes = kind === 'prizes';
+    // Commit prize controls before either preview reads the configured places.
+    if (isPrizes && typeof saveSpecialPrizeConfig === 'function') saveSpecialPrizeConfig();
     const isDocument = ['general','program','regulations','participants'].includes(kind);
     const noSettings = isStandings || isPrizes || isDocument;
     const isTxt = format === 'txt';
