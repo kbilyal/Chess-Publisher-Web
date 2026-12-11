@@ -506,6 +506,12 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+.cp-pdf-player-notice .cp-pdf-name-fit {
+  display: block;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  line-height: calc(var(--cp-print-size, 11pt) * 1.18);
+}
 .cp-pdf-player-notice .cp-pdf-player-meta { gap: 1px 5px; }
 @media print {
   #screenPrintReport .cp-pdf-player-notice thead { display: table-header-group !important; }
