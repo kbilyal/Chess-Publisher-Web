@@ -208,6 +208,19 @@ try {
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   assert.equal(await startingButton.evaluate(element => element === document.activeElement), true);
+  // A new dialog restores the last selected fields even without printing.
+  await startingButton.click();
+  await dialog.waitFor();
+  assert.equal(await startingAgeTick.isChecked(),true);
+  assert.equal(await preview.getByRole('columnheader', { name: 'FIDE ID' }).count(),1);
+  await startingAgeTick.uncheck();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  await startingButton.click();
+  await dialog.waitFor();
+  assert.equal(await startingAgeTick.isChecked(),false,'Unchecked values also persist after cancel');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
   // Registration TXT is the existing Participants report, preserving its order and columns.
   await page.locator('#registration button[onclick="exportParticipantsTxt()"]').click();
   await dialog.waitFor();
@@ -353,6 +366,23 @@ try {
   assert.deepEqual(await preview.locator('.cp-pdf-round-summary span').allTextContents(),
     ['1 game', '1 recorded', '0 pending']);
   await verifyPrint('pairings-one-board.pdf', /Sofia Open - Pairings - Round 1/, { singlePage: true });
+  await dialog.getByText('Customize fields', { exact: true }).click();
+  await dialog.getByRole('checkbox', { name: 'Start number', exact: true }).uncheck();
+  await dialog.getByRole('checkbox', { name: 'Points before round', exact: true }).uncheck();
+  await dialog.getByRole('combobox', { name: 'Font', exact: true }).selectOption('Arial');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  await page.locator('#pairings button[onclick="openPairingsExportDialog(\\'pdf\\')"]').click();
+  await dialog.waitFor();
+  await dialog.getByText('Customize fields', { exact: true }).click();
+  assert.equal(await dialog.getByRole('checkbox', {name:'Start number',exact:true}).isChecked(),false);
+  assert.equal(await dialog.getByRole('checkbox', {name:'Points before round',exact:true}).isChecked(),false);
+  assert.equal(await dialog.getByRole('combobox', {name:'Font',exact:true}).inputValue(),'Arial');
+  assert.equal(await signOff.count(),1);
+  const rememberedPdfFields = await page.evaluate(() => JSON.parse(localStorage.getItem('cp.print.fields.pairings')));
+  assert.equal(rememberedPdfFields.sno,false);
+  assert.equal(rememberedPdfFields.points,false);
+  assert.equal(rememberedPdfFields.fontFamily,'Arial');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   const txtButton = page.locator('#pairings button[onclick="openPairingsExportDialog(\'txt\')"]');
@@ -523,6 +553,12 @@ try {
   assert.equal(await readFile(await ageDownload.path(),'utf8'),'\uFEFF'+ageExportText);
   await dialog.waitFor({state:'detached'});
 
+  await standingsTxtButton.click();
+  await dialog.waitFor();
+  assert.equal(await dialog.getByRole('checkbox',{name:'Age category',exact:true}).isChecked(),true,
+    'Standings TXT remembers the last report fields');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
   const standingsPdfButton = standingsExports.getByRole('button', { name: 'Export PDF', exact: true });
   await standingsPdfButton.click();
   await dialog.waitFor();
