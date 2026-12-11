@@ -38,6 +38,167 @@
     svg.append(path);
     return svg;
   };
+  // Dedicated round screen. The source rows and existing result controls
+  // remain the authoritative bridge; no pairing or persistence logic here.
+  function installRoundScreen(app) {
+    const page = document.getElementById('pairings');
+    const body = document.getElementById('livePairingsBody');
+    const sourceRound = document.getElementById('pairingsRound');
+    if (!page || !body || !sourceRound || page.querySelector('.cp-mf-round')) return;
+    const screen = make('section', 'cp-mf-round');
+    const top = make('div', 'cp-mf-round-top');
+    const roundLabel = make('label', 'cp-mf-round-field', 'Round');
+    const round = make('select', 'cp-mf-round-select');
+    round.setAttribute('aria-label', 'Round history');
+    roundLabel.append(round);
+    const advanced = make('button', 'cp-mf-round-advanced', 'Round tools');
+    advanced.type = 'button';
+    advanced.setAttribute('aria-expanded', 'false');
+    advanced.addEventListener('click', () => {
+      const open = page.classList.toggle('cp-mf-round-tools-open');
+      advanced.textContent = open ? 'Hide tools' : 'Round tools';
+      advanced.setAttribute('aria-expanded', String(open));
+    });
+    top.append(roundLabel, advanced);
+    const summary = make('div', 'cp-mf-round-summary');
+    summary.setAttribute('role', 'status');
+    const filter = make('div', 'cp-mf-round-filter');
+    const query = make('input', 'cp-mf-round-search');
+    query.type = 'search';
+    query.placeholder = 'Find board or player';
+    query.setAttribute('aria-label', 'Find board or player');
+    const missing = make('button', 'cp-mf-missing', 'Missing only');
+    missing.type = 'button';
+    missing.setAttribute('aria-pressed', 'false');
+    filter.append(query, missing);
+    const cards = make('div', 'cp-mf-board-list');
+    screen.append(top, summary, filter, cards);
+    page.prepend(screen);
+
+    function sourceRows() {
+      return Array.from(body.querySelectorAll('tr[data-board-index]'));
+    }
+    function cleanName(cell) {
+      return cell?.querySelector('.locked-player')?.textContent?.trim() || '';
+    }
+    function snapshot(row) {
+      return [row.dataset.boardIndex, row.querySelector('.board-cell')?.textContent?.trim(),
+        cleanName(row.querySelector('.white-player-cell')), cleanName(row.querySelector('.black-player-cell')),
+        row.querySelector('.result-display')?.textContent?.trim()].join('|');
+    }
+    function canEdit(row) {
+      if (!row?.isConnected || !page.classList.contains('active') || !phone.matches ||
+          !app.classList.contains('cp-mf-preview')) return false;
+      if (typeof isSelectedRoundEditable !== 'function' || !isSelectedRoundEditable()) return false;
+      if (typeof manualPairingMode !== 'undefined' && manualPairingMode) return false;
+      if (typeof getLivePairingBoards !== 'function' || typeof isRealPairingBoard !== 'function') return false;
+      const board = getLivePairingBoards()[Number(row.dataset.boardIndex)];
+      return Boolean(board && isRealPairingBoard(board));
+    }
+    let pending = false;
+    let lastSignature = '';
+    function render() {
+      pending = false;
+      if (!phone.matches || !page.classList.contains('active')) return;
+      const options = Array.from(sourceRound.options);
+      const optionSignature = JSON.stringify(options.map(o => [o.value,o.text,o.disabled]));
+      if (round.dataset.cpOptions !== optionSignature) {
+        round.replaceChildren(...options.map(o => {
+          const option = new Option(o.text,o.value);
+          option.disabled = o.disabled;
+          return option;
+        }));
+        round.dataset.cpOptions = optionSignature;
+      }
+      round.value = sourceRound.value;
+      round.disabled = sourceRound.disabled;
+      const rows = sourceRows();
+      const incomplete = rows.filter(row => row.querySelector('.result-display')?.classList.contains('result-empty')).length;
+      const onlyMissing = missing.getAttribute('aria-pressed') === 'true';
+      const needle = query.value.trim().toLocaleLowerCase();
+      const visible = rows.filter(row => {
+        if (onlyMissing && !row.querySelector('.result-display')?.classList.contains('result-empty')) return false;
+        return !needle || [row.querySelector('.board-cell')?.textContent,
+          cleanName(row.querySelector('.white-player-cell')), cleanName(row.querySelector('.black-player-cell'))]
+          .join(' ').toLocaleLowerCase().includes(needle);
+      });
+      const manual = typeof manualPairingMode !== 'undefined' && manualPairingMode;
+      page.classList.toggle('cp-mf-round-manual', Boolean(manual));
+      const editable = typeof isSelectedRoundEditable === 'function' && isSelectedRoundEditable();
+      summary.textContent = rows.length ? (rows.length-incomplete) + ' / ' + rows.length + ' results entered' +
+        (editable ? '' : ' · Read only') : 'No pairings for this round. Open Round tools to generate.';
+      // Re-render when the source DOM is replaced even if the data is identical.
+      const signature = JSON.stringify([sourceRound.value, editable, manual, needle, onlyMissing, rows.map(snapshot)]);
+      if (lastSignature === signature && visible.every((row,i) => cards.children[i]?._cpSourceRow === row)) return;
+      lastSignature = signature;
+      cards.replaceChildren();
+      if (!visible.length) {
+        cards.append(make('p','cp-mf-round-empty',rows.length ? 'No matching boards.' : 'Generate or select a round.'));
+        return;
+      }
+      visible.forEach(row => {
+        const card = make('article','cp-mf-board-card');
+        card._cpSourceRow = row;
+        const boardNo = row.querySelector('.board-cell')?.textContent?.trim() || '—';
+        const current = row.querySelector('.result-display');
+        const captured = snapshot(row);
+        const capturedRound = sourceRound.value;
+        const heading = make('div','cp-mf-board-head');
+        heading.append(make('strong',null,'Board '+boardNo),make('span','cp-mf-board-score',current?.textContent?.trim() || '—'));
+        const players = make('div','cp-mf-board-players');
+        ['white','black'].forEach(color => {
+          const block = make('div','cp-mf-board-player');
+          block.append(make('span','cp-mf-board-color',color === 'white' ? 'White' : 'Black'),
+            make('strong',null,cleanName(row.querySelector('.'+color+'-player-cell')) || '—'));
+          players.append(block);
+        });
+        card.append(heading,players);
+        if (canEdit(row)) {
+          const actions = make('div','cp-mf-board-actions');
+          ['1 : 0','½ : ½','0 : 1'].forEach((label,index) => {
+            const button = make('button','cp-mf-board-result',label);
+            button.type = 'button';
+            button.setAttribute('aria-label','Board '+boardNo+' result '+label);
+            button.addEventListener('click', () => {
+              // Fail closed on stale row, round switch, read-only or manual mode.
+              if (!canEdit(row) || sourceRound.value !== capturedRound || snapshot(row) !== captured) {
+                lastSignature = ''; render(); return;
+              }
+              row.click();
+              const original = page.querySelectorAll('aside.result-palette .result-main-action')[index];
+              if (!original || original.disabled || !row.classList.contains('live-selected')) return;
+              original.click();
+              lastSignature = ''; schedule();
+            });
+            actions.append(button);
+          });
+          card.append(actions);
+        }
+        cards.append(card);
+      });
+    }
+    function schedule() {
+      if (!pending) { pending = true; requestAnimationFrame(render); }
+    }
+    round.addEventListener('change', () => {
+      if (!sourceRound.disabled) {
+        sourceRound.value = round.value;
+        sourceRound.dispatchEvent(new Event('change', {bubbles:true}));
+      }
+      schedule();
+    });
+    query.addEventListener('input',schedule);
+    missing.addEventListener('click', () => {
+      const selected = missing.getAttribute('aria-pressed') !== 'true';
+      missing.setAttribute('aria-pressed',String(selected)); schedule();
+    });
+    new MutationObserver(schedule).observe(body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class']});
+    new MutationObserver(schedule).observe(sourceRound,{childList:true,subtree:true,attributes:true});
+    new MutationObserver(schedule).observe(page,{attributes:true,attributeFilter:['class']});
+    phone.addEventListener('change',schedule);
+    schedule();
+  }
+
   function start() {
     const app = document.getElementById('appWindow');
     const tabs = app?.querySelector(':scope > .tabs');
@@ -122,6 +283,7 @@
     }
     phone.addEventListener('change', sync);
     sync();
+    installRoundScreen(app);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(start, 0), { once: true });
   else setTimeout(start, 0);
