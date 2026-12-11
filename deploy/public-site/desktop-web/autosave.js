@@ -7,7 +7,7 @@
   const editableField = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([readonly]), textarea:not([readonly]), [contenteditable="true"]';
   const textField = 'input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], textarea';
   const registrationDraftFields = new Set([
-    'fideSearch', 'manualName', 'manualRating', 'manualFide', 'manualBirth', 'startingRankSearch'
+    'fideSearch', 'manualName', 'manualFirstName', 'manualRating', 'manualFide', 'manualBirth', 'startingRankSearch'
   ]);
   let timer;
   let running;

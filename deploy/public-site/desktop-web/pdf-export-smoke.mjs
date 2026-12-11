@@ -563,6 +563,18 @@ try {
     await setPrizeLimit(raw);
     await assertPrizeRows(limit,count);
   }
+  // Type a value, simulate a standings refresh while editing, then Generate.
+  const configurePrizes=page.locator('#standings').getByRole('button',{name:'Configure ▾',exact:true});
+  if (!(await prizeLimit.isVisible())) await configurePrizes.click();
+  await prizeLimit.waitFor({state:'visible'});
+  await prizeLimit.fill('4');
+  await page.evaluate(()=>renderSpecialPrizeSettings());
+  assert.equal(await prizeLimit.inputValue(),'4','A standings refresh must not overwrite the focused input');
+  await page.locator('#standings button[onclick="generateSpecialPrizes()"]').click();
+  await assertPrizeRows(4,4);
+  await prizeLimit.fill('2');
+  await page.locator('#standings button[onclick="generateSpecialPrizes()"]').click();
+  await assertPrizeRows(2,2);
   // Enable a second category via its UI and verify that the limit applies
   // independently to each category, not across the whole report.
   await page.locator('[data-prize-range="0"]').evaluate(input=>{

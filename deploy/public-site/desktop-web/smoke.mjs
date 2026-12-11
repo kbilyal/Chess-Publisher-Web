@@ -283,12 +283,19 @@ async function crossBrowserSaveOnly() {
   const disclosure = page.locator('.cp-reg-manual-collapse-btn');
   if (await disclosure.count() && await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
   await page.locator('#manualName').waitFor();
-  for (const name of ['Alpha One', 'Beta Two', 'Gamma Three', 'Delta Four']) {
-    await page.locator('#manualName').fill(name);
+  assert.equal(await page.locator('#manualFirstName').getAttribute('aria-label'),'First name');
+  for (const name of ['Alpha, One', 'Beta, Two', 'Gamma, Three', 'Delta, Four']) {
+    const [last,first]=name.split(', ');
+    await page.locator('#manualName').fill(last);
+    await page.locator('#manualFirstName').fill(first);
     await page.locator('#manualAddPlayerBtn').click();
     await page.waitForFunction(expected => getCurrentTournament().players.some(p => p.name === expected), name);
+    assert.equal(await page.locator('#manualFirstName').inputValue(),'');
     await page.evaluate(() => cpFlushPersistence());
   }
+  assert.deepEqual(await page.evaluate(()=>parseRegistrationCsvPlayers(
+    'Last name;First name;Rating\nVan der Berg;Anna Maria;1800\nИванов;Иван;1500'
+  ).players.map(p=>p.name)),['Van der Berg, Anna Maria','Иванов, Иван']);
   assert.equal(await page.evaluate(() => typeof window.showSaveFilePicker), 'undefined',
     'This gate must exercise the browser without a native save picker.');
   await page.locator('#fileMenuRoot > .menu-button').click();
@@ -306,7 +313,7 @@ async function crossBrowserSaveOnly() {
   assert.equal(await download.failure(), null);
   const file = await download.path();
   const backup = JSON.parse(readFileSync(file, 'utf8'));
-  const names = ['Alpha One', 'Beta Two', 'Gamma Three', 'Delta Four'].sort();
+  const names = ['Alpha, One', 'Beta, Two', 'Gamma, Three', 'Delta, Four'].sort();
   assert.equal(backup.currentTournament, 'Browser workflow test');
   assert.deepEqual(backup.data.tournaments[backup.currentTournament].players.map(p => p.name).sort(), names);
   assert.equal(backup.telegramGlobal?.token, undefined);
