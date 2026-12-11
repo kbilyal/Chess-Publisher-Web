@@ -465,16 +465,17 @@ async function auditSpecialPrizes(label) {
     for(let i=0;i<groups.length;i++){
       // Independent category competition ranks: count eligible players
       // whose overall sporting rank is strictly better.
-      const expected=groups[i].map(p=>({...p,place:1+groups[i].filter(q=>q.rank<p.rank).length}))
-        .filter(p=>p.place<=test.config.places);
+      const ranked=groups[i].map(p=>({...p,place:1+groups[i].filter(q=>q.rank<p.rank).length}));
+      const candidates=ranked.filter(p=>p.place<=test.config.places);
+      const expected=ranked.slice(0,test.config.places);
       const actual=test.groups[i];
       assert.deepEqual(ids(actual.players),ids(expected),label+' '+actual.name);
       assert.deepEqual(actual.players.map(p=>p.place),expected.map(p=>p.place),label+' category places');
-      assert.equal(actual.cutoffTie,expected.length>test.config.places,label+' cutoff warning');
+      assert.equal(actual.cutoffTie,candidates.length>test.config.places,label+' cutoff warning');
       assert.equal(Boolean(actual.note),actual.cutoffTie);
       stats.prizeChecks=(stats.prizeChecks||0)+1;
       if(actual.cutoffTie){
-        (stats.prizeObservations||=[]).push({label,category:actual.name,issue:'shared overall rank straddles prize cutoff; all candidates retained',rank:expected.at(-1).rank});
+        (stats.prizeObservations||=[]).push({label,category:actual.name,issue:'shared overall rank straddles prize cutoff; display capped and omission warned',rank:expected.at(-1).rank});
       }
     }
   };
@@ -522,20 +523,20 @@ async function auditPrizeBoundaries() {
     const one=get();
     return {all,one};
   });
-  const actual=result.all.map(g=>g.ids.sort((a,b)=>a-b));
+  const actual=result.all.map(g=>[...g.ids].sort((a,b)=>a-b));
   assert.deepEqual(actual,[[1],[2,3],[5],[6,8],[1,3,4,5,8],[2,3,7,8],[5],[1,2,7,8]]);
   stats.prizeChecks=(stats.prizeChecks||0)+8;
   const shared=result.all.filter(g=>g.ids.length>1&&g.ranks.every(r=>r===g.ranks[0]));
   assert.ok(shared.length>0,'Expected exact sporting ties in prize boundary fixture');
   for(let i=0;i<result.all.length;i++){
     const all=result.all[i], one=result.one[i];
-    assert.deepEqual(one.ids,all.ids,'All exact-tied candidates remain visible');
+    assert.deepEqual(one.ids,all.ids.slice(0,1),'The configured row limit applies even to exact ties');
     assert.ok(one.places.every(place=>place===1),'All exact-tied candidates share category first');
     assert.equal(one.cutoffTie,all.ids.length>1);
     assert.equal(Boolean(one.note),one.cutoffTie);
   }
   stats.prizeChecks+=8;
-  (stats.prizeObservations||=[]).push({label:'8-player exact tie fixture',issue:'all tied candidates retained with explicit cutoff warnings; overlapping awards remain independent',categories:shared.map(g=>g.name)});
+  (stats.prizeObservations||=[]).push({label:'8-player exact tie fixture',issue:'strict row cap with explicit cutoff warnings; overlapping awards remain independent',categories:shared.map(g=>g.name)});
   console.log('Special prize exact tie and rating/age boundary fixture:',JSON.stringify(result));
   saveEvidence('prize-boundaries',result);
 }
