@@ -564,6 +564,9 @@ try {
     await assertPrizeRows(limit,count);
   }
   // Type a value, simulate a standings refresh while editing, then Generate.
+  const configurePrizes=page.locator('#standings').getByRole('button',{name:'Configure ▾',exact:true});
+  if (!(await prizeLimit.isVisible())) await configurePrizes.click();
+  await prizeLimit.waitFor({state:'visible'});
   await prizeLimit.fill('4');
   await page.evaluate(()=>renderSpecialPrizeSettings());
   assert.equal(await prizeLimit.inputValue(),'4','A standings refresh must not overwrite the focused input');
