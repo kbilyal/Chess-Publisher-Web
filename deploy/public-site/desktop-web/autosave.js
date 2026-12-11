@@ -12,6 +12,7 @@
   let timer;
   let running;
   let retryDelay = 2500;
+  let retryNotBefore = 0;
   let authBlocked = false;
   let exclusivePending = 0;
   let inboundRunning = false;
@@ -55,7 +56,8 @@
   function schedule(delay = 500) {
     if (!pending.size || authBlocked || !automaticEnabled()) return;
     clearTimeout(timer);
-    timer = setTimeout(flush, delay);
+    // New edits must not cancel an active provider failure backoff.
+    timer = setTimeout(flush, Math.max(delay, retryNotBefore - Date.now(), 0));
   }
 
   function enqueue(snapshot) {
@@ -160,19 +162,22 @@
     }
     if (retry) {
       setCloudStatus('Saved locally · Cloud save pending', 'pending');
+      retryNotBefore = Date.now() + retryDelay;
       schedule(retryDelay);
       retryDelay = Math.min(60000, retryDelay * 2);
       return true;
     }
     retryDelay = 2500;
+    retryNotBefore = 0;
     if (pending.size) setCloudStatus('Cloud save pending', 'pending');
     else setCloudStatus('Saved to private Cloud', 'ok');
     if (pending.size) schedule(250);
     return false;
   }
 
-  function flush() {
+  function flush({ force = false } = {}) {
     if (running || authBlocked || exclusivePending > 0 || !pending.size || !automaticEnabled()) return running;
+    if (!force && Date.now() < retryNotBefore) { schedule(); return; }
     clearTimeout(timer);
     running = saveBatch().finally(() => { running = undefined; });
     return running;
@@ -293,11 +298,11 @@
       Number(queued.tournament.cloud.baseRevision) < revision) pending.delete(name);
     if (blocked.get(name)?.internalId === internalId) blocked.delete(name);
   };
-  window.cpWebFlushAutosave = async () => {
+  window.cpWebFlushAutosave = async ({ respectBackoff = false } = {}) => {
     for (let pass = 0; pass < 5; pass++) {
       while (running) await running;
-      if (authBlocked || !pending.size || !automaticEnabled() || !navigator.onLine || window.__cpOnlineCloudBusy) break;
-      const hadRetry = await flush();
+      if (authBlocked || !pending.size || !automaticEnabled() || !navigator.onLine || window.__cpOnlineCloudBusy || (respectBackoff && Date.now() < retryNotBefore)) break;
+      const hadRetry = await flush({ force: !respectBackoff });
       if (hadRetry || !pending.size) break;
     }
   };
@@ -308,7 +313,7 @@
     } else if (typeof window.cpFlushPersistence === 'function') {
       await window.cpFlushPersistence().catch(() => {});
     }
-    await window.cpWebFlushAutosave();
+    await window.cpWebFlushAutosave({ respectBackoff: true });
     return true;
   };
 
@@ -316,7 +321,7 @@
   // same exclusive, revision-guarded Cloud pipeline used by the chief arbiter.
   async function receiveRemoteChanges({ onLoad = refreshOnLoadPending } = {}) {
     const allowed = () => !authBlocked && navigator.onLine;
-    if (inboundRunning || !allowed() || Date.now() < nextReceiveAttempt
+    if (inboundRunning || !allowed() || Date.now() < Math.max(nextReceiveAttempt, retryNotBefore)
       || !data?.tournaments?.[data.currentTournament]?.cloud?.cloudTournamentId
       || document.visibilityState === 'hidden' || running || exclusivePending > 0
       || window.__cpOnlineCloudBusy || !window.cpWebProbeRemoteRevision || !window.cpWebReceiveRemoteRevision) return;
@@ -397,6 +402,9 @@
   window.cpWebRefreshOpenTournament = refreshOpenTournament;
   window.addEventListener('online', () => {
     retryDelay = 2500;
+    // Network recovery is allowed to retry, but ordinary UI actions cannot
+    // repeatedly bypass the failed-storage cooldown.
+    retryNotBefore = 0;
     nextReceiveAttempt = 0;
     schedule(0);
     void receiveRemoteChanges();
