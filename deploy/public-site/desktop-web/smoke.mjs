@@ -523,6 +523,21 @@ try {
   const mergedStatus=page.locator('#roundControlLog > #cpRoundLogChessResults');
   await mergedStatus.waitFor({state:'attached'});
   assert.equal(await mergedStatus.count(),1);
+  const roundLog=page.locator('#roundControlLog');
+  const roundSection=roundLog.locator(':scope > .cp-ws-log-round-section');
+  const participationSection=roundLog.locator(':scope > .cp-ws-log-participation');
+  await roundSection.waitFor({state:'attached'});
+  assert.match(await roundSection.textContent(),/Generate:/);
+  assert.match(await participationSection.textContent(),/Not paired \/ BYE/);
+  const expandLog=page.locator('#cpRoundLogExpand');
+  assert.equal(await expandLog.getAttribute('aria-expanded'),'false');
+  const compactHeight=await roundLog.evaluate(el=>el.clientHeight);
+  await expandLog.click();
+  assert.equal(await expandLog.getAttribute('aria-expanded'),'true');
+  assert.ok(await roundLog.evaluate(el=>el.clientHeight)>compactHeight);
+  await expandLog.click();
+  assert.equal(await expandLog.getAttribute('aria-expanded'),'false');
+  assert.equal(await roundLog.evaluate(el=>el.clientHeight),compactHeight);
   await page.evaluate(()=>{
     document.getElementById('crXmlInterfaceStatus').textContent='Published';
     document.getElementById('crXmlInterfaceStatus').className='crxml-status ready';
@@ -540,6 +555,10 @@ try {
   await page.evaluate(()=>window.cpRefreshRoundControlLog());
   await page.waitForFunction(()=>document.querySelector('#roundControlLog > #cpRoundLogChessResults')?.textContent.includes('TNR 123456'));
   assert.equal(await mergedStatus.count(),1);
+  assert.equal(await roundSection.count(),1);
+  assert.equal(await participationSection.count(),1);
+  assert.match(await roundSection.textContent(),/Generate:/);
+  assert.match(await participationSection.textContent(),/Absent \/ Not Paired/);
   await page.evaluate(()=>{
     const status=document.getElementById('crXmlInterfaceStatus');
     status.textContent='Attention';
