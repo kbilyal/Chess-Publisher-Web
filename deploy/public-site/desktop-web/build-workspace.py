@@ -1032,14 +1032,18 @@ html = replace_once(
       if(!persistenceReady){
         throw new Error("Tournament storage is not available. TNR creation was cancelled so no Chess-Results number is consumed.");
       }''',
-    '      await window.cpWebSyncPublicationCheckpoint(t);',
+    '''      chessResultsLog("Confirming private Cloud before requesting a new TNR…");
+      await window.cpWebSyncPublicationCheckpoint(t);''',
 )
 html = replace_once(
     html,
     '    await chessResultsLocalJson("/chessresults/publish",{key:cr.key,xml:built.xml});',
-    '''    await window.cpWebSyncPublicationCheckpoint(t);
+    '''    chessResultsLog("Confirming the exact tournament revision in private Cloud before sending XML…");
+    const confirmedPublicationRevision=await window.cpWebSyncPublicationCheckpoint(t);
+    chessResultsLog(`Private Cloud confirmed revision r${confirmedPublicationRevision}. Sending XML to Chess-Results TNR ${cr.key}…`,"ok");
     await chessResultsLocalJson("/chessresults/publish",{key:cr.key,xml:built.xml});
-    published=true;''',
+    published=true;
+    chessResultsLog("Chess-Results accepted the XML. Saving the publication receipt to private Cloud…","ok");''',
 )
 html = replace_once(
     html,
@@ -1060,7 +1064,7 @@ html = replace_once(
     const hasSavedKey=/^\d+$/.test(String(cr.key||""));''',
     r'''    const message=err?.message||String(err);
     if(published){
-      const notice="Chess-Results accepted the upload. The publication details are waiting for private Cloud sync. Use Pairings → SYNC to confirm them. "+message;
+      const notice="Chess-Results accepted the upload. The publication details are waiting for private Cloud sync. Automatic Cloud save will retry when available (enable AutoSave & Sync if paused). Do not request a new TNR. "+message;
       publicationMessage=[notice,"warn"];
       setStatus(notice);
       return;
