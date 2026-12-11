@@ -4718,3 +4718,29 @@ button[onclick*="showFideComplianceLog"],
     width: fit-content !important;
   }
 }
+
+/* Unified round console: presentation only; existing diagnostic nodes stay intact. */
+#pairings .cp-ws-round-log .cp-ws-card-header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#pairings .cp-ws-round-log .cp-ws-log-expand { font-size:11px; font-weight:600; line-height:1.2; padding:5px 9px; min-height:28px; flex:none; }
+#pairings .cp-ws-round-log #roundControlLog {
+  height: 224px; max-height: 224px; padding: 10px 12px;
+  font-size: 12px; line-height: 1.55; border-color:#334155;
+  overflow: auto; overflow-wrap:anywhere; scrollbar-gutter:stable;
+  overscroll-behavior:contain;
+}
+#pairings #roundControlLog .cp-ws-log-section-title {
+  display:block; font:600 11px/1.35 system-ui,sans-serif; text-transform:uppercase;
+  letter-spacing:.06em; color:#b6c8dd; margin:0 0 5px;
+}
+#pairings #roundControlLog :is(.cp-ws-log-round-section,.cp-ws-round-cr-status,.cp-ws-log-participation) { min-width:0; margin:0; padding:0; }
+#pairings #roundControlLog :is(.cp-ws-round-cr-status,.cp-ws-log-participation) { border:0; border-top:1px solid #334155; padding-top:9px; margin-top:9px; }
+#pairings #roundControlLog .cp-ws-round-cr-meta { color:#b6c8dd; font-size:11px; }
+#pairings #roundControlLog .cp-ws-round-cr-meta:empty { display:none; }
+#pairings #roundControlLog .cp-ws-round-cr-recent { margin-top:4px; font-size:11px; }
+#pairings #roundControlLog .cp-log-muted { color:#aab8ca; }
+#pairings .cp-ws-round-log.cp-ws-log-expanded #roundControlLog { height: min(440px, 55vh); max-height: min(440px, 55vh); }
+@media (max-width: 760px) {
+  #pairings aside.result-palette.cp-ws-palette-expanded .cp-ws-round-log #roundControlLog { height:156px; max-height:156px; font-size:11px; padding:8px 10px; }
+  #pairings aside.result-palette.cp-ws-palette-expanded .cp-ws-round-log.cp-ws-log-expanded #roundControlLog { height:min(300px,38vh); max-height:min(300px,38vh); }
+  #pairings .cp-ws-round-log .cp-ws-log-expand { min-height:36px; }
+}
