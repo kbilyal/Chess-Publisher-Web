@@ -335,6 +335,128 @@
     schedule();
   }
 
+  // Standings are a read-only projection of the authoritative ranking table.
+  // Never recalculate, round, reorder, or infer a rank or tie-break here.
+  function installStandingsScreen(app) {
+    const page = document.getElementById('standings');
+    const body = document.getElementById('finalStandingsBody');
+    const head = document.getElementById('finalStandingsHead');
+    if (!page || !body || !head || page.querySelector('.cp-mf-standings')) return;
+    const screen = make('section','cp-mf-standings');
+    const toolbar = make('div','cp-mf-standing-tools');
+    const print = make('button','cp-mf-standing-print','PDF / Print');
+    const tools = make('button','cp-mf-standing-advanced','Ranking tools');
+    print.type = tools.type = 'button';
+    tools.setAttribute('aria-expanded','false');
+    tools.addEventListener('click',()=>{
+      const open = page.classList.toggle('cp-mf-standing-tools-open');
+      tools.setAttribute('aria-expanded',String(open));
+      tools.textContent = open ? 'Hide tools' : 'Ranking tools';
+    });
+    print.addEventListener('click',()=>{
+      if (!phone.matches || !page.classList.contains('active') || !app.classList.contains('cp-mf-preview')) return;
+      const original = page.querySelector('button[onclick*="printReport(\'standings\')"]');
+      if (original && !original.disabled) original.click();
+    });
+    toolbar.append(print,tools);
+    const summary = make('div','cp-mf-standing-summary');
+    summary.setAttribute('role','status');
+    const search = make('input','cp-mf-standing-search');
+    search.type = 'search';
+    search.placeholder = 'Find player or rank';
+    search.setAttribute('aria-label','Find player or rank');
+    const list = make('div','cp-mf-standing-list');
+    screen.append(toolbar,summary,search,list);
+    page.prepend(screen);
+
+    function value(cell) { return cell?.textContent?.trim() || ''; }
+    function rowData(row) { return Array.from(row.cells).map(value); }
+    function rowSignature(row) { return JSON.stringify(rowData(row)); }
+    let pending = false;
+    let last = '';
+    function schedule() {
+      if (!pending) { pending = true; requestAnimationFrame(render); }
+    }
+    function render() {
+      pending = false;
+      if (!phone.matches || !page.classList.contains('active')) return;
+      const headers = Array.from(head.querySelectorAll('tr:last-child th')).map(value);
+      const rows = Array.from(body.rows).filter(row=>row.cells.length === headers.length &&
+        row.cells.length >= 6 && row.querySelector('.final-name-col') && row.querySelector('.final-points'));
+      const needle = search.value.trim().toLocaleLowerCase();
+      const visible = rows.filter(row=>!needle || [value(row.querySelector('.final-place')),value(row.querySelector('.final-name-col'))]
+        .join(' ').toLocaleLowerCase().includes(needle));
+      const state = document.getElementById('standingsStateLine');
+      const title = document.getElementById('standingsMainTitle');
+      summary.textContent = [title?.textContent?.trim(),state?.textContent?.trim(),visible.length+' of '+rows.length+' players'].filter(Boolean).join(' · ');
+      const tournament = typeof getCurrentTournament==='function' ? getCurrentTournament() : null;
+      const key = JSON.stringify([headers,needle,visible.map(rowData)]);
+      if (key===last && visible.length===list.querySelectorAll('.cp-mf-standing-card').length &&
+          visible.every((row,index)=>list.children[index]?._cpSourceRow===row)) return;
+      last = key;
+      list.replaceChildren();
+      if (!visible.length) {
+        list.append(make('p','cp-mf-round-empty',rows.length?'No matching players.':'No standings available.'));
+        return;
+      }
+      visible.forEach(row=>{
+        const captured = rowSignature(row);
+        const card = make('article','cp-mf-standing-card');
+        card._cpSourceRow = row;
+        const rank = value(row.querySelector('.final-place'));
+        const name = value(row.querySelector('.final-name-col'));
+        const score = value(row.querySelector('.final-points'));
+        const top = make('div','cp-mf-standing-head');
+        const rankBox = make('div','cp-mf-standing-rank',rank);
+        rankBox.setAttribute('aria-label','Rank '+rank);
+        const player = make('div','cp-mf-standing-player');
+        player.append(make('strong',null,name));
+        const meta = Array.from(row.cells).slice(2,5).map(value).filter(v=>v && v!=='—');
+        player.append(make('span','cp-mf-standing-meta',meta.join(' · ')));
+        const points = make('div','cp-mf-standing-points');
+        points.append(make('strong',null,score),make('span',null,'Points'));
+        top.append(rankBox,player,points);
+        card.append(top);
+        // Keep the original configured tie-break order and text representation,
+        // including shared places, blank cells and nonnumeric values.
+        const ties = Array.from(row.cells).map((cell,index)=>({cell,index})).filter(({cell})=>cell.classList.contains('final-tie'));
+        if (ties.length) {
+          const grid = make('div','cp-mf-standing-ties');
+          ties.forEach(({cell,index})=>{
+            const item = make('div','cp-mf-standing-tie');
+            item.append(make('span',null,headers[index]),make('strong',null,value(cell)));
+            grid.append(item);
+          });
+          card.append(grid);
+        }
+        const history = make('button','cp-mf-standing-history','Games by round');
+        history.type='button';
+        history.setAttribute('aria-label','Games by round for '+name);
+        history.disabled=typeof row.ondblclick!=='function';
+        history.addEventListener('click',()=>{
+          if (!phone.matches || !page.classList.contains('active') || !app.classList.contains('cp-mf-preview') ||
+              !row.isConnected || getCurrentTournament()!==tournament || rowSignature(row)!==captured) {
+            last=''; schedule(); return;
+          }
+          row.dispatchEvent(new MouseEvent('dblclick',{bubbles:false,cancelable:true}));
+        });
+        card.append(history);
+        list.append(card);
+      });
+    }
+    search.addEventListener('input',schedule);
+    const observer = new MutationObserver(schedule);
+    observer.observe(body,{childList:true,subtree:true,characterData:true});
+    observer.observe(head,{childList:true,subtree:true,characterData:true});
+    for (const id of ['standingsStateLine','standingsMainTitle']) {
+      const node = document.getElementById(id);
+      if (node) observer.observe(node,{childList:true,subtree:true,characterData:true});
+    }
+    observer.observe(page,{attributes:true,attributeFilter:['class']});
+    phone.addEventListener('change',schedule);
+    schedule();
+  }
+
   function start() {
     const app = document.getElementById('appWindow');
     const tabs = app?.querySelector(':scope > .tabs');
@@ -421,6 +543,7 @@
     sync();
     installRoundScreen(app);
     installPlayersScreen(app);
+    installStandingsScreen(app);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(start, 0), { once: true });
   else setTimeout(start, 0);
