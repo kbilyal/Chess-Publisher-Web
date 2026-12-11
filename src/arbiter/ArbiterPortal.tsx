@@ -196,6 +196,7 @@ export const ArbiterPortal: React.FC = () => {
   const overwriteApprovalsRef = useRef<Record<string, OverwriteApproval>>({});
   const observedResultsRef = useRef<Record<string, ResultObservation> | null>(null);
   const ownResultWritesRef = useRef<Record<string, string>>({});
+  const acceptedViewRef = useRef<ArbiterTournamentView | null>(null);
   const loadInFlightRef = useRef(false);
   const pollFailuresRef = useRef(0);
   const nextPollAtRef = useRef(0);
@@ -222,6 +223,9 @@ export const ArbiterPortal: React.FC = () => {
   }, [activeRound, busy, drafts, followNewestRound, newestRound, overwriteConfirmation, view]);
 
   const acceptTournamentView = (next: ArbiterTournamentView) => {
+    const previous = acceptedViewRef.current;
+    if (previous?.id === next.id && previous.revision > next.revision) return;
+    acceptedViewRef.current = next;
     setView(current => current?.id === next.id && current.revision > next.revision ? current : next);
   };
 
@@ -231,8 +235,20 @@ export const ArbiterPortal: React.FC = () => {
     loadInFlightRef.current = true;
     if (!quiet) setBusy(true);
     try {
-      const response = await arbiterApi.tournament(token);
+      const known = quiet && pollFailuresRef.current === 0 ? acceptedViewRef.current : null;
+      const response = known ? await arbiterApi.pollTournament(token, known) : await arbiterApi.tournament(token);
       if (sessionTokenRef.current !== token) return;
+      if (response?.unchanged === true) {
+        if (response.ok !== true || !known || !response.session?.name || response.tournament?.id !== known.id ||
+            response.tournament.revision !== known.revision) {
+          throw new Error('Cloud returned an invalid unchanged-revision response.');
+        }
+        pollFailuresRef.current = 0;
+        nextPollAtRef.current = 0;
+        setSessionName(response.session.name);
+        setRefreshState('live');
+        return known;
+      }
       if (response?.ok !== true || !response.session?.name || !response.tournament?.id ||
           !Number.isSafeInteger(response.tournament.revision) || !Array.isArray(response.tournament.players) ||
           !response.tournament.pairings?.liveBoards) {
@@ -264,6 +280,7 @@ export const ArbiterPortal: React.FC = () => {
         setDiscardedDrafts(false);
         setExternalResultNotices([]);
         setSessionToken('');
+        acceptedViewRef.current = null;
         setView(null);
         setMessage('Session is no longer valid. Rejoin using your name. Unsent results are kept in this tab; if the invitation was revoked, ask the organizer for a new QR code.');
       } else if (!quiet) {
