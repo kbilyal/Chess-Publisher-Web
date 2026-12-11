@@ -72,3 +72,9 @@ test('refuses missing guards or unknown Worker baseline', () => {
   assert.throws(() => patched(fixture.replace('arbiter_snapshot_b2_v1', 'missing')), /Missing protected baseline/);
   assert.throws(() => patched(fixture.replace('row.archived_at', 'false')), /substring not found/);
 });
+
+test('supports a Worker bundled inside a module wrapper', () => {
+  const indented = fixture.split('\n').map(line => line ? '  ' + line : line).join('\n');
+  const source = '(() => {\n' + indented + '\n})();';
+  assert.match(patched(source), /arbiter_conditional_snapshot_read_v1/);
+});
