@@ -4,6 +4,7 @@ Arbiter GET handler. Do not deploy until the live Worker baseline and browser
 client contract have been verified. No revision/write logic is changed."""
 from pathlib import Path
 import sys
+import re
 
 MARKER = "arbiter_conditional_snapshot_read_v1"
 ANCHOR = """  const tournament = await buildRestrictedArbiterTournament(env, row);
@@ -39,19 +40,29 @@ def patch(source):
                    "private_cloud_sync_lineage_v1"):
         if marker not in source:
             raise ValueError(f"Missing protected baseline marker: {marker}")
-    start = source.index("async function getArbiterTournament(")
-    end = source.index("\nasync function ", start + 1)
+    matches = list(re.finditer(r"(?m)^([ \t]*)async function getArbiterTournament\(", source))
+    if len(matches) != 1:
+        raise ValueError("Expected exactly one Arbiter GET handler")
+    match = matches[0]
+    indent = match.group(1)
+    start = match.start()
+    closing = re.search(r"(?m)^" + re.escape(indent) + r"\}[;]?\s*$", source[match.end():])
+    if not closing:
+        raise ValueError("Unable to delimit Arbiter GET handler")
+    end = match.end() + closing.end()
     body = source[start:end]
-    if body.count(ANCHOR) != 1:
+    anchor = "".join(indent + line if line.strip() else line for line in ANCHOR.splitlines(keepends=True))
+    insert = "".join(indent + line if line.strip() else line for line in INSERT.splitlines(keepends=True))
+    if body.count(anchor) != 1:
         raise ValueError("Unexpected Arbiter GET implementation")
-    prefix = body[:body.index(ANCHOR)]
+    prefix = body[:body.index(anchor)]
     ordered = ["await arbiterSessionFromBearer(request, env)",
                "await cloudTournamentForOrganizer(env, session.organizer_id, session.tournament_id)",
                "row.archived_at"]
     positions = [prefix.index(marker) for marker in ordered]
     if positions != sorted(positions):
         raise ValueError("Authentication and archive guard order changed")
-    body = body.replace(ANCHOR, INSERT + ANCHOR, 1)
+    body = body.replace(anchor, insert + anchor, 1)
     return source[:start] + body + source[end:]
 
 if __name__ == "__main__":
