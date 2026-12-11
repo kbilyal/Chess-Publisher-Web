@@ -497,8 +497,10 @@
       d.remove();
       trigger?.focus();
     }, { once: true });
-    // Public notice is the default even when legacy arbiter settings were saved.
-    write(isPairings && !isTxt ? {...saved, board:true, sno:true, rating:true, points:true, signOff:false, arbiterResultSpace:false} : saved);
+    // Public notice is the default; preserve an explicitly saved arbiter
+    // sign-off preference and use it to migrate older arbiter print settings.
+    write(isPairings && !isTxt ? {...defaults, ...saved, board:true, sno:true, rating:true, points:true,
+      arbiterResultSpace:Boolean(saved.arbiterResultSpace ?? saved.signOff)} : saved);
     document.body.append(d);
     d.showModal();
     draw();
