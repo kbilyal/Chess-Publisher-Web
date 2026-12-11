@@ -39,7 +39,7 @@ test('provider failure cooldown survives edits and explicit pairing checkpoint; 
   assert.deepEqual(writes, ['first']);
   now += 100;
   queue('newest');
-  await window.cpWebFlushAutosave();
+  await window.cpWebFlushAutosave({ respectBackoff: true });
   await window.cpWebFlushPairingNow();
   await intervals[0]();
   assert.deepEqual(writes, ['first'], 'New edits and pairing checkpoints cannot defeat backoff.');
