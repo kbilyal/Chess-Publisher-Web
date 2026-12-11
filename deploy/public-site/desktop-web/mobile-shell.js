@@ -143,6 +143,10 @@
         const current = row.querySelector('.result-display');
         const captured = snapshot(row);
         const capturedRound = sourceRound.value;
+        const capturedTournament = typeof getCurrentTournament === 'function' ? getCurrentTournament() : null;
+        const capturedBoard = typeof getLivePairingBoards === 'function' ? getLivePairingBoards()[Number(row.dataset.boardIndex)] : null;
+        const capturedGame = capturedBoard ? JSON.stringify([capturedBoard.board,capturedBoard.whiteKey,capturedBoard.blackKey,capturedBoard.result]) : '';
+
         const heading = make('div','cp-mf-board-head');
         heading.append(make('strong',null,'Board '+boardNo),make('span','cp-mf-board-score',current?.textContent?.trim() || '—'));
         const players = make('div','cp-mf-board-players');
@@ -161,7 +165,10 @@
             button.setAttribute('aria-label','Board '+boardNo+' result '+label);
             button.addEventListener('click', () => {
               // Fail closed on stale row, round switch, read-only or manual mode.
-              if (!canEdit(row) || sourceRound.value !== capturedRound || snapshot(row) !== captured) {
+              const liveBoard = typeof getLivePairingBoards === 'function' ? getLivePairingBoards()[Number(row.dataset.boardIndex)] : null;
+              const liveGame = liveBoard ? JSON.stringify([liveBoard.board,liveBoard.whiteKey,liveBoard.blackKey,liveBoard.result]) : '';
+              if (!canEdit(row) || sourceRound.value !== capturedRound || snapshot(row) !== captured ||
+                  getCurrentTournament() !== capturedTournament || liveBoard !== capturedBoard || liveGame !== capturedGame) {
                 lastSignature = ''; render(); return;
               }
               row.click();
