@@ -231,6 +231,11 @@ export const ArbiterPortal: React.FC = () => {
     try {
       const response = await arbiterApi.tournament(token);
       if (sessionTokenRef.current !== token) return;
+      if (response?.ok !== true || !response.session?.name || !response.tournament?.id ||
+          !Number.isSafeInteger(response.tournament.revision) || !Array.isArray(response.tournament.players) ||
+          !response.tournament.pairings?.liveBoards) {
+        throw new Error('Cloud returned incomplete tournament data. Retrying connection safely.');
+      }
       acceptTournamentView(response.tournament);
       setSessionName(response.session.name);
       setRefreshState('live');
@@ -241,13 +246,16 @@ export const ArbiterPortal: React.FC = () => {
       setRefreshState('stale');
       if (error?.status === 401 || error?.status === 403) {
         safeRemoveStorage(localStorage, storageKey);
-        safeRemoveStorage(typeof sessionStorage !== 'undefined' ? sessionStorage : undefined, draftsStorageKey);
-        setDrafts({});
+        // Keep invitation-scoped drafts until a newly authorized session can
+        // validate their exact round, board and player identities against Cloud.
+        overwriteApprovalsRef.current = {};
+        ownResultWritesRef.current = {};
+        setOverwriteConfirmation(null);
         setDiscardedDrafts(false);
         setExternalResultNotices([]);
         setSessionToken('');
         setView(null);
-        setMessage('This Arbiter Access session is no longer valid. Ask the organizer for a new QR code.');
+        setMessage('Session is no longer valid. Rejoin using your name. Unsent results are kept in this tab; if the invitation was revoked, ask the organizer for a new QR code.');
       } else if (!quiet) {
         setMessage(error?.message || 'Could not synchronize the tournament.');
       }
@@ -376,6 +384,9 @@ export const ArbiterPortal: React.FC = () => {
     setMessage('');
     try {
       const response = await arbiterApi.join(accessCode, name.trim(), deviceId());
+      if (response?.ok !== true || !response.sessionToken?.trim() || !response.session?.name || !response.tournament?.id) {
+        throw new Error('Cloud did not confirm the guest login. Please try joining again.');
+      }
       try {
         localStorage.setItem(storageKey, response.sessionToken);
       } catch {}
