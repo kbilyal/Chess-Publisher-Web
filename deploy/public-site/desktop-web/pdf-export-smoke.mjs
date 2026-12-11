@@ -372,7 +372,7 @@ try {
   await dialog.getByRole('combobox', { name: 'Font', exact: true }).selectOption('Arial');
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
-  await page.locator('#pairings button[onclick="openPairingsExportDialog(\\'pdf\\')"]').click();
+  await page.locator('#pairings button[onclick="openPairingsExportDialog(\'pdf\')"]').click();
   await dialog.waitFor();
   await dialog.getByText('Customize fields', { exact: true }).click();
   assert.equal(await dialog.getByRole('checkbox', {name:'Start number',exact:true}).isChecked(),false);
