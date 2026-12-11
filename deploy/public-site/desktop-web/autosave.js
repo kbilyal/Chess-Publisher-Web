@@ -19,6 +19,7 @@
   let nextReceiveAttempt = 0;
   let receiveRetryDelay = receiveInterval;
   let refreshOnLoadPending = false;
+  let receiveUnconfirmed = false;
   let editedField;
   let showedConflict = false;
   let statusState = 'ok';
@@ -36,6 +37,11 @@
       value = 'Cloud changes need review · Click to resolve';
       state = 'conflict';
       showedConflict = true;
+    }
+    // A confirmed local save is not proof that this browser received the head.
+    if (receiveUnconfirmed && state === 'ok') {
+      value = 'Cloud refresh pending · Retrying automatically';
+      state = 'pending';
     }
     statusState = state;
     const status = document.getElementById('cpWebCloudSaveStatus');
@@ -328,10 +334,13 @@
     if (window.cpWebHasFocusedTournamentEdit()) return;
     inboundRunning = true;
     const recovering = receiveRetryDelay !== receiveInterval;
+    let unconfirmedTicket = null;
     if (onLoad) refreshOnLoadPending = false;
     const check = async () => {
       const ticket = await window.cpWebProbeRemoteRevision();
       if (!ticket) return;
+      receiveUnconfirmed = true;
+      unconfirmedTicket = ticket;
       // A local correction can resolve a collision even when the remote
       // revision stays unchanged. Suppress only the exact conflicting content.
       const live = data?.tournaments?.[ticket.name];
@@ -348,6 +357,12 @@
       }
       const apply = async () => {
         const received = await window.cpWebReceiveRemoteRevision(ticket, { pullOnly: !automaticEnabled() });
+        if (received?.ok !== true && !received?.conflict) {
+          const detail = received?.error;
+          throw Object.assign(new Error(detail?.message || received?.status?.message || 'Cloud did not confirm reception of the newer tournament revision.'), {
+            status: Number(detail?.status || 0), code: detail?.code || 'cloud_receive_unconfirmed'
+          });
+        }
         if (onLoad && received?.skipped && !received.localChanges &&
           data?.currentTournament === ticket.name && Number(data.tournaments[ticket.name]?.cloud?.baseRevision) < ticket.revision) {
           refreshOnLoadPending = true;
@@ -376,11 +391,21 @@
     try {
       if (onLoad) await window.cpWebRunCloudExclusive(check);
       else await check();
+      const wasUnconfirmed = receiveUnconfirmed;
+      // Do not infer success from a skipped reconcile, a revision conflict,
+      // or a metadata probe that merely found a newer revision.
+      if (!unconfirmedTicket) receiveUnconfirmed = false;
+      else {
+        const live = data?.tournaments?.[unconfirmedTicket.name];
+        receiveUnconfirmed = live?.cloud?.cloudTournamentId === unconfirmedTicket.id &&
+          Number(live.cloud.baseRevision || 0) < unconfirmedTicket.revision;
+      }
       nextReceiveAttempt = 0;
       receiveRetryDelay = receiveInterval;
-      if (recovering) await reconcileBlockedAndStatus();
+      if (receiveUnconfirmed || recovering || wasUnconfirmed) await reconcileBlockedAndStatus();
     } catch (error) {
       if (authBlocked) return;
+      receiveUnconfirmed = true;
       if (Number(error?.status) === 401 || Number(error?.status) === 403) {
         authBlocked = true;
         setCloudStatus('Session expired · Sign in again', 'expired');
