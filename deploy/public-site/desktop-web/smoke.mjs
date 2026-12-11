@@ -518,6 +518,36 @@ try {
   });
   await page.locator('#appMessageOk').click();
   await page.locator('#tabPairings').click();
+  // Presentation only: simulate the existing Chess-Results renderer's DOM
+  // output; never contact the publication API or modify tournament identity.
+  const mergedStatus=page.locator('#roundControlLog > #cpRoundLogChessResults');
+  await mergedStatus.waitFor({state:'attached'});
+  assert.equal(await mergedStatus.count(),1);
+  await page.evaluate(()=>{
+    document.getElementById('crXmlInterfaceStatus').textContent='Published';
+    document.getElementById('crXmlInterfaceStatus').className='crxml-status ready';
+    document.getElementById('crXmlUploadStatus').textContent='Published / updated';
+    document.getElementById('crXmlTournamentKey').textContent='123456';
+    document.getElementById('crXmlLastUpload').textContent='11 Dec 2026';
+    const line=document.createElement('span');
+    line.className='crlog-line ok';
+    line.textContent='Synthetic publish status';
+    document.getElementById('crLiveLog').replaceChildren(line);
+  });
+  await page.waitForFunction(()=>document.querySelector('#cpRoundLogChessResults')?.textContent.includes('Synthetic publish status'));
+  assert.match(await mergedStatus.textContent(),/TNR 123456/);
+  assert.match(await mergedStatus.textContent(),/Published \/ updated/);
+  await page.evaluate(()=>window.cpRefreshRoundControlLog());
+  await page.waitForFunction(()=>document.querySelector('#roundControlLog > #cpRoundLogChessResults')?.textContent.includes('TNR 123456'));
+  assert.equal(await mergedStatus.count(),1);
+  await page.evaluate(()=>{
+    const status=document.getElementById('crXmlInterfaceStatus');
+    status.textContent='Attention';
+    status.className='crxml-status error';
+  });
+  await page.waitForFunction(()=>document.querySelector('#cpRoundLogChessResults .cp-log-bad')?.textContent.includes('Attention'));
+  await page.evaluate(()=>refreshChessResultsXmlUi());
+  await page.waitForFunction(()=>!document.querySelector('#cpRoundLogChessResults')?.textContent.includes('TNR 123456'));
   await page.locator('#btnGenerateGacrux').click();
   await page.locator('#firstRoundColorModal button').filter({ hasText: 'White' }).click({ timeout: 10000 });
   await page.waitForFunction(() => getCurrentTournament().pairings.liveBoards['1']?.length === 2, undefined, { timeout: 35000 });
