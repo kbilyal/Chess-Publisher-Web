@@ -161,3 +161,30 @@ test('second device does not report current after a failed or deferred remote re
   assert.equal(tournament.marker, 'new');
   assert.equal(status.dataset.cpCloudState, 'ok', 'Only the confirmed newer revision may mark the receiver current.');
 });
+
+test('server Retry-After hint delays subsequent autosave retries without hammering Hub', async () => {
+  let now = 10000, id = 0;
+  const timers = new Map(), writes = [];
+  const t = { cloud: { internalId: 'local', cloudTournamentId: 'remote' }, marker: 'v1' };
+  const data = { currentTournament: 'Test', tournaments: { Test: t } };
+  const window = {
+    cpDesktopWebAllowed: true,
+    cpWebAutoSaveSyncEnabled: () => true,
+    cpWebBackupTournament: async (_name, snapshot) => {
+      writes.push(snapshot.marker);
+      window.__cpLastHubRetryAfter = { untilMs: now + 18000, status: 503 };
+      return { ok: false, error: { status: 503, code: 'storage_circuit_open' } };
+    },
+    ChessPublisherCloudSyncInternals: { tournamentContentHash: async (_n, s) => s.marker, storedBaseFingerprint: () => 'old' },
+    addEventListener() {}, setInterval() { return 99; }, clearInterval() {}
+  };
+  const document = { visibilityState: 'visible', activeElement: null, getElementById: () => null, addEventListener() {} };
+  vm.runInNewContext(source, { window, document, navigator: { onLine: true }, data, console,
+    Date: { now: () => now },
+    setTimeout: (fn, delay) => { const key = ++id; timers.set(key, { fn, at: now + delay, delay }); return key; },
+    clearTimeout: key => timers.delete(key) });
+  window.cpWebQueueAutosave({ data: { tournaments: { Test: t } } });
+  await window.cpWebFlushAutosave();
+  assert.equal(writes.length, 1);
+  assert.ok([...timers.values()].some(timer => timer.at >= now + 18000), 'Autosave must honor server Retry-After cooldown.');
+});

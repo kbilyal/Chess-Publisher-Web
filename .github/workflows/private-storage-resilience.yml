@@ -80,23 +80,25 @@ jobs:
           finally:
               if os.path.exists(path): os.remove(path)
           PY
-      - name: Inspect R2 API availability without creating a bucket
+      - name: Inspect R2 and D1 API permissions without mutating resources
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -eu
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then exit 0; fi
-          code=$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" || true)
-          echo "R2 bucket inventory HTTP: $code (read-only; write permission not tested)"
-      - name: Dry-run conditional read patch on exact live Worker (no deployment)
+          r2_code=$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" || true)
+          d1_code=$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" || true)
+          echo "R2 bucket inventory HTTP: $r2_code (read-only; write permission not tested)"
+          echo "D1 database inventory HTTP: $d1_code (read-only)"
+      - name: Inspect live Hub Worker structural capabilities (no deployment)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -eu
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "Live-source dry-run blocked: Cloudflare credentials unavailable"
+            echo "Live-source inspection blocked: Cloudflare credentials unavailable"
             exit 0
           fi
           work=$(mktemp -d)
@@ -107,7 +109,7 @@ jobs:
           from pathlib import Path
           from email.parser import BytesParser
           from email.policy import default
-          import os, hashlib
+          import os, hashlib, json
           work = Path(os.environ['work'])
           raw = (work / 'live.multipart').read_bytes()
           first = raw.splitlines()[0].decode('ascii', 'strict')
@@ -116,66 +118,29 @@ jobs:
           envelope = (f'Content-Type: multipart/form-data; boundary={first[2:]}\r\nMIME-Version: 1.0\r\n\r\n').encode() + raw
           parts = list(BytesParser(policy=default).parsebytes(envelope).iter_parts())
           print('Live Worker module count:', len(parts))
-          import json
           candidates = []
-          maps = []
           for i, part in enumerate(parts):
               payload = part.get_payload(decode=True) or b''
               filename = part.get_filename() or ''
               print('Module', i, 'filename', filename or '(unnamed)', 'content type', part.get_content_type(), 'bytes', len(payload))
-              if part.get_content_type() == 'application/source-map' or filename.endswith('.map'):
-                  maps.append(json.loads(payload))
-              elif b'async function getArbiterTournament(' in payload and b'b2DownloadJson' in payload:
-                  candidates.append(payload)
-          if len(candidates) != 1 or len(maps) != 1:
-              raise SystemExit('Unable to uniquely identify executable Hub and source map.')
+              if part.get_content_type() != 'application/source-map' and not filename.endswith('.map'):
+                  if b'async function getArbiterTournament(' in payload and b'b2DownloadJson' in payload:
+                      candidates.append(payload)
+          if len(candidates) != 1:
+              raise SystemExit('Unable to uniquely identify executable Hub module.')
           source = candidates[0]
-          originals = [v for v in (maps[0].get('sourcesContent') or []) if isinstance(v,str) and 'async function getArbiterTournament(' in v and 'arbiter_snapshot_b2_v1' in v and 'private_cloud_sync_lineage_v1' in v and 'arbiter_canonical_snapshot_read_v1' in v]
-          if len(originals) != 1:
-              raise SystemExit('Cannot uniquely identify protected original source.')
-          (work / 'original-source.mjs').write_text(originals[0])
-          print('Selected executable module, and independently confirmed original lineage markers from its source map.')
           print('Live Hub contains B2 authorization helper:', b'b2_authorize_account' in source)
           print('Live Hub contains B2 transaction cap handling:', b'transaction_cap_exceeded' in source)
           print('Live Hub contains B2 download cap handling:', b'download_cap_exceeded' in source)
           print('Live Hub contains B2 timeout handling:', b'AbortSignal.timeout' in source or b'AbortController' in source)
           print('Live Hub contains B2 conditional revision handler:', b'arbiter_conditional_snapshot_read_v1' in source)
+          print('Live Hub contains dual-store R2/B2 handler:', b'cloud_replica_repair_queue' in source)
           (work / 'worker.mjs').write_bytes(source)
           print('Live Worker SHA256:', hashlib.sha256(source).hexdigest())
-          import re
-          s = source.decode('utf-8')
-          start = s.index('async function getArbiterTournament(')
-          next_fn = re.search(r'\n[ \t]*async function ',s[start+1:])
-          end = start+1+next_fn.start() if next_fn else len(s)
-          handler = s[start:end]
-          # Report formatting only, not literal application source.
-          before = s[max(0,start-12):start]
-          print('Handler declaration preceding delimiter codes:', [ord(ch) for ch in before])
-          for match in re.finditer(r'buildRestrictedArbiterTournament\(env, row\)', handler):
-              if match.start() < 1500:
-                  following = handler[match.end():match.end()+45]
-                  print('Snapshot read following format:', re.sub(r'[A-Za-z0-9_]+','X',repr(following)))
-          print('Handler literal backslash-n count first 800 chars:', handler[:800].count('\\n'))
-          print('Handler newline count first 800 chars:', handler[:800].count('\n'))
-
-          # Only structural facts, no raw source, environment values or secrets.
-          print('Arbiter GET handler count:', s.count('async function getArbiterTournament('))
-          for marker in ('await arbiterSessionFromBearer(request, env)', 'await cloudTournamentForOrganizer(env, session.organizer_id, session.tournament_id)', 'row.archived_at', 'buildRestrictedArbiterTournament(env, row)', 'const tournament = await', 'return json(request,', 'current_revision'):
-              print('Arbiter handler marker:', marker, handler.find(marker))
-          for name in ('b2Authorize','b2DownloadJson','b2UploadJson','getCloudCurrentSnapshot','getArbiterTournament'):
-              pattern = re.compile(r'async function '+name+r'\([^)]*\)')
-              match = pattern.search(s)
-              if match:
-                  next_fn = re.search(r'\n[ \t]*async function ',s[match.end():])
-                  following = match.end()+next_fn.start() if next_fn else len(s)
-                  fn = s[match.start():following]
-                  print('Function structural flags:',name,{'fetch_calls':fn.count('fetch('),'authorize_calls':fn.count('b2Authorize('),'cache_mentions':fn.lower().count('cache'),'timeout_mentions':fn.lower().count('timeout'),'status_429': '429' in fn,'status_503':'503' in fn})
-
           PY
-          python3 workers/storage-resilience/patch-arbiter-conditional-read.py "$work/worker.mjs" "$work/original-source.mjs"
-          node --check "$work/worker.mjs" > "$work/syntax.log" 2>&1 || { echo "Patched Worker syntax check failed"; exit 1; }
+          node --check "$work/worker.mjs" > "$work/syntax.log" 2>&1 || { echo "Live Worker syntax check failed"; exit 1; }
           node workers/storage-resilience/verify-live-conditional-read.mjs "$work/worker.mjs"
-          echo "LIVE_WORKER_CONDITIONAL_READ_DRY_RUN=PASS (not deployed)"
+          echo "LIVE_WORKER_STRUCTURAL_CHECK=PASS"
       - name: Query recent Hub storage error counts (redacted)
         if: always()
         env:

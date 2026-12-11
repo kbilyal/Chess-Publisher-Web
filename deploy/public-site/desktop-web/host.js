@@ -249,6 +249,16 @@
         const res = input instanceof Request && rewrittenUrl !== input.url
           ? await nativeFetch(new Request(rewrittenUrl, input), nextInit)
           : await nativeFetch(input instanceof Request ? input : rewrittenUrl, nextInit);
+        if (res && (res.status === 429 || res.status === 503)) {
+          const rawRetry = res.headers?.get?.('Retry-After');
+          const secs = rawRetry ? Math.ceil(Number(rawRetry)) : NaN;
+          if (Number.isFinite(secs) && secs > 0) {
+            window.__cpLastHubRetryAfter = {
+              untilMs: Date.now() + Math.min(60000, secs * 1000),
+              status: res.status
+            };
+          }
+        }
         if (usesWorkspaceSession && res?.status === 401 && allowed && !sessionExpired) {
           const cloned = typeof res.clone === 'function' ? res.clone() : null;
           void (cloned ? cloned.json().catch(() => null) : Promise.resolve(null)).then(body => {

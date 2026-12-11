@@ -103,6 +103,7 @@
 
     window.__cpOnlineCloudBusy = true;
     let retry = false;
+    let lastRetryError = null;
     try {
       for (const [name, job] of [...pending]) {
         if (authBlocked || !automaticEnabled()) break;
@@ -153,10 +154,13 @@
           blocked.set(name, { hash, internalId: local.cloud?.internalId });
         } else {
           retry = true;
+          lastRetryError = result?.error || null;
           // A storage/transport outage is shared by the batch. Do not serially
           // wait for the same failing provider for every queued tournament.
           const code = String(result?.error?.code || '');
-          if (status === 429 || status >= 500 || code === 'timeout' || code === 'network_error') {
+          if (status === 429 || status >= 500 || code === 'timeout' || code === 'network_error' ||
+              code === 'storage_circuit_open' || code === 'b2_cap_exceeded' || code === 'b2_rate_limited' ||
+              code === 'snapshot_storage_unavailable' || code === 'b2_unknown_write_outcome') {
             // Preserve a newer queued edit, if one arrived while this job ran.
             // Otherwise rotate this job to avoid starving other tournaments.
             if (pending.get(name) === job) { pending.delete(name); pending.set(name, job); }
@@ -178,8 +182,12 @@
     }
     if (retry) {
       setCloudStatus('Saved locally · Cloud save pending', 'pending');
-      retryNotBefore = Date.now() + retryDelay;
-      schedule(retryDelay);
+      const hintUntil = Number(window.__cpLastHubRetryAfter?.untilMs || 0);
+      if (hintUntil) window.__cpLastHubRetryAfter = null;
+      const errRetryMs = Number(lastRetryError?.retryAfter) > 0 ? Number(lastRetryError.retryAfter) * 1000 : 0;
+      const effectiveDelay = Math.min(60000, Math.max(retryDelay, errRetryMs, hintUntil > Date.now() ? hintUntil - Date.now() : 0));
+      retryNotBefore = Date.now() + effectiveDelay;
+      schedule(effectiveDelay);
       retryDelay = Math.min(60000, retryDelay * 2);
       return true;
     }
@@ -434,7 +442,11 @@
         setCloudStatus('Session expired · Sign in again', 'expired');
       } else {
         if (onLoad) refreshOnLoadPending = true;
-        nextReceiveAttempt = Date.now() + receiveRetryDelay;
+        const hintUntil = Number(window.__cpLastHubRetryAfter?.untilMs || 0);
+        if (hintUntil) window.__cpLastHubRetryAfter = null;
+        const errRetryMs = Number(error?.retryAfter) > 0 ? Number(error.retryAfter) * 1000 : 0;
+        const effectiveReceiveDelay = Math.min(60000, Math.max(receiveRetryDelay, errRetryMs, hintUntil > Date.now() ? hintUntil - Date.now() : 0));
+        nextReceiveAttempt = Date.now() + effectiveReceiveDelay;
         receiveRetryDelay = Math.min(30000, receiveRetryDelay * 2);
         console.warn('Automatic Cloud receive:', error);
         if (!running && statusState !== 'conflict') {

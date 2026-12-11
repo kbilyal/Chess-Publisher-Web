@@ -127,6 +127,12 @@ async function request(path: string, options: {
     const error: any = new Error(clean(payload?.message) || `HTTP ${response.status}`);
     error.status = response.status;
     error.code = clean(payload?.error) || `http_${response.status}`;
+    error.classification = clean(payload?.classification) || undefined;
+    const rawRetry = response.headers?.get?.('Retry-After');
+    const retrySec = rawRetry ? Math.ceil(Number(rawRetry)) : NaN;
+    if (Number.isFinite(retrySec) && retrySec > 0) {
+      error.retryAfterSec = Math.min(60, retrySec);
+    }
     error.currentRevision = Number.isFinite(Number(payload?.currentRevision)) ? Number(payload.currentRevision) : null;
     error.payload = payload;
     throw error;
