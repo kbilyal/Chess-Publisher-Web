@@ -445,9 +445,31 @@ try {
       board:i+1,whiteKey:keys[i*2],blackKey:keys[i*2+1],result:'½ - ½'
     }))};
     t.specialPrizeConfig={places:1,ages:[],female:true,ratingRanges:[]};
+    // Simulate a saved pre-shared-rank snapshot with obsolete points and no
+    // specialPrizePlace. Restoring it must not display any historical rows.
+    t.specialPrizeResult={year:2026,places:1,groups:[{
+      name:'Best female',kind:'female',players:[{name:'STALE PRIZE PLAYER',score:99,rating:0}]
+    }]};
     refreshEverything();
     renderSpecialPrizeSettings();
   });
+  const specialRows=page.locator('#specialPrizeResults tbody tr');
+  assert.equal(await specialRows.count(),8);
+  assert.deepEqual(await specialRows.locator('.final-place').allTextContents(),Array(8).fill('1'));
+  assert.deepEqual(await specialRows.locator('.final-points').allTextContents(),Array(8).fill('0.5'));
+  assert.doesNotMatch(await page.locator('#specialPrizeResults').textContent(),/undefined|STALE PRIZE PLAYER|99\.0/);
+  // A corrected result must refresh the visible candidates without Generate.
+  await page.evaluate(()=>{
+    getCurrentTournament().pairings.liveBoards[1][0].result='1 - 0';
+    refreshFinalStandings();
+  });
+  assert.equal(await specialRows.count(),1);
+  assert.deepEqual(await specialRows.locator('.final-points').allTextContents(),['1.0']);
+  await page.evaluate(()=>{
+    getCurrentTournament().pairings.liveBoards[1][0].result='½ - ½';
+    refreshFinalStandings();
+  });
+  assert.equal(await specialRows.count(),8);
   const prizesPdf=page.locator('#standings button[onclick*="printSpecialPrizesPdf"]');
   await prizesPdf.click();
   await dialog.waitFor();
