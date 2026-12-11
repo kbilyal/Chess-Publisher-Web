@@ -93,12 +93,60 @@ jobs:
               raise SystemExit('Unexpected live Worker format.')
           envelope = (f'Content-Type: multipart/form-data; boundary={first[2:]}\r\nMIME-Version: 1.0\r\n\r\n').encode() + raw
           parts = list(BytesParser(policy=default).parsebytes(envelope).iter_parts())
-          if len(parts) != 1:
-              raise SystemExit('Unexpected Worker module count.')
-          source = parts[0].get_payload(decode=True)
+          print('Live Worker module count:', len(parts))
+          candidates = []
+          for part in parts:
+              payload = part.get_payload(decode=True) or b''
+              if b'async function getArbiterTournament(' in payload and b'async function b2DownloadJson(' in payload:
+                  candidates.append(payload)
+          if len(candidates) != 1:
+              raise SystemExit('Unable to uniquely identify live Hub module.')
+          source = candidates[0]
+          print('Live Hub contains B2 authorization helper:', b'b2_authorize_account' in source)
+          print('Live Hub contains B2 transaction cap handling:', b'transaction_cap_exceeded' in source)
+          print('Live Hub contains B2 download cap handling:', b'download_cap_exceeded' in source)
+          print('Live Hub contains B2 timeout handling:', b'AbortSignal.timeout' in source or b'AbortController' in source)
+          print('Live Hub contains B2 conditional revision handler:', b'arbiter_conditional_snapshot_read_v1' in source)
           (work / 'worker.mjs').write_bytes(source)
           print('Live Worker SHA256:', hashlib.sha256(source).hexdigest())
           PY
           python3 workers/storage-resilience/patch-arbiter-conditional-read.py "$work/worker.mjs"
           node --check "$work/worker.mjs" > "$work/syntax.log" 2>&1 || { echo "Patched Worker syntax check failed"; exit 1; }
           echo "LIVE_WORKER_CONDITIONAL_READ_DRY_RUN=PASS (not deployed)"
+      - name: Query recent Hub storage error counts (redacted)
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then exit 0; fi
+          python - <<'PY'
+          import json, os, time, urllib.request, urllib.error, re
+          endpoint = 'https://api.cloudflare.com/client/v4/accounts/' + os.environ['CLOUDFLARE_ACCOUNT_ID'] + '/workers/observability/telemetry/query'
+          end = int(time.time()*1000)
+          body = {'queryId':'cp-storage-incident-readonly', 'timeframe':{'from':end-4*3600*1000,'to':end}, 'view':'events','limit':2000,'dry':True,
+                  'parameters':{'filterCombination':'and','filters':[{'key':'$metadata.service','type':'string','operation':'eq','value':'chess-publisher-hub-api-beta'}],
+                                'needle':{'value':'b2','matchCase':False,'isRegex':False}}}
+          req = urllib.request.Request(endpoint, data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req,timeout=25) as f: response=json.load(f)
+          except urllib.error.HTTPError as e:
+              print('Observability HTTP:',e.code); raise SystemExit(0)
+          except (OSError,ValueError):
+              print('Observability request unavailable'); raise SystemExit(0)
+          print('Observability response success:', response.get('success',True))
+          result = response.get('result',{})
+          events = result.get('events',[])
+          if isinstance(events,dict): events=events.get('events',[])
+          if not isinstance(events,list): events=[]
+          print('Returned B2-related event count:',len(events))
+          codes=['transaction_cap_exceeded','download_cap_exceeded','storage_cap_exceeded','bad_auth_token','expired_auth_token','unauthorized','service_unavailable','too_many_requests','b2_failure','b2_download_failed','b2_upload_failed','b2_auth_failed']
+          for code in codes:
+              count=sum(code in json.dumps(event).lower() for event in events)
+              if count: print('Known error code:',code,'events:',count)
+          for status in (401,403,429,500,502,503,504):
+              count=sum(bool(re.search(r'(?<![0-9])'+str(status)+r'(?![0-9])',json.dumps(event))) for event in events)
+              if count: print('Status number in B2 event:',status,'events:',count)
+          print('No raw events or credentials printed; zero events does not prove storage healthy.')
+          PY
