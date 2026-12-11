@@ -98,18 +98,25 @@ jobs:
           envelope = (f'Content-Type: multipart/form-data; boundary={first[2:]}\r\nMIME-Version: 1.0\r\n\r\n').encode() + raw
           parts = list(BytesParser(policy=default).parsebytes(envelope).iter_parts())
           print('Live Worker module count:', len(parts))
+          import json
           candidates = []
+          maps = []
           for i, part in enumerate(parts):
               payload = part.get_payload(decode=True) or b''
-              markers = {name: name.encode() in payload for name in ('getArbiterTournament','b2DownloadJson','b2UploadJson','buildRestrictedArbiterTournament','arbiter_snapshot_b2_v1','private_cloud_sync_lineage_v1','b2_failure','/api/v1/arbiter/tournament')}
-              print('Module', i, 'filename', part.get_filename(), 'content type', part.get_content_type(), 'bytes', len(payload), 'markers', markers)
-              if (b'async function getArbiterTournament(' in payload and
-                  b'arbiter_snapshot_b2_v1' in payload and b'private_cloud_sync_lineage_v1' in payload):
+              filename = part.get_filename() or ''
+              print('Module', i, 'filename', filename or '(unnamed)', 'content type', part.get_content_type(), 'bytes', len(payload))
+              if part.get_content_type() == 'application/source-map' or filename.endswith('.map'):
+                  maps.append(json.loads(payload))
+              elif b'async function getArbiterTournament(' in payload and b'b2DownloadJson' in payload:
                   candidates.append(payload)
-          if len(candidates) != 1:
-              raise SystemExit('Unable to uniquely identify live Arbiter handler.')
+          if len(candidates) != 1 or len(maps) != 1:
+              raise SystemExit('Unable to uniquely identify executable Hub and source map.')
           source = candidates[0]
-          print('Selected protected-lineage module for dry run only; active entrypoint still requires verification.')
+          originals = [v for v in (maps[0].get('sourcesContent') or []) if isinstance(v,str) and 'async function getArbiterTournament(' in v and 'arbiter_snapshot_b2_v1' in v and 'private_cloud_sync_lineage_v1' in v and 'arbiter_canonical_snapshot_read_v1' in v]
+          if len(originals) != 1:
+              raise SystemExit('Cannot uniquely identify protected original source.')
+          (work / 'original-source.mjs').write_text(originals[0])
+          print('Selected executable module, and independently confirmed original lineage markers from its source map.')
           print('Live Hub contains B2 authorization helper:', b'b2_authorize_account' in source)
           print('Live Hub contains B2 transaction cap handling:', b'transaction_cap_exceeded' in source)
           print('Live Hub contains B2 download cap handling:', b'download_cap_exceeded' in source)
@@ -147,7 +154,7 @@ jobs:
                   print('Function structural flags:',name,{'fetch_calls':fn.count('fetch('),'authorize_calls':fn.count('b2Authorize('),'cache_mentions':fn.lower().count('cache'),'timeout_mentions':fn.lower().count('timeout'),'status_429': '429' in fn,'status_503':'503' in fn})
 
           PY
-          python3 workers/storage-resilience/patch-arbiter-conditional-read.py "$work/worker.mjs"
+          python3 workers/storage-resilience/patch-arbiter-conditional-read.py "$work/worker.mjs" "$work/original-source.mjs"
           node --check "$work/worker.mjs" > "$work/syntax.log" 2>&1 || { echo "Patched Worker syntax check failed"; exit 1; }
           echo "LIVE_WORKER_CONDITIONAL_READ_DRY_RUN=PASS (not deployed)"
       - name: Query recent Hub storage error counts (redacted)
