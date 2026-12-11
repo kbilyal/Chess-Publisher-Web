@@ -37,6 +37,7 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
   let arbiterWhiteName = 'White Player';
   let arbiterRevisionChanges = 0;
   let arbiterReadUnavailable = false;
+  let arbiterSessionRejected = false;
   let arbiterWriteFailure;
   let arbiterWriteReply;
   const arbiterResults = new Map();
@@ -135,6 +136,7 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
       return reply({ ok: true, sessionToken: arbiterToken, session: arbiterSession, tournament });
     }
     if (path === '/api/v1/arbiter/tournament' && bearer === `Bearer ${arbiterToken}`) {
+      if (arbiterSessionRejected) return reply({ ok: false, message: 'Fixture session expired' }, 401);
       if (arbiterReadUnavailable) return reply({ ok: false, message: 'Fixture temporarily unavailable' }, 503);
       return reply({ ok: true, session: arbiterSession, tournament: {
         ...tournament, revision: latestArbiterRound + 1 + arbiterRevisionChanges, round: String(latestArbiterRound), players: [
@@ -231,6 +233,7 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
       arbiterRevisionChanges += 1;
     },
     setArbiterReadUnavailable: value => { arbiterReadUnavailable = value; },
+    setArbiterSessionRejected: value => { arbiterSessionRejected = value; },
     publishArbiterRound: (boardCount = 1) => {
       latestArbiterRound += 1;
       arbiterRoundSizes.set(latestArbiterRound, boardCount);
@@ -545,6 +548,42 @@ async function checkTouchResultEntry() {
   } finally {
     await context.close();
   }
+}
+
+async function verifyArbiterSessionRecovery() {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  try {
+    const { calls, publishArbiterRound, setArbiterSessionRejected } = await configure(context);
+    publishArbiterRound(3);
+    const page = await context.newPage();
+    await page.goto(`${companion}/?arbiter=${arbiterCode}`);
+    const join = async () => {
+      await page.getByRole('textbox', { name: 'Arbiter name' }).fill(arbiterSession.name);
+      await page.getByRole('button', { name: 'Join tournament' }).click();
+    };
+    await join();
+    const board = page.locator('.arbiter-board-card').filter({ has: page.getByText('Board 1', { exact: true }) });
+    const score = board.getByRole('button', { name: '1 - 0', exact: true });
+    await score.click();
+    const key = `cp.arbiter.session.${arbiterCode.slice(0, 20)}.drafts`;
+    await page.waitForFunction(k => Object.keys(JSON.parse(sessionStorage.getItem(k) || '{}')).length === 1, key);
+    setArbiterSessionRejected(true);
+    await page.getByRole('heading', { name: 'Enter your name' }).waitFor({ timeout: 10000 });
+    assert.equal(Object.keys(JSON.parse(await page.evaluate(k => sessionStorage.getItem(k), key) || '{}')).length, 1);
+    setArbiterSessionRejected(false);
+    await join();
+    await score.waitFor();
+    assert.equal(await score.getAttribute('aria-pressed'), 'true', 'Rejoining the same invitation must restore an unsent score on the exact pairing.');
+    await page.getByRole('button', { name: /Send results/ }).click();
+    await page.getByText(/1 result change\(s\) synchronized with Cloud/).waitFor();
+    const submissions = calls.filter(call => call.path === '/api/v1/arbiter/results');
+    assert.equal(submissions.length, 1);
+    assert.equal(JSON.parse(submissions[0].body).result, '1 - 0');
+    await page.waitForFunction(k => sessionStorage.getItem(k) === null, key);
+  } finally {
+    await context.close();
+  }
+  console.log('COMPANION_SESSION_RECOVERY=PASS');
 }
 
 async function checkPairingBoundDrafts() {
@@ -1020,6 +1059,7 @@ try {
   assert.equal(await oldToken.evaluate(() => localStorage.getItem('cpstudio.organizerToken.remembered')), null);
   assert.equal(tokenCalls.filter(call => call.origin === companion).length, 0);
   await desktop.close();
+  await verifyArbiterSessionRecovery();
   await checkPairingBoundDrafts();
 } finally {
   await browser.close();
