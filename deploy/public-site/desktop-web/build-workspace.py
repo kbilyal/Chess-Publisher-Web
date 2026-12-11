@@ -2773,6 +2773,58 @@ const originalPopulateTB=window.populateTieBreakMenus;''',
 )
 
 
+# Keep generated prize results in step with configuration changes.
+# Update the result before the same persistence operation as the settings.
+html = replace_once(
+    html,
+    'function saveSpecialPrizeConfig(){\n  const config=getSpecialPrizeConfig();',
+    '''function saveSpecialPrizeConfig(refreshExisting=true){
+  const config=getSpecialPrizeConfig();
+  const previousConfig=JSON.stringify(config);
+  const tournament=getCurrentTournament();''',
+)
+html = replace_once(
+    html,
+    '  config.places=Math.min(20,Math.max(1,Number(val("specialPrizePlaces"))||3));',
+    '''  const placesInput=document.getElementById("specialPrizePlaces");
+  const parsedPlaces=Number(placesInput?.value);
+  config.places=placesInput && placesInput.value!=="" && Number.isFinite(parsedPlaces)
+    ? Math.min(20,Math.max(1,Math.trunc(parsedPlaces)))
+    : Math.min(20,Math.max(1,Math.trunc(Number(config.places)||3)));
+  if(placesInput && placesInput.value!==String(config.places))placesInput.value=String(config.places);''',
+)
+html = replace_once(
+    html,
+    '  saveData();\n}\n\nfunction specialPrizeYear(){',
+    '''  const previousResult=tournament?.specialPrizeResult;
+  const changed=previousConfig!==JSON.stringify(config);
+  if(refreshExisting && previousResult && (changed || Number(previousResult.places)!==config.places)){
+    tournament.specialPrizeResult=calculateSpecialPrizeGroups();
+    renderSpecialPrizeResults(tournament.specialPrizeResult);
+    saveData();
+  }else if(changed){
+    saveData();
+  }
+}
+
+function specialPrizeYear(){''',
+)
+html = replace_once(
+    html,
+    'function generateSpecialPrizes(){\n  saveSpecialPrizeConfig();',
+    'function generateSpecialPrizes(){\n  saveSpecialPrizeConfig(false);',
+)
+html = replace_once(
+    html,
+    'id="specialPrizePlaces" type="number" min="1" max="20" value="3" style="width:52px" onchange="saveSpecialPrizeConfig()"',
+    'id="specialPrizePlaces" type="number" min="1" max="20" step="1" value="3" style="width:52px" oninput="if(this.value!==\'\' &amp;&amp; this.validity.valid)saveSpecialPrizeConfig()" onchange="saveSpecialPrizeConfig()"',
+)
+html = replace_once(
+    html,
+    '  target.innerHTML=result.groups.map(group=>',
+    '  target.innerHTML=\'<div class="special-prize-result-note" role="status">Places per category: \'+escapeHtml(String(result.places))+\'</div>\'+result.groups.map(group=>',
+)
+
 # Special prizes inherit the existing overall sporting ranks. Do not silently
 # choose one member of an unresolved tie at the configured prize cutoff.
 # These are candidate lists, not an automatic allocation of cash or awards.
