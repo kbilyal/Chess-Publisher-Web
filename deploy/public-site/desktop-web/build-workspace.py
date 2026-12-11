@@ -2792,6 +2792,24 @@ html = replace_once(
     return {...group,players:candidates,cutoffTie,note};
   })};''',
 )
+# Saved special-prize results are historical snapshots, not authoritative
+# standings. Recalculate on restoration and every standings refresh; never
+# write a new snapshot merely because the user opens or refreshes a tournament.
+html = replace_once(
+    html,
+    'function calculateSpecialPrizeGroups(){\n  const config=getSpecialPrizeConfig();\n  const st=calculateFinalStandings();',
+    'function calculateSpecialPrizeGroups(st=calculateFinalStandings()){\n  const config=getSpecialPrizeConfig();',
+)
+stale_prize_render = 'renderSpecialPrizeResults(previous);'
+if html.count(stale_prize_render) != 2:
+    raise SystemExit("Expected both legacy special-prize restoration hooks")
+html = html.replace(stale_prize_render, 'renderSpecialPrizeResults(calculateSpecialPrizeGroups());')
+html = replace_once(
+    html,
+    '  document.getElementById("finalDrawsCount").textContent=recordedGames.filter(result=>result==="½ - ½").length;\n\n  return st;',
+    '  document.getElementById("finalDrawsCount").textContent=recordedGames.filter(result=>result==="½ - ½").length;\n\n  if(t?.specialPrizeResult)renderSpecialPrizeResults(calculateSpecialPrizeGroups(st));\n  return st;',
+)
+
 # Onscreen, TXT and PDF use the same category places and cutoff warning.
 html = replace_once(
     html,
