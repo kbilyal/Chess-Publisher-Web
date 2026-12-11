@@ -104,9 +104,23 @@ jobs:
           versions=rows[0]['versions']
           assert len(versions)==1 and versions[0]['version_id']==os.environ['PREVIOUS'] and float(versions[0]['percentage'])==100, 'Active deployment changed; refusing overwrite'
           PY
-          status="$(curl --silent --show-error --max-time 60 -o "$work/upload.json" -w '%{http_code}' -X PUT -H "$auth" -F 'metadata={"main_module":"worker.js"};type=application/json' -F "worker.js=@$work/worker.mjs;type=application/javascript+module" "$api/content")"
+          status="$(curl --silent --show-error --max-time 60 -o "$work/upload.json" -w '%{http_code}' -X PUT -H "$auth" -F 'metadata={"main_module":"worker.js"};type=application/json' -F "worker.js=@$work/worker.mjs;filename=worker.js;type=application/javascript+module" "$api/content")"
           echo "Worker content update HTTP: $status"
-          test "$status" -ge 200 && test "$status" -lt 300
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            python - <<'PY'
+          import json,os
+          from pathlib import Path
+          try:
+              errors=json.loads((Path(os.environ['RUNNER_TEMP'])/'cp-conditional'/'upload.json').read_text()).get('errors',[])
+              for error in errors:
+                  message=str(error.get('message','')).lower()
+                  tags=[tag for tag in ('module','filename','multipart','metadata','source map','sourcemap','syntax','binding','compatibility','permission','durable object','validation','entrypoint') if tag in message]
+                  print('Cloudflare error code:',error.get('code'),'classification:',tags)
+          except (OSError,ValueError,TypeError):
+              print('Cloudflare error response could not be decoded')
+          PY
+            exit 1
+          fi
           echo 'changed=true' >> "$GITHUB_OUTPUT"
           python - <<'PY'
           import json,os
