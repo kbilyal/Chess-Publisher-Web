@@ -478,9 +478,9 @@ try {
     renderSpecialPrizeSettings();
   });
   const specialRows=page.locator('#specialPrizeResults tbody tr');
-  assert.equal(await specialRows.count(),8);
-  assert.deepEqual(await specialRows.locator('.final-place').allTextContents(),Array(8).fill('1'));
-  assert.deepEqual(await specialRows.locator('.final-points').allTextContents(),Array(8).fill('0.5'));
+  assert.equal(await specialRows.count(),1);
+  assert.deepEqual(await specialRows.locator('.final-place').allTextContents(),Array(1).fill('1'));
+  assert.deepEqual(await specialRows.locator('.final-points').allTextContents(),Array(1).fill('0.5'));
   assert.doesNotMatch(await page.locator('#specialPrizeResults').textContent(),/undefined|STALE PRIZE PLAYER|99\.0/);
   // A corrected result must refresh the visible candidates without Generate.
   await page.evaluate(()=>{
@@ -493,12 +493,28 @@ try {
     getCurrentTournament().pairings.liveBoards[1][0].result='½ - ½';
     refreshFinalStandings();
   });
-  assert.equal(await specialRows.count(),8);
+  assert.equal(await specialRows.count(),1);
+  // Reproduce the reported issue: every competitor tied, but the row cap
+  // is five. The warning retains the complete candidate count.
+  await page.evaluate(()=>{
+    getCurrentTournament().specialPrizeConfig.places=5;
+    renderSpecialPrizeSettings();
+    generateSpecialPrizes();
+  });
+  assert.equal(await specialRows.count(),5);
+  assert.match(await page.locator('#specialPrizeResults').textContent(),/8 eligible candidates for 5 places/);
+  assert.match(await page.locator('#specialPrizeResults').textContent(),/3 tied candidates are not shown/);
+  await page.evaluate(()=>{
+    getCurrentTournament().specialPrizeConfig.places=1;
+    renderSpecialPrizeSettings();
+    generateSpecialPrizes();
+  });
+  assert.equal(await specialRows.count(),1);
   const prizesPdf=page.locator('#standings button[onclick*="printSpecialPrizesPdf"]');
   await prizesPdf.click();
   await dialog.waitFor();
-  assert.equal(await preview.locator('tbody tr').count(),8);
-  assert.deepEqual(await preview.locator('tbody .cp-pdf-sno').allTextContents(),Array(8).fill('1'));
+  assert.equal(await preview.locator('tbody tr').count(),1);
+  assert.deepEqual(await preview.locator('tbody .cp-pdf-sno').allTextContents(),Array(1).fill('1'));
   assert.match(await preview.locator('.cp-pdf-prize-note').textContent(),/Unresolved tie at prize cutoff/);
   assert.equal(await dialog.getByRole('button',{name:'Print / Save PDF'}).isEnabled(),true);
   await verifyPrint('special-prizes-tied.pdf', /Sofia Open - Special prizes/,{singlePage:true});
@@ -509,7 +525,7 @@ try {
   await dialog.waitFor();
   const prizeText=await txtPreview.textContent();
   assert.match(prizeText,/Unresolved tie at prize cutoff/);
-  assert.equal((prizeText.match(/^1\. /gm)||[]).length,8);
+  assert.equal((prizeText.match(/^1\. /gm)||[]).length,1);
   const [prizeDownload]=await Promise.all([
     page.waitForEvent('download'),
     dialog.getByRole('button',{name:'Export TXT',exact:true}).click()
