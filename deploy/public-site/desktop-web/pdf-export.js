@@ -24,10 +24,12 @@
   function startingTable(rows, options) {
     const labels = { ...fieldLabels, sno: 'No.', title: 'Title', name: 'Player', fed: 'Fed.', birth: 'Birth' };
     const columns = startingListExportColumns(options);
+    const ageCategory = options.ageCategory ? cpStandingsAgeCategoryLookup() : null;
+    if (ageCategory) { labels.ageCategory = 'Age cat.'; columns.push({key:'ageCategory'}); }
     return `<table class="cp-exact-table cp-pdf-table cp-pdf-starting"><thead><tr>${columns.map(({ key }) =>
       `<th scope="col" class="cp-pdf-${key}">${html(labels[key])}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((player, index) => `<tr>${columns.map(({ key }) =>
-        `<td class="cp-pdf-${key}">${html(startingListExportValue(player, index, key)) || '–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+        `<td class="cp-pdf-${key}">${html(key === 'ageCategory' ? ageCategory(player) : startingListExportValue(player, index, key)) || '–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   }
 
   function isPairingBye(result) {
@@ -265,6 +267,7 @@
     const isPairings = kind === 'pairings';
     const isStandings = kind === 'standings';
     const isPrizes = kind === 'prizes';
+    const isParticipants = kind === 'participants';
     const isDocument = ['general','program','regulations','participants'].includes(kind);
     const noSettings = isStandings || isPrizes || isDocument;
     const isTxt = format === 'txt';
@@ -272,14 +275,14 @@
     const rows = noSettings ? getCurrentTournament().players
       : isPlayers ? startingListExportPlayers() : buildLivePairingsRows();
     const heading = reportTitles[kind];
-    if (!isDocument && !rows.length) {
+    if ((!isDocument || isParticipants) && !rows.length) {
       appAlert(isPairings ? 'There are no pairings for the selected round.'
         : 'There are no players to export.', heading, 'warning');
       return;
     }
 
     const savedLayout = readPrintLayout(kind + (isTxt ? '.txt' : ''));
-    const saved = noSettings ? {} : isPlayers ? getStartingListExportOptions() : getPairingsExportOptions();
+    const saved = noSettings ? {} : isPlayers ? {...getStartingListExportOptions(),ageCategory:false} : getPairingsExportOptions();
     const defaults = noSettings ? {} : isPlayers ? startingListExportDefaults() : { ...pairingsExportDefaults(), signOff: false, ...(!isTxt ? { board:true, sno:true, rating:true, points:true, arbiterResultSpace:false } : {}) };
     const presets = noSettings ? [] : isTxt ? [
       ['public', 'Public', defaults],
@@ -324,7 +327,7 @@
             <label class="cp-pdf-select">Text size<select data-layout="density" aria-label="Text size"><option value="compact">Compact · 9 pt</option><option value="standard">Standard · 11 pt</option><option value="large">Large · 13 pt</option></select></label>
             <label class="cp-pdf-page-numbers"><input type="checkbox" data-layout="pageNumbers" aria-label="Page numbers"> Page numbers</label>
           </fieldset>`}
-          ${isStandings ? `<fieldset><legend>Report fields</legend><div class="cp-pdf-fields"><label><input type="checkbox" name="ageCategory"> Age category</label></div><p class="cp-age-category-help">Uses the tournament year and configured Special Prizes age groups. Unknown birth years are marked.</p></fieldset>` : ''}
+          ${(isStandings || isPlayers || isParticipants) ? `<fieldset><legend>Report fields</legend><div class="cp-pdf-fields"><label><input type="checkbox" name="ageCategory"> Age category</label></div><p class="cp-age-category-help">Uses the tournament year and configured Special Prizes age groups. Unknown birth years are marked.</p></fieldset>` : ''}
           ${noSettings ? '' : `
           <fieldset><legend>Preset</legend>
             <div class="cp-pdf-presets">${presets.map(([key, label]) =>
@@ -396,7 +399,7 @@
     if (txtPreview) paper.append(txtPreview);
     const buildText = suppliedText !== null ? () => suppliedText : isStandings
       ? options => cpBeta69.buildFixedText(refreshFinalStandings(), getLanguage() === 'bg', options)
-      : isPrizes ? () => buildSpecialPrizesText() : buildPairingsReadableText;
+      : isPrizes ? () => buildSpecialPrizesText() : isParticipants ? options => cpBuildParticipantsExportText(options) : buildPairingsReadableText;
     const read = () => ({
       ...saved,
       ...Object.fromEntries(controls.map(input => [input.name, input.type === 'checkbox' ? input.checked : input.value])),
@@ -411,7 +414,7 @@
     const draw = () => {
       const options = read();
       for (const [key, , preset] of presets) {
-        const matches = controls.every(input => options[input.name] === preset[input.name]);
+        const matches = controls.filter(input=>input.name!=='ageCategory').every(input => options[input.name] === preset[input.name]);
         d.querySelector(`[data-preset="${key}"]`).setAttribute('aria-pressed', String(matches));
       }
       if (txtPreview) {
@@ -460,7 +463,7 @@
       }
       const preset = presets.find(([key]) => key === button.dataset.preset);
       if (preset) {
-        write(preset[2]);
+        write({...preset[2],ageCategory:read().ageCategory});
         draw();
       }
       if (button.hasAttribute('data-export')) {
@@ -483,7 +486,7 @@
         }
         const options = read();
         if (isStandings) saveAll();
-        else if (isPlayers) saveStartingListExportOptions(options);
+        else if (isPlayers) { const {ageCategory,...startingOptions}=options; saveStartingListExportOptions(startingOptions); }
         else if (isPairings) savePairingsExportOptions(options);
         const pageLabel = isPairings ? `${data.currentTournament} · Round ${round}` : `${data.currentTournament} · ${heading}`;
         const layout = readLayout();
@@ -509,6 +512,7 @@
   }
 
   window.openStartingListExportDialog = () => openExport('players');
+  window.exportParticipantsTxt = () => openExport('participants','txt');
   window.openPairingsExportDialog = (target = 'pdf') =>
     openExport('pairings', String(target).toLowerCase() === 'txt' ? 'txt' : 'pdf');
   window.openSpecialPrizeExportDialog = (format = 'pdf') => openExport('prizes', format === 'txt' ? 'txt' : 'pdf');

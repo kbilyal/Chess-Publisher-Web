@@ -142,6 +142,13 @@ try {
     assert.equal(await page.locator('#cpActivePrintPage').count(),0,'Temporary print page rules must be removed');
   }
 
+  await page.evaluate(()=>{
+    const t=getCurrentTournament();
+    getSpecialPrizeConfig().ages=['U8','U10','U18','50+','65+'];
+    ['2018','2017','2008','1961','1976','-','2000'].forEach((birth,i)=>t.players[i].birth=birth);
+    refreshEverything();
+  });
+  const startingAgeFixtures=[['Александър Иванов <Юноши>','U8'],['Player 002','U10'],['Player 003','U18'],['Player 004','65+'],['Player 005','50+'],['Player 006','Unknown'],['Player 007','-']];
   await page.locator('#tabRegistration').click();
   const startingButton = page.locator('#registration button[onclick="openStartingListExportDialog()"]');
   await startingButton.click();
@@ -165,7 +172,20 @@ try {
   assert.equal(await preview.getByRole('columnheader', { name: 'Player', exact: true }).count(), 1);
   assert.equal(await preview.locator('tbody tr').count(), 121);
   assert.match(await preview.locator('tbody tr').first().textContent(), /Иванов <Юноши>/);
+  const startingAgeTick=dialog.getByRole('checkbox',{name:'Age category',exact:true});
+  assert.equal(await startingAgeTick.isChecked(),false);
+  assert.equal(await preview.locator('.cp-pdf-ageCategory').count(),0);
+  await startingAgeTick.check();
+  assert.equal(await preview.getByRole('columnheader',{name:'Age cat.',exact:true}).count(),1);
+  assert.equal(await preview.locator('td.cp-pdf-ageCategory').count(),121);
+  for(const [name,age] of startingAgeFixtures){
+    assert.equal(await preview.locator('tbody tr').filter({hasText:name}).locator('td.cp-pdf-ageCategory').textContent(),age);
+  }
+  await startingAgeTick.uncheck();
+  assert.equal(await preview.locator('.cp-pdf-ageCategory').count(),0);
+  await startingAgeTick.check();
   await dialog.getByRole('button', { name: 'FIDE details' }).click();
+  assert.equal(await startingAgeTick.isChecked(),true,'Changing presets preserves independent age option');
   assert.equal(await preview.getByRole('columnheader', { name: 'FIDE ID' }).count(), 1);
   if (artifacts) await dialog.screenshot({ path: join(artifacts, 'starting-list-preview.png') });
   await verifyPrint('starting-list.pdf', /Sofia Open - Starting list/);
@@ -188,6 +208,35 @@ try {
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   assert.equal(await startingButton.evaluate(element => element === document.activeElement), true);
+  // Registration TXT is the existing Participants report, preserving its order and columns.
+  await page.locator('#registration button[onclick="exportParticipantsTxt()"]').click();
+  await dialog.waitFor();
+  const startingTxt=dialog.locator('pre');
+  const startingTxtOriginal=await startingTxt.textContent();
+  const startingTxtAge=dialog.getByRole('checkbox',{name:'Age category',exact:true});
+  assert.equal(await startingTxtAge.isChecked(),false);
+  await startingTxtAge.check();
+  const checkedStartingTxt=await startingTxt.textContent();
+  assert.match(checkedStartingTxt,/Age cat\./);
+  for(const [name,age] of startingAgeFixtures){
+    const row=checkedStartingTxt.split('\n').find(line=>line.includes(name));
+    assert.ok(row?.trimEnd().endsWith(' '+age),'Participants TXT category: '+name);
+  }
+  await startingTxtAge.uncheck();
+  assert.equal(await startingTxt.textContent(),startingTxtOriginal);
+  await startingTxtAge.check();
+  const [startingAgeDownload]=await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button',{name:'Export TXT',exact:true}).click()
+  ]);
+  assert.equal(await readFile(await startingAgeDownload.path(),'utf8'),'\uFEFF'+checkedStartingTxt);
+  await dialog.waitFor({state:'detached'});
+  await page.evaluate(()=>{
+    const t=getCurrentTournament();
+    t.players.slice(0,7).forEach(p=>p.birth='2000');
+    getSpecialPrizeConfig().ages=[];
+    refreshEverything();
+  });
 
   await page.locator('#tabPairings').click();
   await page.locator('#pairingsRound').selectOption('2');
