@@ -38,6 +38,8 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
   let arbiterRevisionChanges = 0;
   let arbiterReadUnavailable = false;
   let arbiterSessionRejected = false;
+  let arbiterConditionalReads = 0;
+  let arbiterFullReads = 0;
   let arbiterWriteFailure;
   let arbiterWriteReply;
   const arbiterResults = new Map();
@@ -138,8 +140,15 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
     if (path === '/api/v1/arbiter/tournament' && bearer === `Bearer ${arbiterToken}`) {
       if (arbiterSessionRejected) return reply({ ok: false, message: 'Fixture session expired' }, 401);
       if (arbiterReadUnavailable) return reply({ ok: false, message: 'Fixture temporarily unavailable' }, 503);
+      const params = new URL(request.url()).searchParams;
+      const revision = latestArbiterRound + 1 + arbiterRevisionChanges;
+      if (params.get('knownTournamentId') === tournament.id && params.get('knownRevision') === String(revision)) {
+        arbiterConditionalReads++;
+        return reply({ ok: true, session: arbiterSession, unchanged: true, tournament: { id: tournament.id, revision } });
+      }
+      arbiterFullReads++;
       return reply({ ok: true, session: arbiterSession, tournament: {
-        ...tournament, revision: latestArbiterRound + 1 + arbiterRevisionChanges, round: String(latestArbiterRound), players: [
+        ...tournament, revision, round: String(latestArbiterRound), players: [
           { localKey: 'white', pairingNumber: 1, name: arbiterWhiteName },
           { localKey: 'black', pairingNumber: 2, name: 'Black Player' },
           { localKey: 'long', pairingNumber: 3, name: 'Alexandra Longlastnamewithmanyletters' },
@@ -214,7 +223,8 @@ async function configure(context, googleClientId = Promise.resolve('fixture')) {
   return {
     calls,
     failNextLogout: (json, status) => { logoutFailure = { json, status }; },
-    renameArbiterWhite: name => { arbiterWhiteName = name; },
+    renameArbiterWhite: name => { arbiterWhiteName = name; arbiterRevisionChanges += 1; },
+    arbiterReadCounts: () => ({ conditional: arbiterConditionalReads, full: arbiterFullReads }),
     replaceArbiterWhite: (round, board, playerKey) => {
       arbiterWhiteKeys.set(`${round}:${board}`, playerKey);
       arbiterRevisionChanges += 1;
@@ -584,6 +594,28 @@ async function verifyArbiterSessionRecovery() {
     await context.close();
   }
   console.log('COMPANION_SESSION_RECOVERY=PASS');
+}
+
+async function verifyConditionalArbiterPolling() {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  try {
+    const { publishArbiterRound, arbiterReadCounts } = await configure(context);
+    publishArbiterRound(3);
+    const page = await context.newPage();
+    await page.goto(`${companion}/?arbiter=${arbiterCode}`);
+    await page.getByRole('textbox', { name: 'Arbiter name' }).fill(arbiterSession.name);
+    await page.getByRole('button', { name: 'Join tournament' }).click();
+    await page.getByText('Board 1', { exact: true }).waitFor();
+    assert.equal(arbiterReadCounts().full, 1, 'Initial join requires a single full snapshot.');
+    await page.waitForTimeout(5500);
+    assert.ok(arbiterReadCounts().conditional >= 1, 'Unchanged poll must avoid a full snapshot.');
+    assert.equal(arbiterReadCounts().full, 1);
+    publishArbiterRound(3);
+    await page.locator('.arbiter-round-actions option[value="2"]').waitFor({ state: 'attached', timeout: 8000 });
+    assert.equal(arbiterReadCounts().full, 2, 'A new revision must fetch the full tournament.');
+    await page.getByText('Live updates', { exact: true }).waitFor();
+  } finally { await context.close(); }
+  console.log('COMPANION_CONDITIONAL_POLLING=PASS');
 }
 
 async function checkPairingBoundDrafts() {
@@ -1060,6 +1092,7 @@ try {
   assert.equal(tokenCalls.filter(call => call.origin === companion).length, 0);
   await desktop.close();
   await verifyArbiterSessionRecovery();
+  await verifyConditionalArbiterPolling();
   await checkPairingBoundDrafts();
 } finally {
   await browser.close();
