@@ -2951,6 +2951,20 @@ html = replace_once(html, "  printTextReport(text,\"Participants\");\n  });\n}",
 # Remove the legacy branding/timestamp footer from shared PDF report markup.
 html = replace_once(html, "  const footer=`<div class=\"print-footer\">♟ Tournament Manager & Publisher • ${new Date().toLocaleString(\"bg-BG\",{hour12:false})}</div></div>`;", "  const footer=`</div>`;")
 
+# Refresh the quick-result palette when a round has no boards (reset, delete,
+# or tournament/round switch). The pinned renderer only selected a board
+# when the list was nonempty, leaving the previous player names and score.
+html = replace_once(
+    html,
+    '  if(!boards.length){selectedLiveBoardIndex=0;return;}\n  selectedLiveBoardIndex=Math.max(0,Math.min(index,boards.length-1));',
+    '  if(!boards.length){selectedLiveBoardIndex=0;updateResultPaletteSelection();return;}\n  selectedLiveBoardIndex=Math.max(0,Math.min(index,boards.length-1));',
+)
+html = replace_once(
+    html,
+    '      selectLivePairingBoard(selectedLiveBoardIndex);\n    }\n  }else{\n    // rating cells and player names',
+    '      selectLivePairingBoard(selectedLiveBoardIndex);\n    }else{\n      selectLivePairingBoard(0);\n    }\n  }else{\n    // rating cells and player names',
+)
+
 scripts = "\n".join(f'<script src="./{relative}{asset_version(relative)}"></script>' for relative in adapters)
 cr_v = asset_version("chess-results-browser-adapter.js")
 eng_v = asset_version("engine-adapter.js")
