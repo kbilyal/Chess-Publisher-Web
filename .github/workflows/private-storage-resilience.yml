@@ -103,11 +103,13 @@ jobs:
               payload = part.get_payload(decode=True) or b''
               markers = {name: name.encode() in payload for name in ('getArbiterTournament','b2DownloadJson','b2UploadJson','buildRestrictedArbiterTournament','arbiter_snapshot_b2_v1','private_cloud_sync_lineage_v1','b2_failure','/api/v1/arbiter/tournament')}
               print('Module', i, 'bytes', len(payload), 'markers', markers)
-              if b'async function getArbiterTournament(' in payload:
+              if (b'async function getArbiterTournament(' in payload and
+                  b'arbiter_snapshot_b2_v1' in payload and b'private_cloud_sync_lineage_v1' in payload):
                   candidates.append(payload)
           if len(candidates) != 1:
               raise SystemExit('Unable to uniquely identify live Arbiter handler.')
           source = candidates[0]
+          print('Selected protected-lineage module for dry run only; active entrypoint still requires verification.')
           print('Live Hub contains B2 authorization helper:', b'b2_authorize_account' in source)
           print('Live Hub contains B2 transaction cap handling:', b'transaction_cap_exceeded' in source)
           print('Live Hub contains B2 download cap handling:', b'download_cap_exceeded' in source)
