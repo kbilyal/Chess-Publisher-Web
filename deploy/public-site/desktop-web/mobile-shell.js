@@ -86,14 +86,32 @@
         cleanName(row.querySelector('.white-player-cell')), cleanName(row.querySelector('.black-player-cell')),
         row.querySelector('.result-display')?.textContent?.trim()].join('|');
     }
+    // Do not call getLivePairingBoards() while rendering the preview: the
+    // legacy getter normalizes board ordering. Rendering must be read-only.
+    function currentBoard(row) {
+      if (typeof getCurrentTournament !== 'function' || typeof getSelectedPairingRoundNumber !== 'function') return null;
+      const boards = getCurrentTournament()?.pairings?.liveBoards?.[String(getSelectedPairingRoundNumber())];
+      return Array.isArray(boards) ? boards[Number(row.dataset.boardIndex)] : null;
+    }
+    function rowMatchesBoard(row,board) {
+      if (!board || typeof resolveRegisteredPlayer !== 'function' || typeof cpResultVisualState !== 'function') return false;
+      const readPlayer = color => {
+        const node = row.querySelector('.'+color+'-player-cell .locked-player');
+        return node ? Array.from(node.childNodes).filter(n=>n.nodeType === 3).map(n=>n.textContent).join('').trim() : '';
+      };
+      return String(board.board || Number(row.dataset.boardIndex)+1) === row.querySelector('.board-cell')?.textContent?.trim() &&
+        readPlayer('white') === String(resolveRegisteredPlayer(board.whiteKey)?.name || '').trim() &&
+        readPlayer('black') === String(resolveRegisteredPlayer(board.blackKey)?.name || '').trim() &&
+        cpResultVisualState(board.result).text === row.querySelector('.result-display')?.textContent?.trim();
+    }
     function canEdit(row) {
       if (!row?.isConnected || !page.classList.contains('active') || !phone.matches ||
           !app.classList.contains('cp-mf-preview')) return false;
       if (typeof isSelectedRoundEditable !== 'function' || !isSelectedRoundEditable()) return false;
       if (typeof manualPairingMode !== 'undefined' && manualPairingMode) return false;
-      if (typeof getLivePairingBoards !== 'function' || typeof isRealPairingBoard !== 'function') return false;
-      const board = getLivePairingBoards()[Number(row.dataset.boardIndex)];
-      return Boolean(board && isRealPairingBoard(board));
+      if (typeof isRealPairingBoard !== 'function') return false;
+      const board = currentBoard(row);
+      return Boolean(board && isRealPairingBoard(board) && rowMatchesBoard(row,board));
     }
     let pending = false;
     let lastSignature = '';
@@ -144,7 +162,7 @@
         const captured = snapshot(row);
         const capturedRound = sourceRound.value;
         const capturedTournament = typeof getCurrentTournament === 'function' ? getCurrentTournament() : null;
-        const capturedBoard = typeof getLivePairingBoards === 'function' ? getLivePairingBoards()[Number(row.dataset.boardIndex)] : null;
+        const capturedBoard = currentBoard(row);
         const capturedGame = capturedBoard ? JSON.stringify([capturedBoard.board,capturedBoard.whiteKey,capturedBoard.blackKey,capturedBoard.result]) : '';
 
         const heading = make('div','cp-mf-board-head');
@@ -165,7 +183,7 @@
             button.setAttribute('aria-label','Board '+boardNo+' result '+label);
             button.addEventListener('click', () => {
               // Fail closed on stale row, round switch, read-only or manual mode.
-              const liveBoard = typeof getLivePairingBoards === 'function' ? getLivePairingBoards()[Number(row.dataset.boardIndex)] : null;
+              const liveBoard = currentBoard(row);
               const liveGame = liveBoard ? JSON.stringify([liveBoard.board,liveBoard.whiteKey,liveBoard.blackKey,liveBoard.result]) : '';
               if (!canEdit(row) || sourceRound.value !== capturedRound || snapshot(row) !== captured ||
                   getCurrentTournament() !== capturedTournament || liveBoard !== capturedBoard || liveGame !== capturedGame) {
