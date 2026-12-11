@@ -324,6 +324,7 @@
             <label class="cp-pdf-select">Text size<select data-layout="density" aria-label="Text size"><option value="compact">Compact · 9 pt</option><option value="standard">Standard · 11 pt</option><option value="large">Large · 13 pt</option></select></label>
             <label class="cp-pdf-page-numbers"><input type="checkbox" data-layout="pageNumbers" aria-label="Page numbers"> Page numbers</label>
           </fieldset>`}
+          ${isStandings ? `<fieldset><legend>Report fields</legend><div class="cp-pdf-fields"><label><input type="checkbox" name="ageCategory"> Age category</label></div><p class="cp-age-category-help">Uses the tournament year and configured Special Prizes age groups. Unknown birth years are marked.</p></fieldset>` : ''}
           ${noSettings ? '' : `
           <fieldset><legend>Preset</legend>
             <div class="cp-pdf-presets">${presets.map(([key, label]) =>
@@ -394,7 +395,7 @@
     };
     if (txtPreview) paper.append(txtPreview);
     const buildText = suppliedText !== null ? () => suppliedText : isStandings
-      ? () => cpBeta69.buildFixedText(refreshFinalStandings(), getLanguage() === 'bg')
+      ? options => cpBeta69.buildFixedText(refreshFinalStandings(), getLanguage() === 'bg', options)
       : isPrizes ? () => buildSpecialPrizesText() : buildPairingsReadableText;
     const read = () => ({
       ...saved,
@@ -425,7 +426,7 @@
         d.querySelector('[data-paper-label]').textContent = 'TXT · A4 ' + (layout.orientation === 'landscape' ? 'landscape' : 'portrait');
         fitPaper();
       } else if (isStandings) {
-        paper.innerHTML = withExportLanguage(() => buildPrintReport('standings'));
+        paper.innerHTML = withExportLanguage(() => buildPrintReport('standings', options));
         paper.firstElementChild.classList.add('cp-standings-pdf-report');
       } else if (isPrizes) {
         paper.innerHTML = prizeMarkup(calculateSpecialPrizeGroups());
