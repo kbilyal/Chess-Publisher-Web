@@ -115,3 +115,49 @@ test('refused exclusive operation does not cancel the sole autosave timer', asyn
   await h.window.cpWebFlushAutosave();
   assert.deepEqual(h.writes, ['A']);
 });
+
+test('second device does not report current after a failed or deferred remote reception', async () => {
+  let now = 10000, id = 0, receives = 0, probes = 0, mode = 'failed';
+  const timers = new Map(), intervals = [];
+  const tournament = { cloud: { internalId: 'local', cloudTournamentId: 'remote', baseRevision: 1 }, marker: 'old' };
+  const data = { currentTournament: 'Test', tournaments: { Test: tournament } };
+  const status = { textContent: '', dataset: {}, hidden: false };
+  const window = {
+    cpDesktopWebAllowed: true,
+    cpWebAutoSaveSyncEnabled: () => true,
+    cpWebProbeRemoteRevision: async () => { probes++; return tournament.cloud.baseRevision < 2 ? { id: 'remote', name: 'Test', revision: 2 } : null; },
+    cpWebReceiveRemoteRevision: async () => {
+      receives++;
+      if (mode === 'failed') return { ok: false, error: { status: 503, code: 'b2_failure' } };
+      if (mode === 'deferred') return { ok: true, skipped: true };
+      tournament.cloud.baseRevision = 2;
+      tournament.marker = 'new';
+      return { ok: true, revision: 2 };
+    },
+    ChessPublisherCloudSyncInternals: { tournamentContentHash: async () => tournament.marker, storedBaseFingerprint: () => tournament.marker },
+    addEventListener() {}, setInterval: fn => { intervals.push(fn); return 99; }, clearInterval() {}
+  };
+  const document = { visibilityState: 'visible', activeElement: null, getElementById: key => key === 'cpWebCloudSaveStatus' ? status : null, addEventListener() {} };
+  vm.runInNewContext(source, { window, document, navigator: { onLine: true }, data, console,
+    Date: { now: () => now },
+    setTimeout: (fn, delay) => { const key = ++id; timers.set(key, { fn, at: now + delay }); return key; },
+    clearTimeout: key => timers.delete(key) });
+  await window.cpWebRefreshOpenTournament();
+  assert.equal(receives, 1);
+  assert.equal(tournament.cloud.baseRevision, 1);
+  assert.equal(status.dataset.cpCloudState, 'pending');
+  await window.cpWebRefreshOpenTournament();
+  assert.equal(probes, 1, 'A failed receive must respect backoff.');
+  now += 1000;
+  mode = 'deferred';
+  await window.cpWebRefreshOpenTournament();
+  assert.equal(receives, 2);
+  assert.equal(status.dataset.cpCloudState, 'pending', 'Deferred reception is not successful reception.');
+  now += 1000;
+  mode = 'recovered';
+  await window.cpWebRefreshOpenTournament();
+  assert.equal(receives, 3);
+  assert.equal(tournament.cloud.baseRevision, 2);
+  assert.equal(tournament.marker, 'new');
+  assert.equal(status.dataset.cpCloudState, 'ok', 'Only the confirmed newer revision may mark the receiver current.');
+});
