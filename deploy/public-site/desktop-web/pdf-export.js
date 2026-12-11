@@ -5,7 +5,7 @@
   const fieldLabels = {
     board: 'Board number', sno: 'Start number', title: 'Chess title', rating: 'Rating',
     federation: 'Federation', fideId: 'FIDE ID', gender: 'Gender', birth: 'Birth date / year',
-    points: 'Points before round', bold: 'Bold text', signOff: 'Arbiter sign-off',
+    points: 'Points before round', bold: 'Bold text', signOff: 'Arbiter sign-off', arbiterResultSpace: 'Writable result boxes (arbiter layout)',
   };
   const txtResultModes = [
     ['current', 'Current result'], ['boxes', 'Arbiter boxes (1-0 / ½-½ / 0-1)'],
@@ -101,7 +101,35 @@
     </header>`;
   }
 
+  // Public notices use explicit, mirrored columns. Do not treat zero as missing.
+  function pairingNoticeTable(rows, options) {
+    const cols = [];
+    const add = (label, cls, width, value) => cols.push({label, cls, width, value});
+    const number = (row, side, suffix, format = String) => {
+      if (!row[side]) return '';
+      const value = row[side + suffix];
+      return value == null || value === '' ? '–' : html(format(value));
+    };
+    const name = (row, side) => pairingPlayer(row, side, {...options, sno:false, rating:false, points:false});
+    if (options.board) add('Bd.', 'cp-pdf-board', 6, row => html(row.board));
+    if (options.sno) add('No.', 'cp-notice-sno', 5, row => number(row, 'white', 'SNo'));
+    add('White', 'cp-pdf-white cp-notice-name', 0, row => name(row, 'white'));
+    if (options.rating) add('Rtg', 'cp-notice-rating', 7.5, row => number(row, 'white', 'Rating'));
+    if (options.points) add('Pts', 'cp-notice-points', 6, row => number(row, 'white', 'Points', cpExactExportPoints));
+    add('Result', 'cp-pdf-result', 9, row => {
+      if (!row.white || !row.black) return '';
+      const result = cpResultVisualState(row.result);
+      return result.className === 'result-empty' ? '–' : html(result.text);
+    });
+    if (options.points) add('Pts', 'cp-notice-points', 6, row => number(row, 'black', 'Points', cpExactExportPoints));
+    if (options.rating) add('Rtg', 'cp-notice-rating', 7.5, row => number(row, 'black', 'Rating'));
+    add('Black', 'cp-pdf-black cp-notice-name', 0, row => name(row, 'black'));
+    if (options.sno) add('No.', 'cp-notice-sno', 5, row => number(row, 'black', 'SNo'));
+    const nameWidth = (100 - cols.reduce((sum, col) => sum + col.width, 0)) / 2;
+    return `<table class="cp-exact-table cp-pdf-table cp-pdf-pairings cp-pdf-player-notice"><colgroup>${cols.map(col => `<col style="width:${col.width || nameWidth}%">`).join('')}</colgroup><thead><tr>${cols.map(col => `<th scope="col" class="${col.cls}">${col.label}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${cols.map(col => `<td class="${col.cls}">${col.value(row)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  }
   function pairingTable(rows, options) {
+    if (!options.arbiterResultSpace) return pairingNoticeTable(rows, options);
     return `<table class="cp-exact-table cp-pdf-table cp-pdf-pairings"><thead><tr>
       ${options.board ? '<th scope="col" class="cp-pdf-board">Board</th>' : ''}
       <th scope="col" class="cp-pdf-white"><span class="cp-pdf-piece"></span>White</th>
@@ -252,7 +280,7 @@
 
     const savedLayout = readPrintLayout(kind + (isTxt ? '.txt' : ''));
     const saved = noSettings ? {} : isPlayers ? getStartingListExportOptions() : getPairingsExportOptions();
-    const defaults = noSettings ? {} : isPlayers ? startingListExportDefaults() : { ...pairingsExportDefaults(), signOff: false };
+    const defaults = noSettings ? {} : isPlayers ? startingListExportDefaults() : { ...pairingsExportDefaults(), signOff: false, ...(!isTxt ? { board:true, sno:true, rating:true, points:true, arbiterResultSpace:false } : {}) };
     const presets = noSettings ? [] : isTxt ? [
       ['public', 'Public', defaults],
       ['arbiter', 'Arbiter result sheet', { ...defaults, resultMode: 'boxes' }],
@@ -261,7 +289,7 @@
       }],
       ['minimal', 'Minimal', { ...defaults, sno: false, title: false, points: false }],
     ] : [
-      ['standard', 'Standard', defaults],
+      ['standard', isPairings ? 'Player notice' : 'Standard', defaults],
       ['compact', 'Compact', {
         ...defaults, title: false, ...(isPlayers ? { federation: false } : { sno: false, points: false }),
       }],
@@ -269,10 +297,10 @@
         ...defaults, fideId: true, ...(isPlayers ? { gender: true, birth: true } : { federation: true, rating: true }),
       }],
     ];
-    if (isPairings && !isTxt) presets.splice(1, 0, ['arbiter', 'Arbiter sheet', { ...defaults, signOff: true }]);
+    if (isPairings && !isTxt) presets.splice(1, 0, ['arbiter', 'Arbiter sheet', { ...defaults, signOff: true, arbiterResultSpace: true }]);
     const keys = isPlayers ? ['sno', 'title', 'rating', 'federation', 'fideId', 'gender', 'birth']
       : ['board', 'sno', 'title', 'points', 'rating', 'federation', 'fideId'];
-    if (isPairings && !isTxt) keys.push('bold', 'signOff');
+    if (isPairings && !isTxt) keys.push('bold', 'signOff', 'arbiterResultSpace');
     const fonts = ['Calibri', 'Arial', 'Segoe UI', 'Tahoma', 'Verdana', 'Times New Roman'];
     const trigger = document.activeElement;
     const d = document.createElement('dialog');
@@ -469,7 +497,8 @@
       d.remove();
       trigger?.focus();
     }, { once: true });
-    write(saved);
+    // Public notice is the default even when legacy arbiter settings were saved.
+    write(isPairings && !isTxt ? {...saved, board:true, sno:true, rating:true, points:true, signOff:false, arbiterResultSpace:false} : saved);
     document.body.append(d);
     d.showModal();
     draw();
