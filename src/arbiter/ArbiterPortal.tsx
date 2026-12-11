@@ -197,6 +197,8 @@ export const ArbiterPortal: React.FC = () => {
   const observedResultsRef = useRef<Record<string, ResultObservation> | null>(null);
   const ownResultWritesRef = useRef<Record<string, string>>({});
   const loadInFlightRef = useRef(false);
+  const pollFailuresRef = useRef(0);
+  const nextPollAtRef = useRef(0);
   const busyRef = useRef(false);
   const sessionTokenRef = useRef(sessionToken);
   busyRef.current = busy;
@@ -224,8 +226,8 @@ export const ArbiterPortal: React.FC = () => {
   };
 
   const loadTournament = async (token = sessionToken, quiet = false) => {
-    if (!token) return;
-    if (quiet && (!navigator.onLine || document.visibilityState === 'hidden' || loadInFlightRef.current || busyRef.current)) return;
+    if (!token || loadInFlightRef.current) return;
+    if (quiet && (!navigator.onLine || document.visibilityState === 'hidden' || busyRef.current || Date.now() < nextPollAtRef.current)) return;
     loadInFlightRef.current = true;
     if (!quiet) setBusy(true);
     try {
@@ -238,12 +240,20 @@ export const ArbiterPortal: React.FC = () => {
       }
       acceptTournamentView(response.tournament);
       setSessionName(response.session.name);
+      pollFailuresRef.current = 0;
+      nextPollAtRef.current = 0;
       setRefreshState('live');
       if (!quiet) setMessage('Connected · live Cloud state is current.');
       return response.tournament;
     } catch (error: any) {
       if (sessionTokenRef.current !== token) throw error;
       setRefreshState('stale');
+      // A failing storage dependency must not be hammered by every connected phone.
+      // Keep the first retry at 5s, then back off to 10/20/40/60s with jitter.
+      pollFailuresRef.current += 1;
+      const retryDelay = Math.min(60000, 5000 * 2 ** Math.min(4, pollFailuresRef.current - 1));
+      const jitter = pollFailuresRef.current > 1 ? Math.random() * 1000 : 0;
+      nextPollAtRef.current = Date.now() + retryDelay + jitter;
       if (error?.status === 401 || error?.status === 403) {
         safeRemoveStorage(localStorage, storageKey);
         // Keep invitation-scoped drafts until a newly authorized session can
@@ -300,6 +310,8 @@ export const ArbiterPortal: React.FC = () => {
 
   useEffect(() => {
     if (!sessionToken) return;
+    pollFailuresRef.current = 0;
+    nextPollAtRef.current = 0;
     void loadTournament(sessionToken).catch(() => undefined);
     pollRef.current = window.setInterval(() => void loadTournament(sessionToken, true).catch(() => undefined), 5000);
     const synchronizeWhenActive = () => {
