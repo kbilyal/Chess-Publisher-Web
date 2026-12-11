@@ -1,0 +1,39 @@
+name: Redacted live Hub diagnostics
+on:
+  pull_request:
+    paths:
+      - 'workers/storage-resilience/redacted-hub-trace.mjs'
+      - 'workers/storage-resilience/redacted-hub-trace.test.mjs'
+      - 'workers/storage-resilience/collect-live-hub-trace.mjs'
+      - '.github/workflows/redacted-live-hub-diagnostics.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cp-redacted-live-hub-diagnostics
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          node --check workers/storage-resilience/collect-live-hub-trace.mjs
+          node --test workers/storage-resilience/redacted-hub-trace.test.mjs
+  collect:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/redacted-live-hub-diagnostics'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node workers/storage-resilience/collect-live-hub-trace.mjs
