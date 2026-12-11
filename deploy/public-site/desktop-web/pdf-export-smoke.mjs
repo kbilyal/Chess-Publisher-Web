@@ -433,6 +433,69 @@ try {
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   assert.equal(await standingsPdfButton.evaluate(button => button === document.activeElement), true);
+  // Distinct sporting scores: every lower-index player defeats each
+  // higher-index player in a complete eight-player schedule.
+  await page.evaluate(()=>{
+    const t=getCurrentTournament();
+    t.players=t.players.slice(0,8).map(p=>({...p,gender:'F'}));
+    const keys=t.players.map((p,i)=>playerKey(p,i));
+    const order=keys.map((_,i)=>i);
+    t.settings.rounds='7';
+    t.regulations.tieBreaks=[];
+    t.pairings.liveBoards={};
+    for(let rd=1;rd<=7;rd++){
+      t.pairings.liveBoards[rd]=Array.from({length:4},(_,i)=>{
+        const w=order[i],b=order[7-i];
+        return {board:i+1,whiteKey:keys[w],blackKey:keys[b],result:w<b?'1 - 0':'0 - 1'};
+      });
+      order.splice(1,0,order.pop());
+    }
+    t.pairings.round='7';
+    t.specialPrizeConfig={places:3,ages:[],female:true,ratingRanges:[]};
+    refreshEverything();
+    renderSpecialPrizeSettings();
+    generateSpecialPrizes();
+  });
+  const prizeConfig=page.locator('#specialPrizeAgeChoices').locator('xpath=ancestor::div[contains(@class,"groupbox")][1]');
+  if(await prizeConfig.evaluate(el=>el.classList.contains('cp-ws-collapsed'))) {
+    await prizeConfig.locator('button[aria-expanded="false"]').click();
+  }
+  const placesInput=page.locator('#specialPrizePlaces');
+  const prizeRows=page.locator('#specialPrizeResults tbody tr');
+  const checkPlaces=async count=>{
+    await page.waitForFunction(count=>{
+      const t=getCurrentTournament();
+      return t.specialPrizeConfig.places===count && t.specialPrizeResult?.places===count &&
+        t.specialPrizeResult.groups[0].players.length===count &&
+        document.querySelectorAll('#specialPrizeResults tbody tr').length===count;
+    },count);
+    assert.deepEqual(await prizeRows.locator('.final-place').allTextContents(),Array.from({length:count},(_,i)=>String(i+1)));
+    assert.match(await page.locator('#specialPrizeResults').textContent(),new RegExp('Places per category: '+count));
+  };
+  await checkPlaces(3);
+  for(const count of [1,2,5,3]){
+    await placesInput.fill(String(count));
+    await checkPlaces(count);
+  }
+  // Export without pressing Generate Rankings again.
+  await placesInput.fill('2');
+  await checkPlaces(2);
+  await page.locator('#standings button[onclick*="printSpecialPrizesPdf"]').click();
+  await dialog.waitFor();
+  assert.equal(await preview.locator('tbody tr').count(),2);
+  assert.match(await preview.textContent(),/Places per category: 2/);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  await placesInput.fill('5');
+  await checkPlaces(5);
+  await page.locator('#standings button[onclick*="printSpecialPrizesTxt"]').click();
+  await dialog.waitFor();
+  assert.match(await txtPreview.textContent(),/Places per category: 5/);
+  assert.equal((await txtPreview.textContent()).split('\n').filter(line=>/^\d+\. /.test(line)).length,5);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  console.log('Special-prize place changes refresh cached rankings and both export previews.');
+
   // An exact sporting tie for a single prize must not block either export.
   // Use only synthetic registrations and results from this isolated browser.
   await page.evaluate(()=>{
