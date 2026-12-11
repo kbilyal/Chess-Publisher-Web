@@ -4545,6 +4545,9 @@ button[onclick*="showFideComplianceLog"],
 }
 
 
+/* Desktop labels remain unchanged; mobile labels are independent real text nodes. */
+.cp-tab-phone-label { display: none !important; }
+
 /* All seven destinations stay visible on a phone; keep the original tab nodes,
    keyboard behavior and full accessible names. */
 .cp-phone-row-action { display: none !important; }
@@ -4566,15 +4569,32 @@ button[onclick*="showFideComplianceLog"],
     padding: 4px 2px !important;
     min-height: 44px !important;
     border-radius: 9px !important;
-    font-size: 0 !important;
+    font-size: 12px !important;
     white-space: normal !important;
     text-align: center;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 1.2 !important;
   }
+  #appWindow > .tabs > .tab[data-cp-phone-tab]::before,
   #appWindow > .tabs > .tab[data-cp-phone-tab]::after {
-    content: attr(data-cp-phone-tab);
-    font-size: 12px;
+    content: none !important;
+    display: none !important;
+  }
+  #appWindow > .tabs > .tab[data-cp-phone-tab] > .cp-tab-desktop-label { display: none !important; }
+  #appWindow > .tabs > .tab[data-cp-phone-tab] > .cp-tab-phone-label {
+    display: block !important;
+    min-width: 0;
+    max-width: 100%;
     line-height: 1.2;
     overflow-wrap: anywhere;
+    color: inherit;
+  }
+  #appWindow > .tabs > .tab[data-cp-phone-tab].active {
+    color: #fff !important;
+    background: #0f3d91 !important;
+    opacity: 1 !important;
   }
   #appWindow > .tabs > #tabChessResults { grid-column: span 2; }
   #appWindow :is(#registration,#standings,#pairings) table.cp-phone-card-table:not(.cp-phone-full-table) .cp-phone-row-action {

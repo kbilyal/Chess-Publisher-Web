@@ -606,6 +606,38 @@ try {
         });
         assert.equal(navigation.count, 7);
         assert.ok(navigation.visible && navigation.bottom >= navigation.contentBottom, 'Phone destinations must all be visible below content: ' + JSON.stringify(navigation));
+        // Check actual rendered labels, not just the outer tab hitboxes.
+        // The desktop theme's active ::after underline previously clipped the phone label.
+        const tabLabels = await page.locator('#appWindow > .tabs > .tab[data-cp-phone-tab]').evaluateAll(tabs => tabs.map(tab => {
+          const label = tab.querySelector('.cp-tab-phone-label');
+          const original = tab.querySelector('.cp-tab-desktop-label');
+          const box = tab.getBoundingClientRect();
+          const rect = label?.getBoundingClientRect();
+          const range = document.createRange();
+          if (label) range.selectNodeContents(label);
+          const text = label ? range.getBoundingClientRect() : null;
+          return {
+            id: tab.id, active: tab.classList.contains('active'),
+            label: label?.textContent,
+            expected: tab.dataset.cpPhoneTab,
+            contained: Boolean(rect && text && text.width > 0 && text.height > 0 &&
+              text.left >= box.left + 1 && text.right <= box.right - 1 &&
+              text.top >= box.top + 1 && text.bottom <= box.bottom - 1),
+            centered: Boolean(text && Math.abs((text.top + text.bottom) / 2 - (box.top + box.bottom) / 2) <= 3),
+            oldHidden: original && getComputedStyle(original).display === 'none',
+            underlineDisabled: getComputedStyle(tab, '::after').display === 'none',
+            color: label && getComputedStyle(label).color,
+            background: getComputedStyle(tab).backgroundColor
+          };
+        }));
+        assert.equal(tabLabels.filter(item => item.active).length, 1);
+        assert.ok(tabLabels.every(item => item.label === item.expected && item.contained && item.centered && item.oldHidden && item.underlineDisabled),
+          'Phone navigation label clipping at ' + vp.width + 'px: ' + JSON.stringify(tabLabels));
+        const activeLabel = tabLabels.find(item => item.active);
+        assert.equal(activeLabel.id, tabId);
+        assert.equal(activeLabel.color, 'rgb(255, 255, 255)');
+        assert.equal(activeLabel.background, 'rgb(15, 61, 145)');
+
         if (pageId === 'pairings') {
           const heights = await page.locator('#pairings aside.result-palette .result-main-action').evaluateAll(nodes =>
             nodes.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().height));
