@@ -2892,6 +2892,24 @@ for before, after in (
 ):
     html = replace_once(html, before, after)
 
+
+# Web registration uses structured name entry without changing the existing roster schema.
+html = replace_once(html, "<input id=\"manualName\" class=\"wide\" placeholder=\"Name\">", "<input id=\"manualName\" class=\"wide\" placeholder=\"Last name\" aria-label=\"Last name\" autocomplete=\"family-name\"><input id=\"manualFirstName\" class=\"wide\" placeholder=\"First name\" aria-label=\"First name\" autocomplete=\"given-name\">")
+html = replace_once(html, "async function addManualPlayer(){\n  const checked=validateRegistrationPlayerFields(\n    val(\"manualName\"),val(\"manualRating\"),val(\"manualFide\"),val(\"manualBirth\")", "function cpRosterName(last,first,fallback=\"\"){\n  const clean=value=>String(value??\"\").replace(/\\s+/g,\" \").trim();\n  const surname=clean(last),given=clean(first);\n  return surname&&given?`${surname}, ${given}`:clean(fallback)||surname||given;\n}\nasync function addManualPlayer(){\n  const checked=validateRegistrationPlayerFields(\n    cpRosterName(val(\"manualName\"),val(\"manualFirstName\")),val(\"manualRating\"),val(\"manualFide\"),val(\"manualBirth\")")
+html = replace_once(html, "raw?.name,\n    raw?.rating ?? raw?.fideRating ?? 0,", "cpRosterName(raw?.lastName??raw?.surname,raw?.firstName??raw?.givenName,raw?.name),\n    raw?.rating ?? raw?.fideRating ?? 0,")
+html = replace_once(html, "const nameHeaderAliases=[\"name\",\"player\",\"playerName\",\"fullName\"].map(normalizeCsvHeader);\n  if(!nameHeaderAliases.some(alias=>index[alias]!==undefined)){", "const nameHeaderAliases=[\"name\",\"player\",\"playerName\",\"fullName\"].map(normalizeCsvHeader);\n  const lastAliases=[\"lastName\",\"surname\",\"familyName\",\"Фамилия\"];\n  const firstAliases=[\"firstName\",\"givenName\",\"forename\",\"Име\"];\n  const hasHeader=aliases=>aliases.some(alias=>index[normalizeCsvHeader(alias)]!==undefined);\n  if(!hasHeader(nameHeaderAliases) && !(hasHeader(lastAliases)&&hasHeader(firstAliases))){")
+html = replace_once(html, "const name=field(row,\"name\",\"player\",\"playerName\",\"fullName\");", "const name=cpRosterName(field(row,...lastAliases),field(row,...firstAliases),field(row,\"name\",\"player\",\"playerName\",\"fullName\"));")
+html = replace_once(html, "name:[\"Name\",\"Име\"],\n    fideId:", "name:[\"Name\",\"Име\"],\n    lastName:[\"Last name\",\"Surname\",\"Family name\",\"Фамилия\"],\n    firstName:[\"First name\",\"Given name\",\"Forename\",\"Име\"],\n    fideId:")
+html = replace_once(html, "if(hasAlias(n,aliases.name) &&", "if((hasAlias(n,aliases.name)||(hasAlias(n,aliases.lastName)&&hasAlias(n,aliases.firstName))) &&")
+html = replace_once(html, "const nameCol=findAlias(header,aliases.name);", "const nameCol=findAlias(header,aliases.name);\n  const lastNameCol=findAlias(header,aliases.lastName);\n  const firstNameCol=findAlias(header,aliases.firstName);")
+html = replace_once(html, "const name=String(row[nameCol]||\"\").trim();", "const name=cpRosterName(row[lastNameCol],row[firstNameCol],row[nameCol]);")
+html = replace_once(html, "setVal(\"specialPrizePlaces\",normalizeSpecialPrizePlaces(config.places));", "if(document.activeElement!==document.getElementById(\"specialPrizePlaces\"))setVal(\"specialPrizePlaces\",normalizeSpecialPrizePlaces(config.places));")
+html = replace_once(html, "function generateSpecialPrizes(){\n  saveSpecialPrizeConfig();", "function generateSpecialPrizes(){\n  // Read the live numeric input even if it has not lost focus yet.\n  const enteredPlaces=normalizeSpecialPrizePlaces(val(\"specialPrizePlaces\"));\n  saveSpecialPrizeConfig();\n  getSpecialPrizeConfig().places=enteredPlaces;\n  setVal(\"specialPrizePlaces\",enteredPlaces);")
+# Clear both manual fields on every successful add (Swiss and Round Robin).
+if html.count('setVal("manualName","");') != 2:
+    raise SystemExit("Expected both manual-entry reset hooks")
+html = html.replace('setVal("manualName","");', 'setVal("manualName","");setVal("manualFirstName","");')
+
 scripts = "\n".join(f'<script src="./{relative}{asset_version(relative)}"></script>' for relative in adapters)
 cr_v = asset_version("chess-results-browser-adapter.js")
 eng_v = asset_version("engine-adapter.js")
