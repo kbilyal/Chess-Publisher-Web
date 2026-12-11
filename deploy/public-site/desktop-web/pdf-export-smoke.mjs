@@ -235,6 +235,7 @@ try {
     const t=getCurrentTournament();
     t.players.slice(0,7).forEach(p=>p.birth='2000');
     getSpecialPrizeConfig().ages=[];
+    Object.assign(t.players[15], {name:'Pehlivanova, Aleksandra',title:'WFM'});
     refreshEverything();
   });
 
@@ -277,6 +278,15 @@ try {
   assert.equal(await notice.locator('.cp-pdf-score-box').count(),0);
   assert.equal(await results.last().textContent(),'');
   assert.ok(await notice.locator('th.cp-pdf-result').evaluate(cell => cell.getBoundingClientRect().width / cell.closest('table').getBoundingClientRect().width < .105));
+  const longName = notice.locator('tbody tr').nth(7).locator('.cp-pdf-black .cp-pdf-player-name');
+  assert.match(await longName.textContent(), /Pehlivanova, Aleksandra/);
+  assert.ok(await longName.evaluate(name => {
+    const row = name.closest('tr');
+    const other = row.previousElementSibling;
+    return getComputedStyle(name).whiteSpace === 'nowrap' &&
+      name.scrollWidth <= name.clientWidth + 1 &&
+      Math.abs(row.getBoundingClientRect().height - other.getBoundingClientRect().height) <= 1.5;
+  }), 'Long titled names must fit on one line without clipping or taller rows');
   await verifyPrint('pairings-player-notice.pdf', /Sofia Open - Pairings - Round 2/);
   await dialog.getByLabel('Orientation',{exact:true}).selectOption('landscape');
   await verifyPrint('pairings-player-notice-landscape.pdf', /Sofia Open - Pairings - Round 2/,{orientation:'landscape'});
