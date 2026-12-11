@@ -1054,9 +1054,21 @@ html = replace_once(
     html,
     '''    setChessResultsUiMessage(`Published successfully. TNR ${cr.key} • ${built.players} players • ${built.pairings} pairing records • ${built.rankingRecords||0} ranking-history records.`,"ok");
     setStatus(`Chess-Results published: TNR ${cr.key}.`);''',
-    '''    const cloudRevision=await window.cpWebSyncPublicationCheckpoint(t);
-    publicationMessage=[`Published and saved to private Cloud. TNR ${cr.key} • ${built.players} players • Cloud revision r${cloudRevision}.`,"ok"];
-    setStatus(`Chess-Results published: TNR ${cr.key} · Cloud r${cloudRevision}.`);''',
+    '''    if(window.cpWebAutoSaveSyncEnabled?.()){
+      // The public upload has already been accepted. Persist its receipt in
+      // the browser before releasing the Cloud lock; the normal guarded
+      // autosave pipeline will deliver that exact receipt without re-uploading XML.
+      if(!await writePersistentState(false,true)){
+        throw new Error("Chess-Results accepted the XML, but the local publication receipt could not be saved.");
+      }
+      publicationMessage=[`Published to Chess-Results. TNR ${cr.key} • ${built.players} players • Cloud receipt pending.`,"ok"];
+      setStatus(`Chess-Results published: TNR ${cr.key} · Cloud receipt pending.`);
+      chessResultsLog("Publication receipt saved locally. Private Cloud confirmation continues automatically.","ok");
+    }else{
+      const cloudRevision=await window.cpWebSyncPublicationCheckpoint(t);
+      publicationMessage=[`Published and saved to private Cloud. TNR ${cr.key} • ${built.players} players • Cloud revision r${cloudRevision}.`,"ok"];
+      setStatus(`Chess-Results published: TNR ${cr.key} · Cloud r${cloudRevision}.`);
+    }''',
 )
 html = replace_once(
     html,

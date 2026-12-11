@@ -1912,11 +1912,38 @@ try {
   assert.equal(publishRequests[4].path, '/chessresults/publish');
   assert.equal(publishRequests[4].key, '123456789');
 
+  // With autosave enabled, the accepted public receipt must be durably
+  // queued without waiting for a second foreground Cloud checkpoint.
+  await publisher.locator('.autosave-switch').click();
+  await publisher.waitForFunction(() => window.cpWebAutoSaveSyncEnabled());
+  await publisher.evaluate(async () => { await cpFlushPersistence(); await window.cpWebFlushAutosave(); });
+  const priorReceiptCount = savedPublication().chessResults.publishCount;
+  await publisher.evaluate(async () => {
+    const checkpoint = window.cpWebSyncPublicationCheckpoint;
+    window.cpPublicationCheckpointCalls = 0;
+    window.cpWebSyncPublicationCheckpoint = async (...args) => {
+      window.cpPublicationCheckpointCalls++;
+      return checkpoint(...args);
+    };
+    await publishChessResultsTournament();
+    window.cpWebSyncPublicationCheckpoint = checkpoint;
+  });
+  assert.equal(await publisher.evaluate(() => window.cpPublicationCheckpointCalls), 1,
+    'An existing TNR with autosave enabled needs only the pre-upload foreground checkpoint.');
+  assert.equal(publishRequests.length, 6);
+  assert.match(await publisher.locator('#crXmlActionMessage').textContent(), /Published to Chess-Results.*Cloud receipt pending/);
+  assert.equal(await publisher.evaluate(() => getCurrentTournament().chessResults.publishCount), priorReceiptCount + 1);
+  await publisher.evaluate(async () => { await cpFlushPersistence(); await window.cpWebFlushAutosave(); });
+  assert.equal(savedPublication().chessResults.publishCount, priorReceiptCount + 1, 'The accepted receipt must reach private Cloud.');
+  assert.equal(publishRequests.length, 6, 'The receipt autosave must never repeat the XML upload.');
+  await publisher.locator('.autosave-switch').click();
+  await publisher.waitForFunction(() => !window.cpWebAutoSaveSyncEnabled() && !window.__cpOnlineCloudBusy);
+
   await publisher.evaluate(async () => {
     setVal('tnr', '987654321');
     await publishChessResultsTournament();
   });
-  assert.equal(publishRequests.length, 5, 'Conflicting TNRs must stop before contacting Chess-Results.');
+  assert.equal(publishRequests.length, 6, 'Conflicting TNRs must stop before contacting Chess-Results.');
   assert.match(await publisher.locator('#crXmlActionMessage').textContent(), /TNR.*disagree/);
   await publisher.evaluate(async () => {
     const t = getCurrentTournament();
@@ -1927,7 +1954,7 @@ try {
     setVal('pairingsTnr', '');
     await publishChessResultsTournament();
   });
-  assert.equal(publishRequests.length, 5, 'A former round reset with a missing link must require recovery of the original TNR.');
+  assert.equal(publishRequests.length, 6, 'A former round reset with a missing link must require recovery of the original TNR.');
   assert.match(await publisher.locator('#crXmlActionMessage').textContent(), /already had a Chess-Results link/);
   await publisher.close();
 
