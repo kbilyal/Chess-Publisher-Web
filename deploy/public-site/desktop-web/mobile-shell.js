@@ -224,6 +224,117 @@
     schedule();
   }
 
+  // Independent roster screen, backed by the authoritative registration rows.
+  function installPlayersScreen(app) {
+    const page = document.getElementById('registration');
+    const body = document.getElementById('registeredBody');
+    const sourceSearch = document.getElementById('startingRankSearch');
+    if (!page || !body || !sourceSearch || page.querySelector('.cp-mf-players')) return;
+    const screen = make('section','cp-mf-players');
+    const tools = make('div','cp-mf-player-tools');
+    const add = make('button','cp-mf-player-add','Add player');
+    const advanced = make('button','cp-mf-player-advanced','Player tools');
+    add.type = advanced.type = 'button';
+    advanced.setAttribute('aria-expanded','false');
+    function showTools(open) {
+      page.classList.toggle('cp-mf-player-tools-open',open);
+      advanced.setAttribute('aria-expanded',String(open));
+      advanced.textContent = open ? 'Hide tools' : 'Player tools';
+    }
+    advanced.addEventListener('click',()=>showTools(!page.classList.contains('cp-mf-player-tools-open')));
+    add.addEventListener('click',()=>{
+      showTools(true);
+      requestAnimationFrame(()=>{
+        const fide = document.getElementById('fideSearch');
+        if (fide) { fide.scrollIntoView({block:'center'}); fide.focus({preventScroll:true}); }
+      });
+    });
+    tools.append(add,advanced);
+    const search = make('input','cp-mf-player-query');
+    search.type = 'search';
+    search.placeholder = 'Find registered player';
+    search.setAttribute('aria-label','Find registered player');
+    const summary = make('div','cp-mf-player-summary');
+    summary.setAttribute('role','status');
+    const list = make('div','cp-mf-player-list');
+    screen.append(tools,search,summary,list);
+    page.prepend(screen);
+    const rowData = row => Array.from(row.cells).map(cell=>cell.textContent.trim());
+    const signature = row => JSON.stringify([rowData(row),row.querySelector('.attendance-btn.present')?.getAttribute('aria-pressed'),row.querySelector('.attendance-btn.absent')?.getAttribute('aria-pressed')]);
+    let queued = false;
+    function schedule() {
+      if (!queued) { queued = true; requestAnimationFrame(render); }
+    }
+    function render() {
+      queued = false;
+      if (!phone.matches || !page.classList.contains('active')) return;
+      if (search.value !== sourceSearch.value) search.value = sourceSearch.value;
+      const rows = Array.from(body.rows).filter(row=>row.cells.length === 8);
+      const present = rows.filter(row=>row.querySelector('.attendance-btn.present')?.getAttribute('aria-pressed')==='true').length;
+      const absent = rows.filter(row=>row.querySelector('.attendance-btn.absent')?.getAttribute('aria-pressed')==='true').length;
+      summary.textContent = rows.length+' shown · '+present+' present · '+absent+' absent';
+      const tournament = typeof getCurrentTournament==='function' ? getCurrentTournament() : null;
+      list.replaceChildren();
+      if (!rows.length) { list.append(make('p','cp-mf-round-empty','No matching players.')); return; }
+      rows.forEach(row=>{
+        const values = rowData(row);
+        const captured = signature(row);
+        const originalButton = row.querySelector('.attendance-btn.present');
+        const match = originalButton?.getAttribute('onclick')?.match(/setPlayerAttendance\((\d+),/);
+        const index = match ? Number(match[1]) : -1;
+        const player = tournament?.players?.[index];
+        function current() {
+          return phone.matches && app.classList.contains('cp-mf-preview') && page.classList.contains('active') &&
+            row.isConnected && signature(row)===captured && getCurrentTournament()===tournament &&
+            Boolean(player && tournament.players[index]===player);
+        }
+        const card = make('article','cp-mf-player-card');
+        const heading = make('div','cp-mf-player-head');
+        const name = make('div','cp-mf-player-name');
+        name.append(make('span','cp-mf-player-no','No. '+values[0]),make('strong',null,values[2]));
+        const edit = make('button','cp-mf-player-edit','Edit');
+        edit.type='button';
+        edit.setAttribute('aria-label','Edit '+values[2]);
+        edit.disabled = !player;
+        edit.addEventListener('click',()=>{
+          if (!current()) { schedule(); return; }
+          row.dispatchEvent(new MouseEvent('dblclick',{bubbles:false,cancelable:true}));
+        });
+        heading.append(name,edit);
+        const meta = make('div','cp-mf-player-meta');
+        meta.textContent = [values[3]?'Rating '+values[3]:'',values[4],values[5]?'FIDE '+values[5]:'',values[7]].filter(Boolean).join(' · ');
+        const actions = make('div','cp-mf-player-actions');
+        ['present','absent'].forEach(status=>{
+          const original = row.querySelector('.attendance-btn.'+status);
+          const btn = make('button','cp-mf-player-status',status==='present'?'Present':'Absent');
+          btn.type='button';
+          btn.dataset.status=status;
+          btn.setAttribute('aria-label',values[2]+' '+status);
+          btn.setAttribute('aria-pressed',String(original?.getAttribute('aria-pressed')==='true'));
+          btn.disabled=!player || !original || original.disabled;
+          btn.addEventListener('click',()=>{
+            if (!current() || !original || original.disabled || !original.isConnected) { schedule(); return; }
+            original.click();
+            schedule();
+          });
+          actions.append(btn);
+        });
+        card.append(heading,meta,actions);
+        list.append(card);
+      });
+    }
+    search.addEventListener('input',()=>{
+      sourceSearch.value=search.value;
+      sourceSearch.dispatchEvent(new Event('input',{bubbles:true}));
+      schedule();
+    });
+    sourceSearch.addEventListener('input',schedule);
+    new MutationObserver(schedule).observe(body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','aria-pressed','disabled']});
+    new MutationObserver(schedule).observe(page,{attributes:true,attributeFilter:['class']});
+    phone.addEventListener('change',schedule);
+    schedule();
+  }
+
   function start() {
     const app = document.getElementById('appWindow');
     const tabs = app?.querySelector(':scope > .tabs');
@@ -309,6 +420,7 @@
     phone.addEventListener('change', sync);
     sync();
     installRoundScreen(app);
+    installPlayersScreen(app);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(start, 0), { once: true });
   else setTimeout(start, 0);
