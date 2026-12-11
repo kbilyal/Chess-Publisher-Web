@@ -15,11 +15,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test workers/storage-resilience/snapshot-storage.test.mjs
+      - run: node --test workers/storage-resilience/*.test.mjs
   read-only-live-diagnostics:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Check public API and provider status without accessing tournament data
         run: |
           set -eu
@@ -66,3 +67,38 @@ jobs:
           finally:
               if os.path.exists(path): os.remove(path)
           PY
+      - name: Dry-run conditional read patch on exact live Worker (no deployment)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Live-source dry-run blocked: Cloudflare credentials unavailable"
+            exit 0
+          fi
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          export work
+          curl --fail --silent --show-error --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/chess-publisher-hub-api-beta" -o "$work/live.multipart"
+          python - <<'PY'
+          from pathlib import Path
+          from email.parser import BytesParser
+          from email.policy import default
+          import os, hashlib
+          work = Path(os.environ['work'])
+          raw = (work / 'live.multipart').read_bytes()
+          first = raw.splitlines()[0].decode('ascii', 'strict')
+          if not first.startswith('--'):
+              raise SystemExit('Unexpected live Worker format.')
+          envelope = (f'Content-Type: multipart/form-data; boundary={first[2:]}\r\nMIME-Version: 1.0\r\n\r\n').encode() + raw
+          parts = list(BytesParser(policy=default).parsebytes(envelope).iter_parts())
+          if len(parts) != 1:
+              raise SystemExit('Unexpected Worker module count.')
+          source = parts[0].get_payload(decode=True)
+          (work / 'worker.mjs').write_bytes(source)
+          print('Live Worker SHA256:', hashlib.sha256(source).hexdigest())
+          PY
+          python3 workers/storage-resilience/patch-arbiter-conditional-read.py "$work/worker.mjs"
+          node --check "$work/worker.mjs" > "$work/syntax.log" 2>&1 || { echo "Patched Worker syntax check failed"; exit 1; }
+          echo "LIVE_WORKER_CONDITIONAL_READ_DRY_RUN=PASS (not deployed)"
