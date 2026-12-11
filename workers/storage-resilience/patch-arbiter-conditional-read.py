@@ -33,12 +33,12 @@ INSERT = """  // arbiter_conditional_snapshot_read_v1
   }
 """
 
-def patch(source):
+def patch(source, original_source=None):
     if MARKER in source:
         return source
     for marker in ("arbiter_snapshot_b2_v1", "arbiter_canonical_snapshot_read_v1",
                    "private_cloud_sync_lineage_v1"):
-        if marker not in source:
+        if marker not in (original_source if original_source is not None else source):
             raise ValueError(f"Missing protected baseline marker: {marker}")
     declaration = "async function getArbiterTournament("
     if source.count(declaration) != 1:
@@ -50,7 +50,7 @@ def patch(source):
     next_declaration = source.find("async function ", start + len(declaration))
     end = next_declaration if next_declaration != -1 else len(source)
     body = source[start:end]
-    read = re.compile(r'const\s+tournament\s*=\s*await\s+buildRestrictedArbiterTournament\(env,\s*row\);\s*return\s+json\(request,\s*\{\s*ok:\s*true,\s*role:\s*"arbiter",')
+    read = re.compile(r'const\s+tournament\s*=\s*await\s+buildRestrictedArbiterTournament\(env,\s*row\);\s*return\s+json\(request,\s*\{\s*ok:\s*true,\s*role:\s*[\x22\x27]arbiter[\x22\x27],')
     matches = list(read.finditer(body))
     if len(matches) != 1:
         raise ValueError("Unexpected Arbiter GET implementation")
@@ -66,4 +66,5 @@ def patch(source):
 
 if __name__ == "__main__":
     path = Path(sys.argv[1])
-    path.write_text(patch(path.read_text()))
+    original = Path(sys.argv[2]).read_text() if len(sys.argv) > 2 else None
+    path.write_text(patch(path.read_text(), original))
