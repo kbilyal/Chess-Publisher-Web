@@ -253,7 +253,7 @@ export const ArbiterPortal: React.FC = () => {
       pollFailuresRef.current += 1;
       const retryDelay = Math.min(60000, 5000 * 2 ** Math.min(4, pollFailuresRef.current - 1));
       const jitter = pollFailuresRef.current > 1 ? Math.random() * 1000 : 0;
-      nextPollAtRef.current = Date.now() + retryDelay + jitter;
+      nextPollAtRef.current = pollFailuresRef.current === 1 ? 0 : Date.now() + retryDelay + jitter;
       if (error?.status === 401 || error?.status === 403) {
         safeRemoveStorage(localStorage, storageKey);
         // Keep invitation-scoped drafts until a newly authorized session can
