@@ -117,6 +117,23 @@ jobs:
           print('Live Hub contains B2 conditional revision handler:', b'arbiter_conditional_snapshot_read_v1' in source)
           (work / 'worker.mjs').write_bytes(source)
           print('Live Worker SHA256:', hashlib.sha256(source).hexdigest())
+          import re
+          s = source.decode('utf-8')
+          start = s.index('async function getArbiterTournament(')
+          end = s.index('\nasync function ', start+1)
+          handler = s[start:end]
+          # Only structural facts, no raw source, environment values or secrets.
+          print('Arbiter GET handler count:', s.count('async function getArbiterTournament('))
+          for marker in ('await arbiterSessionFromBearer(request, env)', 'await cloudTournamentForOrganizer(env, session.organizer_id, session.tournament_id)', 'row.archived_at', 'buildRestrictedArbiterTournament(env, row)', 'const tournament = await', 'return json(request,', 'current_revision'):
+              print('Arbiter handler marker:', marker, handler.find(marker))
+          for name in ('b2Authorize','b2DownloadJson','b2UploadJson','getCloudCurrentSnapshot','getArbiterTournament'):
+              pattern = re.compile(r'async function '+name+r'\([^)]*\)')
+              match = pattern.search(s)
+              if match:
+                  following = s.find('\nasync function ',match.end())
+                  fn = s[match.start():following if following!=-1 else len(s)]
+                  print('Function structural flags:',name,{'fetch_calls':fn.count('fetch('),'authorize_calls':fn.count('b2Authorize('),'cache_mentions':fn.lower().count('cache'),'timeout_mentions':fn.lower().count('timeout'),'status_429': '429' in fn,'status_503':'503' in fn})
+
           PY
           python3 workers/storage-resilience/patch-arbiter-conditional-read.py "$work/worker.mjs"
           node --check "$work/worker.mjs" > "$work/syntax.log" 2>&1 || { echo "Patched Worker syntax check failed"; exit 1; }
