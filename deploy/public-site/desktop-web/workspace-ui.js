@@ -308,7 +308,12 @@
       if (liveInfo) { liveInfo.classList.add('cp-ws-card-subtitle'); hLeft.appendChild(liveInfo); }
 
       const hRight = make('div', 'cp-ws-card-header-right');
-      if (resortBtn) hRight.appendChild(resortBtn);
+      if (resortBtn) {
+        resortBtn.classList.remove('cp-r9-resort-button');
+        resortBtn.classList.add('cp-ws-btn-secondary');
+        resortBtn.textContent = 'Resort Starting List';
+        hRight.appendChild(resortBtn);
+      }
       if (genBtn) { genBtn.classList.add('cp-ws-cta-primary'); hRight.appendChild(genBtn); }
       const hubPubBtn = byId('pairingsHubPublishBtn');
       if (hubPubBtn) { hubPubBtn.classList.add('cp-ws-btn-secondary'); hRight.appendChild(hubPubBtn); }
