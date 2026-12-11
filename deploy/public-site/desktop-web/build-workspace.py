@@ -2930,6 +2930,9 @@ html = replace_once(html, "pad(\"Fide Id\",13)+\"Birth\\r\\n\"+\"-\".repeat(80)+
 html = replace_once(html, "+(p.birth===\"-\"?\"\":p.birth)+\"\\r\\n\");", "+(ageCategory?pad(p.birth===\"-\"?\"\":p.birth,13)+ageCategory(p):(p.birth===\"-\"?\"\":p.birth))+\"\\r\\n\");")
 html = replace_once(html, "  printTextReport(text,\"Participants\");\n  });\n}", "  return text;\n}\nfunction exportParticipantsTxt(){\n  return withExportLanguage(()=>{\n    const text=cpBuildParticipantsExportText();\n    if(!text){appAlert(\"No players to export.\");return;}\n    printTextReport(text,\"Participants\");\n  });\n}")
 
+# Remove the legacy branding/timestamp footer from shared PDF report markup.
+html = replace_once(html, "  const footer=`<div class=\"print-footer\">♟ Tournament Manager & Publisher • ${new Date().toLocaleString(\"bg-BG\",{hour12:false})}</div></div>`;", "  const footer=`</div>`;")
+
 scripts = "\n".join(f'<script src="./{relative}{asset_version(relative)}"></script>' for relative in adapters)
 cr_v = asset_version("chess-results-browser-adapter.js")
 eng_v = asset_version("engine-adapter.js")
