@@ -1896,6 +1896,68 @@ try {
     await lateReader.locator('#'+pageId+'.active').waitFor();
     assert.equal(await button.getAttribute('aria-current'),'page');
   }
+  // Exercise actual mobile scoring in the isolated account fixture.
+  await mobileNav.getByRole('button',{name:'Pairings',exact:true}).click();
+  await lateReader.locator('#pairings.active .cp-mf-round').waitFor();
+  const roundScreen = lateReader.locator('.cp-mf-round');
+  await roundScreen.locator('.cp-mf-board-card').first().waitFor();
+  assert.equal(await lateReader.locator('#pairings .live-pairing-panel').isVisible(),false);
+  const originalCount = await roundScreen.locator('.cp-mf-board-card').count();
+  const mobileQuery = roundScreen.getByRole('searchbox',{name:'Find board or player'});
+  await mobileQuery.fill('ZZZ-nonexistent-mobile-board-fixture');
+  await roundScreen.getByText('No matching boards.').waitFor();
+  assert.equal(await roundScreen.locator('.cp-mf-board-card').count(),0);
+  await mobileQuery.fill('');
+  await lateReader.waitForFunction(count => document.querySelectorAll('.cp-mf-board-card').length === count,originalCount);
+  const missingOnly = roundScreen.getByRole('button',{name:'Missing only'});
+  await missingOnly.click();
+  await lateReader.waitForFunction(() => document.querySelectorAll('.cp-mf-board-card').length ===
+    document.querySelectorAll('#livePairingsBody tr[data-board-index] .result-display.result-empty').length);
+  await missingOnly.click();
+  await lateReader.waitForFunction(count => document.querySelectorAll('.cp-mf-board-card').length === count,originalCount);
+  const before = await lateReader.evaluate(() => getLivePairingBoards().map(b=>({board:b.board,white:b.whiteKey,black:b.blackKey,result:b.result})));
+  const editableCard = roundScreen.locator('.cp-mf-board-card').filter({has:lateReader.locator('.cp-mf-board-actions')}).first();
+  await editableCard.waitFor();
+  const boardIndex = await editableCard.evaluate(el => Number(el._cpSourceRow.dataset.boardIndex));
+  const result = before[boardIndex].result === '1 - 0' ? '0 - 1' : '1 - 0';
+  await editableCard.getByRole('button',{name:new RegExp(result === '1 - 0' ? '1 : 0
+  await lateReader.locator('.cp-mf-sheet').getByRole('button',{name:'Schedule'}).click();
+  await lateReader.locator('#schedule.active').waitFor();
+  assert.equal(await lateReader.locator('.cp-mf-sheet').isVisible(),false);
+  await lateReader.setViewportSize({width:1440,height:920});
+  assert.equal(await mobileNav.isVisible(),false);
+  assert.ok(await lateReader.locator('#appWindow > .tabs').isVisible());
+  await lateReader.close();
+
+  console.log('Full Google-only Web workspace smoke suite passed.');
+  }
+} finally {
+  await browser.close();
+}
+ : '0 : 1
+  await lateReader.locator('.cp-mf-sheet').getByRole('button',{name:'Schedule'}).click();
+  await lateReader.locator('#schedule.active').waitFor();
+  assert.equal(await lateReader.locator('.cp-mf-sheet').isVisible(),false);
+  await lateReader.setViewportSize({width:1440,height:920});
+  assert.equal(await mobileNav.isVisible(),false);
+  assert.ok(await lateReader.locator('#appWindow > .tabs').isVisible());
+  await lateReader.close();
+
+  console.log('Full Google-only Web workspace smoke suite passed.');
+  }
+} finally {
+  await browser.close();
+}
+)}).click();
+  await lateReader.waitForFunction(({index,result})=>getLivePairingBoards()[index]?.result === result,{index:boardIndex,result});
+  const after = await lateReader.evaluate(() => getLivePairingBoards().map(b=>({board:b.board,white:b.whiteKey,black:b.blackKey,result:b.result})));
+  assert.deepEqual(after,before.map((b,i)=>i===boardIndex?{...b,result}:b),'Only the explicitly selected board may change');
+  // Restore fixture result using the authoritative handler.
+  await lateReader.evaluate(({index,result})=>{selectLivePairingBoard(index);applyResultToSelectedBoard(result,false);},{index:boardIndex,result:before[boardIndex].result||'-'});
+  await roundScreen.getByRole('button',{name:'Round tools',exact:true}).click();
+  assert.ok(await lateReader.locator('#pairings .live-pairing-panel').isVisible());
+  await roundScreen.getByRole('button',{name:'Hide tools',exact:true}).click();
+  assert.equal(await lateReader.locator('#pairings .live-pairing-panel').isVisible(),false);
   await mobileNav.getByRole('button',{name:'More',exact:true}).click();
   await lateReader.locator('.cp-mf-sheet').getByRole('button',{name:'Schedule'}).click();
   await lateReader.locator('#schedule.active').waitFor();
