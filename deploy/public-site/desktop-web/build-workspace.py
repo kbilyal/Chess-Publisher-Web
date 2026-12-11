@@ -2910,6 +2910,19 @@ if html.count('setVal("manualName","");') != 2:
     raise SystemExit("Expected both manual-entry reset hooks")
 html = html.replace('setVal("manualName","");', 'setVal("manualName","");setVal("manualFirstName","");')
 
+
+# Optional age-category column in the Web standings PDF and fixed-width TXT.
+html = replace_once(html, "function buildPrintReport(kind){", "function buildPrintReport(kind,options={}){")
+html = replace_once(html, "const st=refreshFinalStandings(),ties=st.tieList||[];\n    const declared=", "const st=refreshFinalStandings(),ties=st.tieList||[];\n    const ageCategory=options.ageCategory?cpStandingsAgeCategoryLookup():null;\n    const declared=")
+html = replace_once(html, "${ties.map(tb=>`<td class=\"x-center\">${escapeHtml(cpExactExportNumber(formatStandingTie(p,tb)))}</td>`).join(\"\")}", "${ties.map(tb=>`<td class=\"x-center\">${escapeHtml(cpExactExportNumber(formatStandingTie(p,tb)))}</td>`).join(\"\")}${ageCategory?`<td class=\"x-age-category\">${escapeHtml(ageCategory(p))}</td>`:\"\"}")
+html = replace_once(html, "<th class=\"x-points\">Pts</th>${heads}", "<th class=\"x-points\">Pts</th>${heads}${ageCategory?'<th class=\"x-age-category\">Age cat.</th>':\"\"}")
+html = replace_once(html, "function buildFixedText(st,bg=false){", "function buildFixedText(st,bg=false,options={}){")
+html = replace_once(html, "    let text=String(name).toUpperCase()+'\\n'+(bg?'КРАЙНО КЛАСИРАНЕ':'FINAL STANDINGS')+'\\n';", "    const ageCategory=options.ageCategory?cpStandingsAgeCategoryLookup():null,ageW=12;\n    let text=String(name).toUpperCase()+'\\n'+(bg?'КРАЙНО КЛАСИРАНЕ':'FINAL STANDINGS')+'\\n';")
+html = replace_once(html, "ties.forEach(tb=>text+=padFn(typeof shortTieBreakLabel==='function'?shortTieBreakLabel(tb):tb,tbW)); text+='\\n';", "ties.forEach(tb=>text+=padFn(typeof shortTieBreakLabel==='function'?shortTieBreakLabel(tb):tb,tbW)); if(ageCategory)text+=padFn(bg?'Възр. гр.':'Age cat.',ageW); text+='\\n';")
+html = replace_once(html, "text+='-'.repeat(rankW+nameW+fedW+rtgW+ptsW+ties.length*tbW)+'\\n';", "text+='-'.repeat(rankW+nameW+fedW+rtgW+ptsW+ties.length*tbW+(ageCategory?ageW:0))+'\\n';")
+html = replace_once(html, "ties.forEach(tb=>text+=padFn(typeof formatStandingTie==='function'?formatStandingTie(p,tb):tbValue(p,tb),tbW));text+='\\n';", "ties.forEach(tb=>text+=padFn(typeof formatStandingTie==='function'?formatStandingTie(p,tb):tbValue(p,tb),tbW));if(ageCategory)text+=padFn(ageCategory(p),ageW);text+='\\n';")
+html = replace_once(html, "function specialPrizeAgeCategories(config){", "// Final standings export uses the same tournament-year and age-band rules as special prizes.\nfunction cpStandingsAgeCategoryLookup(){\n  const tournament=getCurrentTournament();\n  const configured=tournament?.specialPrizeConfig?.ages||[];\n  const ages=configured.length?configured:[\"U8\",\"U10\",\"U12\",\"U14\",\"U16\",\"U18\",\"U20\",\"50+\",\"65+\"];\n  const categories=specialPrizeAgeCategories({ages});\n  const registeredByKey=new Map((tournament?.players||[]).map((player,index)=>[playerKey(player,index),player]));\n  return player=>{\n    const registered=registeredByKey.get(player.key);\n    const birth=registered?.birth??player.birth;\n    const record={birth};\n    const year=playerBirthYear(record);\n    if(!year||year>specialPrizeYear())return \"Unknown\";\n    const category=categories.find(c=>c.test(record));\n    return category?category.name.split(\" \")[0]:\"-\";\n  };\n}\nfunction specialPrizeAgeCategories(config){")
+
 scripts = "\n".join(f'<script src="./{relative}{asset_version(relative)}"></script>' for relative in adapters)
 cr_v = asset_version("chess-results-browser-adapter.js")
 eng_v = asset_version("engine-adapter.js")

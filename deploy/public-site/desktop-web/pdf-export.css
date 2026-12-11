@@ -511,3 +511,7 @@
   #screenPrintReport .cp-pdf-player-notice thead { display: table-header-group !important; }
   #screenPrintReport .cp-pdf-player-notice tr { break-inside: avoid-page; page-break-inside: avoid; }
 }
+
+/* Optional standings-only audit column. Keep compact category codes readable. */
+.cp-age-category-help { font-size: 0.8rem; line-height: 1.4; margin: 6px 0 0; }
+.cp-standings-pdf-report .cp-exact-table .x-age-category { white-space: nowrap; text-align: center; width: auto; }
