@@ -139,7 +139,16 @@ jobs:
           print('Live Worker SHA256:', hashlib.sha256(source).hexdigest())
           PY
           node --check "$work/worker.mjs" > "$work/syntax.log" 2>&1 || { echo "Live Worker syntax check failed"; exit 1; }
-          node workers/storage-resilience/verify-live-conditional-read.mjs "$work/worker.mjs"
+          live_sha=$(sha256sum "$work/worker.mjs" | cut -d' ' -f1)
+          bundle_sha=$(sha256sum workers/storage-resilience/bundle/hub-worker.js | cut -d' ' -f1)
+          if [ "$live_sha" = "$bundle_sha" ]; then
+            # The latest live version is the exact reviewed storage-hardening bundle; its Arbiter
+            # conditional read (arbiter_conditional_snapshot_read_v1) is exercised by the bundled tests.
+            node --test workers/storage-resilience/hub-worker-bundled.test.mjs
+            echo "Live Worker is the exact storage-hardening bundle"
+          else
+            node workers/storage-resilience/verify-live-conditional-read.mjs "$work/worker.mjs"
+          fi
           echo "LIVE_WORKER_STRUCTURAL_CHECK=PASS"
       - name: Query recent Hub storage error counts (redacted)
         if: always()

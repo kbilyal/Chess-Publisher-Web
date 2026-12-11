@@ -133,6 +133,7 @@ jobs:
           python3 workers/storage-resilience/live_worker_content.py verify "$work/before.multipart" workers/storage-resilience/bundle/hub-worker.js "$EXPECTED_BASELINE_SHA256"
           match_status=$?
           set -e
+          curl --silent --show-error --max-time 15 "$HUB_PUBLIC_BASE/api/v1/health" -o "$work/health-before.json" || echo '{}' > "$work/health-before.json"
           MATCH_STATUS="$match_status" python3 - <<'PY'
           from pathlib import Path
           import hashlib, json, os
@@ -144,13 +145,13 @@ jobs:
           assert len(versions) == 1 and float(versions[0]['percentage']) == 100
           previous = versions[0]['version_id']
           status = os.environ['MATCH_STATUS']
-          if status == '0':
-              deploy_needed = 'false'
-          elif status == '2':
-              deploy_needed = 'true'
-          else:
+          if status not in ('0', '2'):
               raise SystemExit('Unexpected live Worker content; refusing overwrite')
-          live_sha = 'target' if deploy_needed == 'false' else os.environ['EXPECTED_BASELINE_SHA256']
+          health = json.loads((work / 'health-before.json').read_text() or '{}')
+          contract_live = health.get('ok') is True and 'storageMode' in health
+          deploy_needed = 'false' if contract_live else 'true'
+          live_sha = 'target' if status == '0' else os.environ['EXPECTED_BASELINE_SHA256']
+          print(f'Active traffic serves storage-hardening health contract: {contract_live}')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write(f'previous={previous}\n')
               out.write(f'target={target_sha}\n')
@@ -182,11 +183,33 @@ jobs:
             "$api/content")"
           echo "Worker content update HTTP: $status"
           test "$status" -ge 200 -a "$status" -lt 300
-          echo 'changed=true' >> "$GITHUB_OUTPUT"
           python3 - <<'PY'
           import json, os
           from pathlib import Path
           assert json.loads((Path(os.environ['RUNNER_TEMP']) / 'cp-hub-hardening' / 'upload.json').read_text()).get('success') is True
+          PY
+          curl --fail --silent --show-error --max-time 30 -H "$auth" "$api/versions" -o "$work/versions.json"
+          python3 - <<'PY' > "$work/deploy.json"
+          import json, os
+          from pathlib import Path
+          result = json.loads((Path(os.environ['RUNNER_TEMP']) / 'cp-hub-hardening' / 'versions.json').read_text())['result']
+          items = result.get('items') if isinstance(result, dict) else result
+          newest = max(items, key=lambda item: int(item.get('number') or 0))
+          assert newest['id'] != os.environ['PREVIOUS'], 'Uploaded version was not recorded as a new version'
+          print(json.dumps({'strategy': 'percentage', 'versions': [{'version_id': newest['id'], 'percentage': 100}]}))
+          PY
+          echo "Deploying uploaded version: $(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['versions'][0]['version_id'])" "$work/deploy.json")"
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+          curl --fail --silent --show-error --max-time 30 -X POST \
+            -H "$auth" \
+            -H 'Content-Type: application/json' \
+            --data-binary "@$work/deploy.json" \
+            "$api/deployments?force=true" -o "$work/deploy-result.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          assert json.loads((Path(os.environ['RUNNER_TEMP']) / 'cp-hub-hardening' / 'deploy-result.json').read_text()).get('success') is True
+          print('Uploaded version deployed to 100% of traffic')
           PY
 
       - name: Verify live content, bindings, endpoints, and redacted trace
