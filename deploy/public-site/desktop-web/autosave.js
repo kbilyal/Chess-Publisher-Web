@@ -175,9 +175,9 @@
     return false;
   }
 
-  function flush() {
+  function flush({ force = false } = {}) {
     if (running || authBlocked || exclusivePending > 0 || !pending.size || !automaticEnabled()) return running;
-    if (Date.now() < retryNotBefore) { schedule(); return; }
+    if (!force && Date.now() < retryNotBefore) { schedule(); return; }
     clearTimeout(timer);
     running = saveBatch().finally(() => { running = undefined; });
     return running;
@@ -298,11 +298,11 @@
       Number(queued.tournament.cloud.baseRevision) < revision) pending.delete(name);
     if (blocked.get(name)?.internalId === internalId) blocked.delete(name);
   };
-  window.cpWebFlushAutosave = async () => {
+  window.cpWebFlushAutosave = async ({ respectBackoff = false } = {}) => {
     for (let pass = 0; pass < 5; pass++) {
       while (running) await running;
-      if (authBlocked || !pending.size || !automaticEnabled() || !navigator.onLine || window.__cpOnlineCloudBusy || Date.now() < retryNotBefore) break;
-      const hadRetry = await flush();
+      if (authBlocked || !pending.size || !automaticEnabled() || !navigator.onLine || window.__cpOnlineCloudBusy || (respectBackoff && Date.now() < retryNotBefore)) break;
+      const hadRetry = await flush({ force: !respectBackoff });
       if (hadRetry || !pending.size) break;
     }
   };
@@ -313,7 +313,7 @@
     } else if (typeof window.cpFlushPersistence === 'function') {
       await window.cpFlushPersistence().catch(() => {});
     }
-    await window.cpWebFlushAutosave();
+    await window.cpWebFlushAutosave({ respectBackoff: true });
     return true;
   };
 
