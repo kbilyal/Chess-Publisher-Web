@@ -1896,6 +1896,27 @@ try {
     await lateReader.locator('#'+pageId+'.active').waitFor();
     assert.equal(await button.getAttribute('aria-current'),'page');
   }
+  await mobileNav.getByRole('button',{name:'Players',exact:true}).click();
+  const roster = lateReader.locator('.cp-mf-players');
+  await roster.waitFor();
+  await roster.locator('.cp-mf-player-card').first().waitFor();
+  const rosterCount = await roster.locator('.cp-mf-player-card').count();
+  const rosterQuery = roster.getByRole('searchbox',{name:'Find registered player'});
+  await rosterQuery.fill('Cloud Late Entry');
+  await lateReader.waitForFunction(()=>document.querySelectorAll('.cp-mf-player-card').length===1);
+  assert.match(await roster.locator('.cp-mf-player-card').textContent(),/Cloud Late Entry/);
+  await rosterQuery.fill('ZZZ-nonexistent-roster-fixture');
+  await roster.getByText('No matching players.').waitFor();
+  await rosterQuery.fill('');
+  await lateReader.waitForFunction(count=>document.querySelectorAll('.cp-mf-player-card').length===count,rosterCount);
+  await roster.locator('.cp-mf-player-edit').first().click();
+  await lateReader.locator('#editPlayerModal').waitFor({state:'visible'});
+  await lateReader.evaluate(()=>closeEditPlayerModal());
+  await lateReader.locator('#editPlayerModal').waitFor({state:'hidden'});
+  await roster.getByRole('button',{name:'Player tools',exact:true}).click();
+  assert.ok(await lateReader.locator('#fideSearch').isVisible());
+  await roster.getByRole('button',{name:'Hide tools',exact:true}).click();
+  assert.equal(await lateReader.locator('#fideSearch').isVisible(),false);
   // Exercise actual mobile scoring in the isolated account fixture.
   await mobileNav.getByRole('button',{name:'Pairings',exact:true}).click();
   await lateReader.locator('#pairings.active .cp-mf-round').waitFor();
