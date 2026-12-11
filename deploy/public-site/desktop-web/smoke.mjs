@@ -1920,35 +1920,7 @@ try {
   await editableCard.waitFor();
   const boardIndex = await editableCard.evaluate(el => Number(el._cpSourceRow.dataset.boardIndex));
   const result = before[boardIndex].result === '1 - 0' ? '0 - 1' : '1 - 0';
-  await editableCard.getByRole('button',{name:new RegExp(result === '1 - 0' ? '1 : 0
-  await lateReader.locator('.cp-mf-sheet').getByRole('button',{name:'Schedule'}).click();
-  await lateReader.locator('#schedule.active').waitFor();
-  assert.equal(await lateReader.locator('.cp-mf-sheet').isVisible(),false);
-  await lateReader.setViewportSize({width:1440,height:920});
-  assert.equal(await mobileNav.isVisible(),false);
-  assert.ok(await lateReader.locator('#appWindow > .tabs').isVisible());
-  await lateReader.close();
-
-  console.log('Full Google-only Web workspace smoke suite passed.');
-  }
-} finally {
-  await browser.close();
-}
- : '0 : 1
-  await lateReader.locator('.cp-mf-sheet').getByRole('button',{name:'Schedule'}).click();
-  await lateReader.locator('#schedule.active').waitFor();
-  assert.equal(await lateReader.locator('.cp-mf-sheet').isVisible(),false);
-  await lateReader.setViewportSize({width:1440,height:920});
-  assert.equal(await mobileNav.isVisible(),false);
-  assert.ok(await lateReader.locator('#appWindow > .tabs').isVisible());
-  await lateReader.close();
-
-  console.log('Full Google-only Web workspace smoke suite passed.');
-  }
-} finally {
-  await browser.close();
-}
-)}).click();
+  await editableCard.getByRole('button',{name:'Board '+before[boardIndex].board+' result '+(result === '1 - 0' ? '1 : 0' : '0 : 1'),exact:true}).click();
   await lateReader.waitForFunction(({index,result})=>getLivePairingBoards()[index]?.result === result,{index:boardIndex,result});
   const after = await lateReader.evaluate(() => getLivePairingBoards().map(b=>({board:b.board,white:b.whiteKey,black:b.blackKey,result:b.result})));
   assert.deepEqual(after,before.map((b,i)=>i===boardIndex?{...b,result}:b),'Only the explicitly selected board may change');
