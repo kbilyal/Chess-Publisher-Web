@@ -2,6 +2,54 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const [url, modules, executablePath] = process.argv.slice(2);
+// Exercise the actual generated downloader, not a copied implementation.
+const workspaceResponse = await fetch(new URL('workspace.html', url));
+assert.equal(workspaceResponse.ok, true);
+const workspaceSource = await workspaceResponse.text();
+const downloadStart = workspaceSource.indexOf('async function fetchTextsDirect(options={}){');
+const downloadEnd = workspaceSource.indexOf('\nasync function acquireAllTexts', downloadStart);
+assert.ok(downloadStart >= 0 && downloadEnd > downloadStart, 'Generated player-review download optimization must exist.');
+assert.match(workspaceSource, /return await fetchTextsDirect\(options\);/);
+const downloadCode = workspaceSource.slice(downloadStart, downloadEnd);
+const types = ['std', 'rapid', 'blitz'];
+const labels = { std: 'Standard', rapid: 'Rapid', blitz: 'Blitz' };
+const makeDownloader = (fetchZip, extract) =>
+  new Function('TYPES', 'LABELS', 'fetchFideZip', 'extractFirstTextFromZip', downloadCode + '\nreturn fetchTextsDirect;')(types, labels, fetchZip, extract);
+const verifyOptions = { reason: 'consistency-check' };
+let inFlight = 0, peak = 0;
+const download = makeDownloader(async type => {
+  inFlight++;
+  peak = Math.max(peak, inFlight);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  inFlight--;
+  return { buffer: type, source: 'official' };
+}, async type => type.repeat(1000));
+const sequential = await download();
+assert.equal(peak, 1, 'Manual refresh stays sequential.');
+peak = 0;
+const concurrent = await download(verifyOptions);
+assert.equal(peak, 3, 'Review downloads all three lists concurrently.');
+assert.deepEqual(concurrent, sequential, 'Both paths produce identical ordered texts and provenance.');
+assert.deepEqual(Object.keys(concurrent), types);
+for (const failingType of types) {
+  const failed = makeDownloader(async type => {
+    if (type === failingType) throw new Error('fetch ' + type);
+    return { buffer: type };
+  }, async type => type.repeat(1000));
+  await assert.rejects(failed(verifyOptions), new RegExp('fetch ' + failingType));
+}
+const short = makeDownloader(async type => ({ buffer: type }), async type => type === 'rapid' ? 'short' : type.repeat(1000));
+await assert.rejects(short(verifyOptions), /Rapid downloaded list is empty or incomplete/);
+const ordered = makeDownloader(async type => {
+  if (type === 'blitz') throw new Error('blitz fetch failed');
+  return { buffer: type };
+}, async type => {
+  if (type === 'std') throw new Error('std extraction failed');
+  return type.repeat(1000);
+});
+await assert.rejects(ordered(verifyOptions), /std extraction failed/);
+console.log('Player review download concurrency and failure parity: PASS');
+
 const { chromium } = createRequire(`${modules}/package.json`)('playwright-core');
 const browser = await chromium.launch({ executablePath });
 const page = await browser.newPage();
