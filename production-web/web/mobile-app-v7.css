@@ -617,3 +617,264 @@
     transition: none !important;
   }
 }
+
+
+/* Mobile ergonomics · December 2026. Screen-only; preserve print and desktop. */
+@media screen and (max-width: 768px) {
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #appWindow > .titlebar {
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)) !important;
+  }
+  /* Keep the tournament name visible; scroll the utility strip if necessary
+     rather than shrinking buttons below a comfortable touch target. */
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #windowDocumentTitle {
+    flex: 1 1 34% !important;
+    min-width: 68px !important;
+    font-size: 13px !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .window-controls {
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: thin;
+    gap: 5px !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .window-controls button {
+    flex-shrink: 0 !important;
+    min-width: 44px !important;
+    width: 44px !important;
+    min-height: 44px !important;
+    height: 44px !important;
+    font-size: 13px !important;
+    touch-action: manipulation;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .window-controls .titlebar-save {
+    min-width: 64px !important;
+    width: auto !important;
+    font-size: 12px !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .autosave-switch {
+    font-size: 11px !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .titlebar .save-indicator {
+    flex-shrink: 0 !important;
+    max-width: 90px !important;
+    font-size: 11px !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #classicMenuBar {
+    flex-basis: 50px !important;
+    min-height: 50px !important;
+    height: 50px !important;
+    padding: 3px max(6px, env(safe-area-inset-right)) 3px max(6px, env(safe-area-inset-left)) !important;
+    scrollbar-width: thin !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #classicMenuBar button,
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #classicMenuBar .menu-item {
+    min-height: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    font-size: 12px !important;
+    touch-action: manipulation;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .page.active {
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)) !important;
+    scroll-padding-block: 12px 24px;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .page :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    min-height: 44px !important;
+    scroll-margin-block: 12px 24px;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .page .button-cluster button {
+    min-height: 44px !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    touch-action: manipulation;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .page .table-frame {
+    min-width: 0 !important;
+    overflow-x: auto !important;
+    overscroll-behavior-x: contain;
+  }
+  .cp-mobile-app-nav {
+    padding-inline: max(3px, env(safe-area-inset-left)) max(3px, env(safe-area-inset-right));
+  }
+  .cp-mobile-nav-label { font-size: 11px; }
+  .cp-mobile-more-sheet {
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    overscroll-behavior: contain;
+  }
+  .cp-mobile-more-close { width: 44px; height: 44px; }
+  .cp-mobile-more-copy strong { font-size: 15px; }
+  .cp-mobile-more-copy small { font-size: 12px; line-height: 1.4; }
+  .cp-mobile-more-item[hidden] { display: none !important; }
+  .cp-mobile-nav-item:focus-visible,
+  .cp-mobile-more-item:focus-visible,
+  .cp-mobile-more-close:focus-visible {
+    outline: 2px solid #0f62cc;
+    outline-offset: -3px;
+  }
+}
+
+
+/* Mobile workflow pass: registration, results, standings and dialogs. */
+.cp-mobile-fide-add, .cp-mobile-back-to-boards { display: none; }
+@media screen and (max-width: 768px) {
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .registration-lists {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    flex: 0 0 auto !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .registration-lists .groupbox {
+    min-width: 0 !important;
+    height: auto !important;
+    padding: 10px !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .registration-lists .group-title {
+    position: static !important;
+    white-space: normal !important;
+    line-height: 1.4 !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .fide-results-title > span:first-child {
+    white-space: normal !important;
+    overflow: visible !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .fide-font-btn,
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .attendance-btn {
+    min-width: 44px !important;
+    min-height: 44px !important;
+    height: auto !important;
+    font-size: 13px !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .fide-results {
+    flex: 0 1 auto !important;
+    max-height: min(52dvh, 480px) !important;
+    margin-top: 0 !important;
+    overflow: auto !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .fide-item {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    gap: 4px 8px !important;
+    min-height: 64px !important;
+    padding: 8px !important;
+    white-space: normal !important;
+    border-bottom: 1px solid var(--cpm-border) !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .fide-name,
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .fide-info {
+    grid-column: 1;
+    overflow: visible !important;
+    overflow-wrap: anywhere;
+    white-space: normal !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .fide-name { font-weight: 700 !important; }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .fide-info { font-size: 12px !important; }
+  #registration .cp-mobile-fide-add {
+    display: block;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    min-width: 48px !important;
+    min-height: 44px !important;
+    touch-action: manipulation;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .starting-rank-tools {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .starting-rank-tools input {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .starting-rank-tools button {
+    flex: 1 1 135px !important;
+    min-height: 44px !important;
+    white-space: normal !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #registration .registration-lists .table-frame {
+    max-height: min(60dvh, 560px) !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #pairings .swiss-workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-width: 0 !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #pairings .live-pairing-table-wrap,
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #pairings .next-round-table-wrap {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow: auto !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #pairings #livePairingsBody .result-display,
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #pairings .result-palette button,
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #pairings .status-filter-chip {
+    min-height: 44px !important;
+    height: auto !important;
+    touch-action: manipulation;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #pairings .result-main-grid button {
+    min-height: 54px !important;
+    font-size: 18px !important;
+  }
+  #pairings .cp-mobile-back-to-boards {
+    display: block;
+    grid-column: 1 / -1;
+    min-height: 44px !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #standings .final-standings-top {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .cp-player-search-wrap {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .cp-player-search-clear {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  /* Existing application modals must cover the mobile navigation, not vice versa. */
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .modal-overlay {
+    z-index: 2147483010 !important;
+    box-sizing: border-box;
+    padding: 8px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    overflow: auto !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] :is(#appMessageModal, #appPromptModal) {
+    z-index: 2147483011 !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .modal-window {
+    display: flex !important;
+    flex-direction: column !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    max-height: calc(var(--cpm-visible-height, 100dvh) - 24px - env(safe-area-inset-bottom)) !important;
+    overflow: auto !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .modal-window .modal-body {
+    min-height: 0;
+    overflow: auto;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .modal-window .modal-bottom {
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] .modal-window .modal-bottom button {
+    min-height: 44px !important;
+    flex: 1 1 auto;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"] #appWindow {
+    height: var(--cpm-visible-height, 100dvh) !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"][data-cp-mobile-keyboard="1"] .cp-mobile-app-nav {
+    display: none;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"][data-cp-mobile-keyboard="1"] #appWindow > .statusbar {
+    margin-bottom: 0 !important;
+  }
+  html[data-cp-production-web="1"][data-cp-ui-v6-production="1"][data-cp-mobile-keyboard="1"] .modal-overlay {
+    bottom: auto;
+    height: var(--cpm-visible-height, 100dvh);
+  }
+}

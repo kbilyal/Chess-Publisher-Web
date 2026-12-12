@@ -190,6 +190,12 @@
   }
 
   function closeMore() {
+    const sheet = $('#cpMobileMoreSheet');
+    const wasOpen = sheet?.classList.contains('is-open');
+    if (wasOpen && sheet.contains(document.activeElement)) {
+      $('#cpMobileMoreButton')?.focus({ preventScroll: true });
+    }
+    if (sheet) sheet.inert = true;
     $('#cpMobileMoreBackdrop')?.classList.toggle('is-open', false);
     $('#cpMobileMoreSheet')?.classList.toggle('is-open', false);
     $('#cpMobileMoreSheet')?.setAttribute('aria-hidden', 'true');
@@ -201,9 +207,12 @@
     dismissToast();
     syncState();
     $('#cpMobileMoreBackdrop')?.classList.add('is-open');
-    $('#cpMobileMoreSheet')?.classList.add('is-open');
+    const sheet = $('#cpMobileMoreSheet');
+    if (sheet) sheet.inert = false;
+    sheet?.classList.add('is-open');
     $('#cpMobileMoreSheet')?.setAttribute('aria-hidden', 'false');
     $('#cpMobileMoreButton')?.setAttribute('aria-expanded', 'true');
+    sheet?.querySelector('.cp-mobile-more-close')?.focus({ preventScroll: true });
   }
 
   function invokeExistingNavigation(item, tab) {
@@ -303,6 +312,7 @@
     const backdrop = document.createElement('button');
     backdrop.id = 'cpMobileMoreBackdrop';
     backdrop.type = 'button';
+    backdrop.tabIndex = -1;
     backdrop.className = 'cp-mobile-more-backdrop';
     backdrop.setAttribute('aria-label', 'Close more sections');
     backdrop.addEventListener('click', closeMore);
@@ -310,6 +320,7 @@
     const sheet = document.createElement('section');
     sheet.id = 'cpMobileMoreSheet';
     sheet.className = 'cp-mobile-more-sheet';
+    sheet.inert = true;
     sheet.setAttribute('aria-label', 'More tournament sections');
     sheet.setAttribute('aria-hidden', 'true');
     sheet.innerHTML = '<div class="cp-mobile-more-handle" aria-hidden="true"></div><div class="cp-mobile-more-head"><strong>More</strong><button type="button" class="cp-mobile-more-close" aria-label="Close">×</button></div><div class="cp-mobile-more-list"></div>';
@@ -341,7 +352,9 @@
     $('#cpMobileMoreButton')?.setAttribute('aria-current', secondaryActive ? 'page' : 'false');
     MORE.forEach(item => {
       const button = $(`[data-cp-mobile-more-key="${item.key}"]`);
-      const locked = isDisabled(resolveTab(item));
+      const tab = resolveTab(item);
+      if (button) button.hidden = !tab;
+      const locked = isDisabled(tab);
       button?.classList.toggle('is-active', item.key === current.key);
       button?.classList.toggle('is-disabled', locked);
       button?.setAttribute('aria-label', locked ? `${item.label}, currently locked. Tap for details.` : item.label);
@@ -349,7 +362,82 @@
     });
   }
 
+
+  // Phone-only workflow shortcuts. The existing row and result handlers
+  // remain the sole owners of player selection and result changes.
+  function enhanceFideRows() {
+    const list = $('#fideResults');
+    if (!list) return;
+    list.querySelectorAll('.fide-item').forEach(row => {
+      if (row.querySelector('.cp-mobile-fide-add') || typeof row.ondblclick !== 'function') return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cp-mobile-fide-add';
+      button.textContent = 'Add';
+      button.setAttribute('aria-label', 'Add ' + (row.querySelector('.fide-name')?.textContent || 'player'));
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        if (!media.matches) return;
+        row.dispatchEvent(new MouseEvent('dblclick', { bubbles: false, cancelable: true }));
+      });
+      button.addEventListener('dblclick', event => event.stopPropagation());
+      row.appendChild(button);
+    });
+  }
+
+  function updateFideHeading() {
+    const heading = $('#registration .fide-results-title > span:first-child');
+    if (!heading) return;
+    if (!heading.dataset.cpMobileOriginalLabel) heading.dataset.cpMobileOriginalLabel = heading.textContent;
+    heading.textContent = media.matches ? 'FIDE database results (tap Add)' : heading.dataset.cpMobileOriginalLabel;
+  }
+
+  function installMobileWorkflow() {
+    const list = $('#fideResults');
+    if (list) {
+      enhanceFideRows();
+      new MutationObserver(enhanceFideRows).observe(list, { childList: true });
+    }
+    updateFideHeading();
+    const palette = $('#pairings .result-palette');
+    if (palette && !palette.querySelector('.cp-mobile-back-to-boards')) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'cp-mobile-back-to-boards';
+      back.textContent = 'Back to boards';
+      back.addEventListener('click', () => {
+        if (!media.matches) return;
+        const board = $('#livePairingsBody tr.live-selected') || $('#pairings .live-pairing-table-wrap');
+        board?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
+      });
+      palette.prepend(back);
+    }
+    document.addEventListener('click', event => {
+      if (!media.matches || !event.target?.closest?.('#livePairingsBody .result-display')) return;
+      window.requestAnimationFrame(() => {
+        if (!media.matches) return;
+        $('#pairings .result-main-grid')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+      });
+    }, true);
+  }
+
+  function updateMobileKeyboard() {
+    const viewport = window.visualViewport;
+    const field = document.activeElement;
+    const editing = field?.matches?.('textarea,input:not([type]),input[type="text"],input[type="search"],input[type="number"],input[type="email"],input[type="tel"],input[type="password"],input[type="url"],[contenteditable="true"]');
+    const keyboard = media.matches && editing && viewport && Math.abs(viewport.scale - 1) < 0.02 && window.innerHeight - viewport.height > 120;
+    if (keyboard) {
+      root.dataset.cpMobileKeyboard = '1';
+      root.style.setProperty('--cpm-visible-height', Math.floor(viewport.height) + 'px');
+    } else {
+      delete root.dataset.cpMobileKeyboard;
+      root.style.removeProperty('--cpm-visible-height');
+    }
+  }
+
   function handleViewportChange() {
+    updateFideHeading();
+    updateMobileKeyboard();
     ensureShell();
     isolateLegacyTabsForPhone();
     syncVisiblePageGuard();
@@ -368,6 +456,11 @@
     syncState();
     watchPageClasses();
     watchDialogText();
+    installMobileWorkflow();
+    window.visualViewport?.addEventListener('resize', updateMobileKeyboard);
+    window.addEventListener('resize', updateMobileKeyboard);
+    document.addEventListener('focusin', updateMobileKeyboard);
+    document.addEventListener('focusout', () => window.requestAnimationFrame(updateMobileKeyboard));
     document.addEventListener('click', event => {
       if (!media.matches || !event.target?.closest?.('#appWindow > .tabs > .tab')) return;
       window.setTimeout(() => {
@@ -377,6 +470,7 @@
       }, 30);
     }, false);
     document.addEventListener('keydown', event => {
+      if (!media.matches) return;
       if (event.key === 'Escape') {
         closeMore();
         dismissToast();
