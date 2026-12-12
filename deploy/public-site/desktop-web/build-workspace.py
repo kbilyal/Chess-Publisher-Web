@@ -3051,6 +3051,8 @@ html = replace_once(
     + f'\n<link rel="stylesheet" href="./workspace.css{ws_css_v}">'
     + f'\n<link rel="stylesheet" href="./pdf-export.css{pdf_css_v}">'
     + f'\n<script src="./pdf-export.js{pdf_js_v}"></script>'
+    + f'\n<link rel="stylesheet" href="./mobile-shell.css{asset_version("mobile-shell.css")}">'
+    + f'\n<script src="./mobile-shell.js{asset_version("mobile-shell.js")}"></script>'
     + '\n</body>\n</html>',
 )
 (output / "workspace.html").write_text(html, encoding="utf-8")
