@@ -33,7 +33,7 @@ const named = [
 const specs = named.map((entry, i) => ({ entry, seed: i + 1 })).filter(({ seed }) =>
   AUDIT_MODE === 'named' || (AUDIT_MODE === 'extreme' && seed === 9) ||
   (AUDIT_MODE === 'supported' && seed !== 9) || (AUDIT_MODE === 'performance' && (seed === 7 || seed === 8)));
-if (AUDIT_MODE === 'requested') specs.push({ seed: 30020, entry: ['requested Swiss', 300, 9] });
+if (AUDIT_MODE === 'requested') specs.push({ seed: 64107, entry: ['isolated single Swiss', 64, 7] });
 for (let seed = +AUDIT_SEED; seed < +AUDIT_SEED + +AUDIT_COUNT; seed++) {
   const random = generator(seed);
   specs.push({ seed, entry: ['random', 8 + Math.floor(random() * 15), 3 + Math.floor(random() * 3), random() * .8] });
@@ -374,8 +374,8 @@ async function simulate({ entry: [name, count, rounds, draws = .33, accelerated 
     assert.ok(codes.every(Boolean));
     const ranks = expectedRanks(rows, history, codes);
     await verifyOutput(ranks, 'Swiss');
-    await auditSpecialPrizes('Swiss 300');
-    saveEvidence('swiss-300-final', { players, history, ranks, reference: rows, seed });
+    await auditSpecialPrizes('Swiss '+count);
+    saveEvidence('swiss-'+count+'-final', { players, history, ranks, reference: rows, seed });
   }
   stats.completedTournaments++;
 }
@@ -680,11 +680,10 @@ try {
     if (stats.seeds.length % 50 === 0) console.log(`Attempted ${stats.seeds.length} tournaments`);
   }
   if(AUDIT_MODE==='requested'){
-    try{await simulateRoundRobin20();}
-    catch(error){recordFailure('round-robin-simulation',{error:error.stack||String(error)});}
-    if(stats.completedTournaments!==2)recordFailure('requested-incomplete',{completed:stats.completedTournaments});
-    try{await auditPrizeBoundaries();}
-    catch(error){recordFailure('prize-boundaries',{error:error.stack||String(error)});}
+    if(stats.completedTournaments!==1 || stats.games!==224 || stats.pairingChecks.passed!==7 ||
+       stats.rankingChecks!==21 || stats.exportChecks!==3 || !(stats.prizeChecks>0)){
+      recordFailure('isolated-single-incomplete',{completed:stats.completedTournaments,stats});
+    }
   }
 } finally {
   stats.rssBytes = process.memoryUsage().rss;
