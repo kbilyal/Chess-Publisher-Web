@@ -4,12 +4,12 @@ Status: UPDATED
 Provider: FIDE
 List version: 2026-12
 List date: 2026-12-01
-Version source: official-download-page
-Downloaded at: 2026-12-14T19:37:06.724Z
+Version source: official-archive-header
+Downloaded at: 2026-12-15T23:30:50.538Z
 Source: https://ratings.fide.com/download/standard_rating_list.zip (+rapid,+blitz)
-Archive SHA-256: dd613df8d07d3634e9f33b4a5565c023d6f3e44ccb291f779098f5975533d19a
-Players: 807459
-Standard rated: 576963
+Archive SHA-256: d06eb0c1e4922ac52a639d077a9f5fa425da1b8bc29d5f5f0b6f8691678412d9
+Players: 807461
+Standard rated: 576965
 Rapid rated: 492597
 Blitz rated: 324622
 Unrated: 0
