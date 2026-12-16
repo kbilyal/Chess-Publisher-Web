@@ -1,6 +1,6 @@
 Chess-Publisher — FIDE Rating List Update Report
 ================================================
-Status: UPDATED
+Status: UNCHANGED
 Provider: FIDE
 List version: 2026-12
 List date: 2026-12-01
