@@ -13,6 +13,27 @@ def replace_once(text, before, after):
     return text.replace(before, after, 1)
 
 
+# Keep standings ranks numeric, including shared places after a refresh.
+html = replace_once(
+    html, '''const rankDisplay=tournamentComplete
+        ? (i===0?"🥇":i===1?"🥈":i===2?"🥉":i+1)
+        : i+1;''',
+    'const rankDisplay=Number(p.beta69FinalRank)||i+1;',
+)
+html = replace_once(
+    html, "cell.textContent=(r===1?'🥇':r===2?'🥈':r===3?'🥉':String(r));",
+    'cell.textContent=String(r);',
+)
+html = replace_once(
+    html, '''const prefix=place===1?"🥇":place===2?"🥈":place===3?"🥉":''',
+    'const prefix=',
+)
+html = replace_once(
+    html, "prefix=place===1?'🥇':place===2?'🥈':place===3?'🥉':",
+    'prefix=',
+)
+
+
 def asset_version(filename):
     asset = output / filename
     if not asset.is_file():
