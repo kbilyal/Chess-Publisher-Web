@@ -1,12 +1,16 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Standings parity follow-up (2026-12-20)
+
+Keep the numeric place, partial resolution, multi-group preview, stale result and rollback fixtures in `npm run test:tiebreak:audit:browser`. Run with the generated organizer workspace at desktop and mobile widths. Preserve shared places and recorded orders during Gate G export-through-round work. Verify the selected group after saving and reopening a staging tournament before release.
+
 ## Web follow-up (2026-12-19)
 
 Preserve the two-tournament conflict checks in tests/ui/web-storage-outage-backoff.test.mjs and the cutoff fixtures in deploy/public-site/desktop-web/pdf-export-smoke.mjs. Retain the server deadline, bye codes, result boxes and results-only portal checks when updating the generated workspace. Verify conflict routing with two signed-in sessions on staging.
 
 ## Tie-break audit candidate acceptance (2026-12-10)
 
-Review the [FIDE audit report](docs/TIEBREAK-AUDIT-2026-12-10.md) and its reproducible checker fixture. Native Windows and Safari acceptance and the 500-player browser scenario remain open. The draft candidate does not change release or deployment status.
+Review the [FIDE audit report](docs/TIEBREAK-AUDIT-2026-12-10.md) and its reproducible checker fixture. The 500-player browser scenario passed locally in Chromium on 2026-12-20. Native Windows and Safari acceptance remain unverified. The draft candidate does not change release or deployment status.
 
 Keep the Web Chess-Results regression that republishes on the original TNR after rating changes and round reset, including a TNR saved only in Tournament Setup and an older detached link.
 

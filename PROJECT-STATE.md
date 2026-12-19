@@ -1,5 +1,17 @@
 # Chess-Publisher Web — Project State
 
+## Web standings parity review (2026-12-20)
+
+Chromium reproduced four medals before any scores, duplicate calculations on refresh and a single highlighted winner despite a tie. The arbiter could edit only the first tied group. A partial saved order or draw for third place produced TRF ranks 3 and 4 and a resolution descriptor while the table retained shared third.
+
+The Web table and shared text now use the same numeric places as fixed-width TXT and PDF. One calculation feeds the rows, search and tie panel on refresh. With two tied winners and two tied players behind them the table shows 1, 1, 3, 3 and emphasizes both winners. The rating report uses the existing policy to verify the whole group before assigning distinct places or reporting a resolution. The editor previews the selected group and checks the tournament and standings again before commit. A failed save restores the prior order and audit history. The tests cover these cases, the overlapping desktop heading, the hidden Repeat draw control and mobile sizing in [the standings fixtures](tests/tiebreak-audit/golden.mjs).
+
+The test entry point now compares file URLs. The previous path check silently skipped all 40 assertions when the checkout path contained spaces. Local validation passed lint, build, architecture (34/34), pairing parity (11/11), failure injection (5/5), transactions (14/14), finalization (30/30), FIDE, TRF, tie-break (40/40), checker (13/13), desktop parity, Cloud and the active SYNC Freeze Guard. Chromium passed 27/27 browser fixtures at both 390 and 1440 px, the organizer smoke, FIDE cache and TXT/PDF checks.
+
+The isolated Chromium simulator completed 1,014 tournaments with 32,183 games and zero differences across 7,945,140 comparisons. It ran seeds 10000–10999, all 12 named scenarios including 500 players over 13 rounds, and the 300-player Swiss and 20-player Round Robin fixtures. BBP v6.0.0 checked 4,100 histories. The 500-player result applies to this Web build. The prior audit documents a different baseline.
+
+Web main advanced from 918eb1e to 0230882 with a Hub diagnostics update only. Web Full was f7206796. The baseline organizer HTML matched the live workspace after removing Cloudflare's injected script. Six live assets matched the build, and the Companion index matched the SHA-256 in its db2ace2 metadata. No deployment, publication or live tournament changes were made. Gate H remains open.
+
 ## Cloud retries, Pairings TXT and layout checks (2026-12-19)
 
 Web honors Retry-After seconds or HTTP dates for automatic reads and writes, including across reconnects. A 120-second server delay survives a new edit, pairing checkpoint and explicit autosave flush. Local exponential backoff retains its own limits.

@@ -2843,6 +2843,66 @@ const originalPopulateTB=window.populateTieBreakMenus;''',
 )
 
 
+# Render the competition rank once, from the same snapshot used for the row,
+# the search filter, the tie panel and the text and PDF exports.
+html = replace_once(
+    html,
+    '''      if(tournamentComplete && i===0) tr.classList.add("final-gold");
+
+      const rankDisplay=tournamentComplete
+        ? (i===0?"🥇":i===1?"🥈":i===2?"🥉":i+1)
+        : i+1;''',
+    '''      const rankDisplay=window.cpBeta69.rankOf(p,i);
+      if(tournamentComplete && rankDisplay===1) tr.classList.add("final-gold");''',
+)
+start = html.index("  function patchRanks(st){")
+end = html.index("  function buildPlainText(st,bg=false){", start)
+html = replace_once(html, html[start:end], "")
+html = replace_once(
+    html,
+    "const r=originalRefresh.apply(this,arguments);const st=window.calculateFinalStandings();patchRanks(st);renderUi(st);return st||r;",
+    "const st=originalRefresh.apply(this,arguments);renderUi(st);return st;",
+)
+html = replace_once(
+    html,
+    '''    const place=i+1;
+    const prefix=place===1?"🥇":place===2?"🥈":place===3?"🥉":`${place}.`;''',
+    '''    const prefix=`${window.cpBeta69.rankOf(p,i)}.`;''',
+)
+html = replace_once(
+    html, """const place=rankOf(p,i),prefix=place===1?'🥇':place===2?'🥈':place===3?'🥉':`${place}.`""",
+    """const prefix=`${rankOf(p,i)}.`""",
+)
+
+# A saved key alone does not establish a valid draw or manual order.
+# applyPolicy validates all members and ranks this group starting at one.
+html = replace_once(
+    html,
+    '''        resolved.players.forEach((p,i)=>ranks.set(Number(p.id),group.baseRank+i));
+        descriptors.add(hasDraw?"OTHER_LOT":"OTHER_MANUAL");''',
+    '''        for(const p of resolved.players) ranks.set(Number(p.id),group.baseRank+p.beta69FinalRank-1);
+        if(!resolved.unresolvedTieGroups) descriptors.add(hasDraw?"OTHER_LOT":"OTHER_MANUAL");''',
+)
+
+# Keep the desktop API, but let the Web editor commit the validated change
+# through the same persistence checkpoint used by other arbiter operations.
+html = replace_once(
+    html, "  function manualOrderForGroup(group,orderedIds){",
+    """  function manualOrderForGroup(group,orderedIds){
+    if(!recordManualOrder(group,orderedIds))return false;
+    save(); refresh(); return true;
+  }
+  function recordManualOrder(group,orderedIds){""",
+)
+html = replace_once(
+    html, "    save(); refresh(); return true;\n  }\n  function orderedGroup(group,currentMode){",
+    "    return true;\n  }\n  function orderedGroup(group,currentMode){",
+)
+start = html.index("  function openManualDialog(){")
+end = html.index("  function install(){", start)
+editor = Path(__file__).with_name("standings-order.js").read_text(encoding="utf-8")
+html = replace_once(html, html[start:end], editor + "\n")
+
 # Special prizes inherit sporting ranks but obey the configured row limit.
 # A warning explicitly identifies omitted tied candidates; preview order is not
 # an automatic allocation of cash or awards.

@@ -1,6 +1,6 @@
 {
   "project": "Chess-Publisher-Web",
-  "updated": "2026-12-19",
+  "updated": "2026-12-20",
   "webConflictAndYouthCutoff": "Local browser regressions passed. Cloud retries, Pairings TXT and layout checks passed locally. Undeployed.",
   "mainCommitVerified": "20862b7eea8281c43062db825d792751c007e6cb",
   "handoffReady": false,
@@ -14,6 +14,7 @@
     "requiresFinalReaudit": true
   },
   "regressionStatus": {
+    "webStandingsReview20261220": "Local Chromium 27/27 at desktop and mobile widths. Shared numeric ranks, partial TRF resolutions, manual group choice, stale preview and save rollback covered. Tie-break 40/40, checker 13/13. 1,014 simulated tournaments including a 500-player field, 7,945,140 comparisons with zero differences. Gate H remains open. Undeployed.",
     "fideTieBreakAudit20261210": "BLOCKED. Isolated randomized and named simulation comparisons passed. Gacrux interim PAB checker difference, browser size limit and native acceptance remain open. See docs/TIEBREAK-AUDIT-2026-12-10.md.",
     "publicAppRetainChessResultsTnr": "Chromium covers TNR reuse after a rating update and round reset, recovery from the Tournament Setup TNR, and rejection of conflicting or previously detached publication links before allocation.",
     "publicAppPlayerUpdateFields": "The Web FIDE smoke covers personal-field subsets, preview invalidation and source consistency, date-effective K-Factor for all lists, effective Standard fallback, verified zero handling, durable changes, and save failure rollback.",

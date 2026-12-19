@@ -4760,3 +4760,48 @@ button[onclick*="showFideComplianceLog"],
 #youthCutoffSettings { margin: 8px 0; min-width: 0; }
 #youthCutoffSettings label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #youthCutoffHelp { margin-top: 5px; line-height: 1.4; white-space: normal; }
+
+/* The Web header moves the desktop fieldset title into a flex row. */
+#standings #standingsMainTitle { position: static !important; background: transparent !important; }
+#standings #standingsStateLine { display: block; margin: 0; }
+#appWindow #standings #cpBeta69RepeatBtn[hidden] { display: none !important; }
+@media (max-width: 820px) {
+  #appWindow #standings .cp-player-search-wrap { height: auto; min-height: 46px; }
+  #appWindow #standings input#standingsPlayerSearch[type="search"] {
+    padding: 0 4px !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+}
+
+/* Review one exact tie at a time, keeping Save and Cancel in reach. */
+#cpBeta69ManualDialog {
+  width: min(32rem, 92vw);
+  max-height: 88dvh;
+  box-sizing: border-box;
+  padding: 18px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  color: #172f49;
+}
+#cpBeta69ManualDialog[open] { display: flex; flex-direction: column; gap: 12px; }
+#cpBeta69ManualDialog::backdrop { background: rgb(15 32 54 / 45%); }
+#cpBeta69ManualDialog :is(h3, p) { margin: 0; }
+#cpBeta69ManualDialog p { line-height: 1.45; color: #475569; }
+#cpBeta69ManualDialog select { max-width: 100%; }
+#cpBeta69ManualRows { overflow-y: auto; }
+#cpBeta69ManualRows > div, #cpBeta69ManualDialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 5px 0;
+  border-top: 1px solid #e2e8f0;
+}
+#cpBeta69ManualRows span { flex: 1; overflow-wrap: anywhere; }
+#cpBeta69ManualRows button { min-width: 38px; min-height: 38px !important; }
+@media (max-width: 820px) {
+  #cpBeta69ManualDialog :is(button, select) { min-height: 44px !important; }
+  #cpBeta69ManualDialog select { font-size: 16px !important; }
+  #cpBeta69ManualDialog footer { flex-wrap: wrap; }
+}

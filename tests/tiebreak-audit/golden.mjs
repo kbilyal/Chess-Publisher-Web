@@ -384,5 +384,163 @@ export async function runGolden(page, { setup, setRound, standings, recordFailur
     });
     assert.deepEqual(actual, { priority: [[1, 1], [2, 2], [3, 3]], cyclic: [[1, 1], [2, 1], [3, 1]], secondary: [0, 0, 0] });
   });
+  // The displayed places and both text formats must use the same sporting
+  // ranks, even before round one, after filtering and on a second refresh.
+  await check('numeric places follow the ranking snapshot', async () => {
+    await setup(roster(4), 1, false);
+    const snapshot = () => page.evaluate(() => {
+      const original = window.calculateFinalStandings;
+      let calls = 0;
+      window.calculateFinalStandings = () => { calls++; return original(); };
+      let st;
+      try { st = refreshFinalStandings(); } finally { window.calculateFinalStandings = original; }
+      const places = text => text.split('\n').filter(line => line.includes('TEST ONLY Player'))
+        .map(line => line.trim().split(/\s/)[0]);
+      const rows = [...document.querySelectorAll('#finalStandingsBody tr')];
+      return {
+        cells: rows.map(row => row.querySelector('.final-place').textContent),
+        highlighted: rows.flatMap((row, i) => row.classList.contains('final-gold') ? [i] : []),
+        plain: places(cpBeta69.buildPlainText(st)), fixed: places(cpBeta69.buildFixedText(st)), calls
+      };
+    });
+    const before = await snapshot();
+    await setRound(1, [[1, 2, '1 - 0'], [3, 4, '1 - 0']]);
+    const after = await snapshot();
+    const filtered = await page.evaluate(() => {
+      setStandingsPlayerSearch('Player 4');
+      refreshFinalStandings();
+      const rank = document.querySelector('#finalStandingsBody tr:not(.cp-search-hidden) .final-place')?.textContent;
+      clearStandingsPlayerSearch();
+      return rank;
+    });
+    const expected = (cells, highlighted) => ({ cells, highlighted, plain: cells.map(n => n + '.'), fixed: cells, calls: 1 });
+    assert.deepEqual({ before, after, filtered }, {
+      before: expected(['1', '1', '1', '1'], []),
+      after: expected(['1', '1', '3', '3'], [0, 1]), filtered: '3'
+    });
+  });
+
+  await check('incomplete tie resolutions keep shared ranks in TRF', async () => {
+    await load(roster(4), [[[1, 2, '1 - 0'], [3, 4, '1 - 0']]]);
+    const results = await page.evaluate(() => {
+      const t = getCurrentTournament();
+      const saved = t.finalTieResolution;
+      try {
+        t.finalTieResolution = { mode: 'same-place' };
+        const st = calculateFinalStandings();
+        const key = cpBeta69.splitGroups(st.players, st.tieList)[1].key;
+        return [
+          { mode: 'manual-order', manual: { [key]: ['audit-4'] } },
+          { mode: 'drawing-lots', draws: { [key]: { values: { 'audit-4': 0.75 } } } }
+        ].map(resolution => {
+          t.finalTieResolution = resolution;
+          const { players, tieList } = calculateFinalStandings();
+          const report = __cpTrfCompliance.ratingRanks({ players, ties: tieList }, t, true);
+          return [players.map(p => p.beta69FinalRank), players.map(p => report.ranks.get(p.id)), report.descriptors];
+        });
+      } finally { t.finalTieResolution = saved; }
+    });
+    const shared = [1, 1, 3, 3];
+    assert.deepEqual(results, Array(2).fill([shared, shared, []]));
+  });
+
+  // Two independent pairs share first and third. The arbiter must be able to
+  // review either pair without changing the order or results of the other.
+  await check('manual ordering can target the second tied group', async () => {
+    await load(roster(4), [[[1, 2, '1 - 0'], [3, 4, '1 - 0']]]);
+    await page.evaluate(() => updateWorkflowTabs());
+    await page.locator('#tabStandings').click();
+    await page.locator('#standingsMainTitle').waitFor();
+    const header = await page.evaluate(() => {
+      const title = document.querySelector('#standingsMainTitle').getBoundingClientRect();
+      const status = document.querySelector('#standingsStateLine').getBoundingClientRect();
+      const repeat = document.querySelector('#cpBeta69RepeatBtn');
+      return {
+        separate: title.right <= status.left || title.bottom <= status.top,
+        repeatVisible: repeat.getClientRects().length > 0
+      };
+    });
+    assert.deepEqual(header, { separate: true, repeatVisible: false });
+    await page.locator('#cpBeta69ManualBtn').click();
+    const dialog = page.locator('#cpBeta69ManualDialog');
+    assert.equal(await dialog.locator('option').count(), 2);
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    if (page.viewportSize().width <= 760) {
+      assert.ok(await dialog.locator('select, button').evaluateAll(controls =>
+        controls.every(control => control.getBoundingClientRect().height >= 44)));
+    }
+    const move = async () => {
+      await dialog.locator('select').selectOption({ index: 1 });
+      await dialog.locator('[data-up="1"]').click();
+    };
+    const ranks = () => page.evaluate(() => calculateFinalStandings().players.map(p => [p.id, p.beta69FinalRank]));
+    const shared = [[1, 1], [3, 1], [2, 3], [4, 3]];
+    await move();
+    assert.deepEqual(await ranks(), shared);
+    await dialog.locator('#cpBeta69ManualCancel').click();
+    assert.deepEqual(await ranks(), shared);
+    await page.locator('#cpBeta69ManualBtn').click();
+    await move();
+    await dialog.locator('#cpBeta69ManualSave').click();
+    await page.waitForFunction(() => !cpTournamentScopedOperationBusy, null, { timeout: 5000 });
+    assert.deepEqual(await ranks(), [[1, 1], [3, 1], [4, 3], [2, 4]]);
+    const state = await page.evaluate(() => {
+      const t = getCurrentTournament();
+      const { players, tieList } = calculateFinalStandings();
+      const report = __cpTrfCompliance.ratingRanks({ players, ties: tieList }, t, true);
+      return [t.finalTieResolution.audit.at(-1).order, t.pairings.liveBoards[1].map(b => b.result),
+        [1, 2, 3, 4].map(id => report.ranks.get(id)), report.descriptors];
+    });
+    assert.deepEqual(state, [['audit-4', 'audit-2'], ['1 - 0', '1 - 0'], [1, 4, 1, 3], ['OTHER_MANUAL']]);
+  });
+
+  await check('a corrected result invalidates the manual preview', async () => {
+    await load(roster(4), [[[1, 2, '1 - 0'], [3, 4, '1 - 0']]]);
+    const actual = await page.evaluate(async () => {
+      const t = getCurrentTournament();
+      delete t.finalTieResolution;
+      cpBeta69.openManualDialog();
+      document.querySelector('#cpBeta69ManualRows [data-up="1"]').click();
+      t.pairings.liveBoards[1][0].result = '0 - 1';
+      const original = window.appAlert;
+      let message;
+      window.appAlert = text => { message = text; };
+      try {
+        await document.querySelector('#cpBeta69ManualSave').onclick();
+        return [message, t.finalTieResolution.manual, t.finalTieResolution.audit, t.pairings.liveBoards[1][0].result];
+      } finally { window.appAlert = original; }
+    });
+    assert.match(actual[0], /standings changed/i);
+    assert.deepEqual(actual.slice(1), [{}, [], '0 - 1']);
+  });
+
+  await check('a failed manual save rolls back places and audit history', async () => {
+    await load(roster(4), [[[1, 2, '1 - 0'], [3, 4, '1 - 0']]]);
+    const actual = await page.evaluate(async () => {
+      delete getCurrentTournament().finalTieResolution;
+      cpBeta69.openManualDialog();
+      document.querySelector('#cpBeta69ManualRows [data-up="1"]').click();
+      const original = window.writePersistentState, alert = window.appAlert;
+      let rejected = 0;
+      window.writePersistentState = async (...args) => {
+        if (getCurrentTournament().finalTieResolution?.mode === 'manual-order') {
+          rejected++;
+          return false;
+        }
+        return original(...args);
+      };
+      window.appAlert = async () => {};
+      try {
+        await document.querySelector('#cpBeta69ManualSave').onclick();
+        const t = getCurrentTournament();
+        return [rejected, t.finalTieResolution.manual, t.finalTieResolution.audit,
+          calculateFinalStandings().players.map(p => p.beta69FinalRank), cpTournamentScopedOperationBusy];
+      } finally {
+        window.writePersistentState = original;
+        window.appAlert = alert;
+      }
+    });
+    assert.deepEqual(actual, [2, {}, [], [1, 1, 3, 3], 0]);
+  });
   return { goldenPassed, goldenFailed };
 }
