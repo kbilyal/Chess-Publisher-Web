@@ -1,6 +1,7 @@
 {
   "project": "Chess-Publisher-Web",
-  "updated": "2026-12-09",
+  "updated": "2026-12-19",
+  "webConflictAndYouthCutoff": "Local browser regressions passed. Cloud retries, Pairings TXT and layout checks passed locally. Undeployed.",
   "mainCommitVerified": "20862b7eea8281c43062db825d792751c007e6cb",
   "handoffReady": false,
   "baselineFeatureAudit": {

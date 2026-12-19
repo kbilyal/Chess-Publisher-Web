@@ -38,7 +38,7 @@ try {
     if (!sessionStorage.getItem('cp.desktop-web.session')) {
       sessionStorage.setItem('cp.desktop-web.session', JSON.stringify({ authMode: 'cookie', scope, user: u }));
     }
-  }, { user, scope: 'p'.repeat(64) });
+  }, { user, scope: 'b'.repeat(64) });
   await page.goto(new URL('workspace.html', url).href);
   const name = page.getByRole('textbox', { name: 'Tournament name', exact: true });
   try {
@@ -79,6 +79,50 @@ try {
     tournament.pairings.exportOptions = { ...pairingsExportDefaults(), resultMode: 'none' };
     refreshEverything();
   });
+  // Exercise the generated controls and both prize and export paths, including
+  // a tournament crossing New Year and a birth year with no day recorded.
+  const cutoffCheck = await page.evaluate(() => {
+    const t = getCurrentTournament();
+    const original = t.specialPrizeConfig;
+    const dates = [t.settings.startDate, t.settings.endDate];
+    t.settings.startDate = '2026-12-30T09:00';
+    t.settings.endDate = '2027-01-02T18:00';
+    setVal('startDate', t.settings.startDate); setVal('endDate', t.settings.endDate);
+    t.specialPrizeConfig = {ages:['U8','U10'], places:10, ratingRanges:[]};
+    renderSpecialPrizeSettings();
+    const select = document.getElementById('youthCutoff');
+    const births = ['2018-01-01','2018-12-30','2018-12-31','2018','2019','2027','2026-12-31','2018-02-31','2018/11/00'];
+    const rows = births.map((birth,i) => ({name:birth, birth, key:'fixture-'+i, beta69FinalRank:i+1}));
+    const read = () => ({
+      mode: select.value,
+      exports: rows.map(cpStandingsAgeCategoryLookup()),
+      groups: calculateSpecialPrizeGroups({players:rows}).groups.map(g=>g.players.map(p=>p.name)),
+      help: document.getElementById('youthCutoffHelp').textContent
+    });
+    const calendar = read();
+    select.value = 'firstDay';
+    select.dispatchEvent(new Event('change', {bubbles:true}));
+    select.value = 'calendar';
+    renderSpecialPrizeSettings();
+    const first = read();
+    t.settings.startDate = '';
+    const missing = read();
+    [t.settings.startDate, t.settings.endDate] = dates;
+    setVal('startDate', dates[0]); setVal('endDate', dates[1]);
+    t.specialPrizeConfig = original;
+    renderSpecialPrizeSettings();
+    return {calendar,first,missing};
+  });
+  assert.equal(cutoffCheck.calendar.mode,'calendar');
+  assert.match(cutoffCheck.calendar.help,/2018–2026/);
+  assert.deepEqual(cutoffCheck.calendar.exports,['U8','U8','U8','U8','U8','Unknown','Unknown','Unknown','U8']);
+  assert.deepEqual(cutoffCheck.calendar.groups,[['2018-01-01','2018-12-30','2018-12-31','2018','2019','2018/11/00'],[]]);
+  assert.equal(cutoffCheck.first.mode,'firstDay');
+  assert.match(cutoffCheck.first.help,/after 2018-12-30/);
+  assert.deepEqual(cutoffCheck.first.exports,['U10','U10','U8','Unknown','U8','Unknown','Unknown','Unknown','U10']);
+  assert.deepEqual(cutoffCheck.first.groups,[['2018-12-31','2019'],['2018-01-01','2018-12-30','2018/11/00']]);
+  assert.deepEqual(cutoffCheck.missing.groups,[[],[]]);
+  console.log('Calendar and first-day youth prize and export checks passed.');
   // Capture the filename when the browser is asked to print. The native
   // dialog is stubbed here, so app timers keep running during verification.
   const capturePrint = () => {
@@ -357,6 +401,29 @@ try {
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   await page.setViewportSize({ width: 1440, height: 900 });
+  const choices = '[ ] 1-0 [ ] ½-½ [ ] 0-1';
+  const sheet = await page.evaluate(() => buildPairingsReadableText({...pairingsExportDefaults(),resultMode:'boxes'}));
+  assert.equal(sheet.split(choices).length - 1, 60, 'One set of boxes per real board');
+  assert.match(sheet.trimEnd().split('\n').at(-1), /\sPAB$/);
+  const byeChecks = await page.evaluate(() => {
+    const row = getLivePairingBoards().at(-1);
+    const original = row.result;
+    try {
+      return ['PAB','0 BYE','½ BYE','1 BYE','1/2 BYE','0.5 BYE','FULL BYE'].flatMap(code => {
+        row.result = code;
+        return ['none','boxes','blank','current'].map(resultMode => {
+          const report = buildPairingsReadableText({...pairingsExportDefaults(), resultMode});
+          return {code, resultMode, line:report.trimEnd().split('\n').at(-1)};
+        });
+      });
+    } finally { row.result = original; }
+  });
+  for (const {code,resultMode,line} of byeChecks) {
+    assert.ok(line.endsWith(' '+code), resultMode+' must preserve '+code+': '+line);
+    assert.equal(line.split(code).length,2);
+    assert.ok(!line.includes('[ ]'));
+    assert.ok(!line.endsWith(' 0   '+code), 'No phantom opponent score');
+  }
   await page.locator('#pairingsRound').selectOption('1');
   await page.locator('#pairings button[onclick="openPairingsExportDialog(\'pdf\')"]').click();
   await dialog.waitFor();
@@ -398,6 +465,7 @@ try {
   assert.doesNotMatch(await txtPreview.textContent(), /Res\./);
   await dialog.getByRole('button', { name: 'Arbiter result sheet' }).click();
   assert.equal(await resultMode.inputValue(), 'boxes');
+  assert.equal((await txtPreview.textContent()).split(choices).length - 1, 1, 'Round 1 has one board');
   assert.equal(await dialog.getByRole('combobox', { name: 'Font' }).count(), 0);
   await dialog.getByRole('button', { name: 'Detailed', exact: true }).click();
   assert.match(await txtPreview.textContent(), /FIDE ID/);
@@ -405,6 +473,7 @@ try {
   assert.doesNotMatch(await txtPreview.textContent(), /SNo\.|FIDE ID/);
   await dialog.getByRole('button', { name: 'Public', exact: true }).click();
   assert.equal(await resultMode.inputValue(), 'blank');
+  assert.ok(!(await txtPreview.textContent()).includes(choices));
   await resultMode.selectOption('current');
   await dialog.getByRole('checkbox', { name: 'Points before round' }).uncheck();
   await dialog.getByRole('checkbox', { name: 'Chess title' }).uncheck();

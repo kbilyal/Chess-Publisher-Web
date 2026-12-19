@@ -353,6 +353,36 @@ try {
   assert.equal(await unauthPage.locator('#legacy-token-details, #organizer-token').count(), 0);
   await unauthPage.close();
 
+  // Exercise the real fetch wrapper without delaying the tournament scenario.
+  const throttled = await browser.newPage();
+  await installCloudFixture(throttled, userA);
+  await seedGoogleCookieSession(throttled, userA);
+  await throttled.goto(new URL('workspace.html', url).href);
+  const retryUrl = 'https://api.chess-publisher.org/api/v1/cloud/retry-fixture';
+  let retryHeader = '120';
+  await throttled.route(retryUrl, route => route.fulfill({
+    status: route.request().method() === 'OPTIONS' ? 204 : 429,
+    headers: {
+      'Access-Control-Allow-Origin': new URL(url).origin,
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Headers': 'X-Expected-Organizer',
+      'Access-Control-Expose-Headers': 'Retry-After',
+      'Retry-After': retryHeader
+    }
+  }));
+  const probeRetry = () => throttled.evaluate(async endpoint => {
+    const start = Date.now();
+    await fetch(endpoint);
+    return {start, deadline:window.__cpLastHubRetryAfter?.untilMs};
+  }, retryUrl);
+  const numeric = await probeRetry();
+  assert.ok(numeric.deadline >= numeric.start + 120000, 'Honor 120s Retry-After');
+  retryHeader = '5';
+  assert.equal((await probeRetry()).deadline, numeric.deadline, 'A shorter hint cannot lift a cooldown');
+  retryHeader = new Date(numeric.start + 240000).toUTCString();
+  assert.equal((await probeRetry()).deadline, Date.parse(retryHeader), 'Honor an HTTP date');
+  await throttled.close();
+
   // 2. Boot Google-authenticated workspace
   const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
   const errors = [];

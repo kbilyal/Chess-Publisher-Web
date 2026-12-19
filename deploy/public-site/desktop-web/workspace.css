@@ -53,7 +53,7 @@ html, body { width: 100%; min-width: 0; min-height: 100%; margin: 0; }
   color: #991b1b;
   cursor: pointer;
 }
-#cpWebCloudSaveStatus[data-cp-cloud-state="conflict"] { cursor: pointer; }
+#cpWebCloudSaveStatus[data-cp-cloud-state="conflict"] { cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
 #cpWebCloudSaveStatus[data-cp-cloud-state="paused"] {
   border-color: #cbd5e1;
   background: #f1f5f9;
@@ -4756,3 +4756,7 @@ button[onclick*="showFideComplianceLog"],
   #pairings aside.result-palette.cp-ws-palette-expanded .cp-ws-round-log.cp-ws-log-expanded #roundControlLog { height:min(300px,38vh); max-height:min(300px,38vh); }
   #pairings .cp-ws-round-log .cp-ws-log-expand { min-height:36px; }
 }
+
+#youthCutoffSettings { margin: 8px 0; min-width: 0; }
+#youthCutoffSettings label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#youthCutoffHelp { margin-top: 5px; line-height: 1.4; white-space: normal; }

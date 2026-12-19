@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Web follow-up (2026-12-19)
+
+Preserve the two-tournament conflict checks in tests/ui/web-storage-outage-backoff.test.mjs and the cutoff fixtures in deploy/public-site/desktop-web/pdf-export-smoke.mjs. Retain the server deadline, bye codes, result boxes and results-only portal checks when updating the generated workspace. Verify conflict routing with two signed-in sessions on staging.
+
 ## Tie-break audit candidate acceptance (2026-12-10)
 
 Review the [FIDE audit report](docs/TIEBREAK-AUDIT-2026-12-10.md) and its reproducible checker fixture. Native Windows and Safari acceptance and the 500-player browser scenario remain open. The draft candidate does not change release or deployment status.

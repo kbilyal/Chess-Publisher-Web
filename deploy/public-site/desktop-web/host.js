@@ -250,13 +250,13 @@
           ? await nativeFetch(new Request(rewrittenUrl, input), nextInit)
           : await nativeFetch(input instanceof Request ? input : rewrittenUrl, nextInit);
         if (res && (res.status === 429 || res.status === 503)) {
-          const rawRetry = res.headers?.get?.('Retry-After');
-          const secs = rawRetry ? Math.ceil(Number(rawRetry)) : NaN;
-          if (Number.isFinite(secs) && secs > 0) {
-            window.__cpLastHubRetryAfter = {
-              untilMs: Date.now() + Math.min(60000, secs * 1000),
-              status: res.status
-            };
+          const rawRetry = res.headers?.get?.('Retry-After')?.trim() || '';
+          const now = Date.now();
+          const untilMs = /^\d+$/.test(rawRetry) ? now + Number(rawRetry) * 1000
+            : /^[A-Za-z]/.test(rawRetry) ? Date.parse(rawRetry) : NaN;
+          if (Number.isSafeInteger(untilMs) && untilMs > now &&
+              untilMs > (window.__cpLastHubRetryAfter?.untilMs || 0)) {
+            window.__cpLastHubRetryAfter = { untilMs, status: res.status };
           }
         }
         if (usesWorkspaceSession && res?.status === 401 && allowed && !sessionExpired) {
@@ -1142,8 +1142,7 @@
             if (typeof window.cpCloudSyncCurrent !== 'function' || typeof window.cpCloudResolveConflict !== 'function') {
               throw new Error('Cloud conflict review is not ready yet.');
             }
-            const result = await window.cpWebRunCloudExclusive(() => window.cpCloudSyncCurrent({ quietConflict: true }));
-            if (result?.conflict) window.cpCloudResolveConflict();
+            await window.cpWebReviewDisplayedConflict();
             handled = true;
           } else if (typeof window.downloadWebEnteredResults === 'function' && typeof window.cpCloudDownloadWebResults === 'function') {
             const ok = await window.downloadWebEnteredResults();

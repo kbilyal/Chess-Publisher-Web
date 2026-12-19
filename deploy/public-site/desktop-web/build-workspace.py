@@ -3006,8 +3006,56 @@ html = replace_once(html, "    let text=String(name).toUpperCase()+'\\n'+(bg?'К
 html = replace_once(html, "ties.forEach(tb=>text+=padFn(typeof shortTieBreakLabel==='function'?shortTieBreakLabel(tb):tb,tbW)); text+='\\n';", "ties.forEach(tb=>text+=padFn(typeof shortTieBreakLabel==='function'?shortTieBreakLabel(tb):tb,tbW)); if(ageCategory)text+=padFn(bg?'Възр. гр.':'Age cat.',ageW); text+='\\n';")
 html = replace_once(html, "text+='-'.repeat(rankW+nameW+fedW+rtgW+ptsW+ties.length*tbW)+'\\n';", "text+='-'.repeat(rankW+nameW+fedW+rtgW+ptsW+ties.length*tbW+(ageCategory?ageW:0))+'\\n';")
 html = replace_once(html, "ties.forEach(tb=>text+=padFn(typeof formatStandingTie==='function'?formatStandingTie(p,tb):tbValue(p,tb),tbW));text+='\\n';", "ties.forEach(tb=>text+=padFn(typeof formatStandingTie==='function'?formatStandingTie(p,tb):tbValue(p,tb),tbW));if(ageCategory)text+=padFn(ageCategory(p),ageW);text+='\\n';")
-html = replace_once(html, "function specialPrizeAgeCategories(config){", "// Final standings export uses the same tournament-year and age-band rules as special prizes.\nfunction cpStandingsAgeCategoryLookup(){\n  const tournament=getCurrentTournament();\n  const configured=tournament?.specialPrizeConfig?.ages||[];\n  const ages=configured.length?configured:[\"U8\",\"U10\",\"U12\",\"U14\",\"U16\",\"U18\",\"U20\",\"50+\",\"65+\"];\n  const categories=specialPrizeAgeCategories({ages});\n  const registeredByKey=new Map((tournament?.players||[]).map((player,index)=>[playerKey(player,index),player]));\n  return player=>{\n    const registered=registeredByKey.get(player.key);\n    const birth=registered?.birth??player.birth;\n    const record={birth};\n    const year=playerBirthYear(record);\n    if(!year||year>specialPrizeYear())return \"Unknown\";\n    const category=categories.find(c=>c.test(record));\n    return category?category.name.split(\" \")[0]:\"-\";\n  };\n}\nfunction specialPrizeAgeCategories(config){")
+# Keep the cutoff in the tournament, including for previously saved tournaments.
+html = replace_once(html, '        <div class="special-prize-select-tools"', '''        <div id="youthCutoffSettings">
+          <label>Youth age cutoff
+            <select id="youthCutoff" aria-describedby="youthCutoffHelp" onchange="saveSpecialPrizeConfig()">
+              <option value="calendar">Calendar year</option>
+              <option value="firstDay">Age on first day</option>
+            </select>
+          </label>
+          <div id="youthCutoffHelp" aria-live="polite"></div>
+        </div>
+        <div class="special-prize-select-tools"''')
+html = replace_once(html, 'function renderSpecialPrizeSettings(){\n  const config=getSpecialPrizeConfig();',
+                    'function renderSpecialPrizeSettings(){\n  const config=getSpecialPrizeConfig();\n  cpRenderYouthCutoff(config);')
+html = replace_once(html, 'function saveSpecialPrizeConfig(){\n  const config=getSpecialPrizeConfig();',
+                    '''function saveSpecialPrizeConfig(){
+  const config=getSpecialPrizeConfig();
+  config.youthCutoff=val("youthCutoff")==="firstDay"?"firstDay":"calendar";
+  cpRenderYouthCutoff(config);''')
+youth_code = Path(__file__).with_name("youth-eligibility.js").read_text(encoding="utf-8")
+youth_start = html.index("function specialPrizeAgeCategories(config){")
+youth_end = html.index("  const seniors=[65,50]", youth_start)
+html = replace_once(html, html[youth_start:youth_end], youth_code + '''
+function specialPrizeAgeCategories(config){
+  const year=specialPrizeYear();
+  const picked=new Set(config.ages||[]);
+  const output=cpYouthCutoff(config).groups;
+''')
 
+
+# TXT keeps bye types in the opponent field even when results are hidden.
+# Reserve enough space for each choice before applying fixed-width formatting.
+html = replace_once(html, 'function pairingsExportTextColumns(options){', '''
+const cpArbiterTextChoices = "[ ] 1-0 [ ] ½-½ [ ] 0-1";
+function cpPairingsTextValue(row,key,options){
+  if(!row.black){
+    const code=String(row.result||"").trim().toUpperCase();
+    const bye=isByeResult(code)||/^(BYE|0[.,]5 BYE)$/.test(code);
+    if(key==="blackName")return bye ? code : cpExactPlayerName(row,"black");
+    if(key.startsWith("black") || (key==="result" && bye))return "";
+  }
+  if(key==="result" && options.resultMode==="boxes"){
+    return row.white && row.black ? cpArbiterTextChoices : "";
+  }
+  return pairingsExportClassicValue(row,key,options);
+}
+function pairingsExportTextColumns(options){''')
+html = replace_once(html, 'key:"result",label:"Res.",w:7,a:"center"',
+                    'key:"result",label:"Res.",w:options.resultMode==="boxes"?cpArbiterTextChoices.length:7,a:"center"')
+html = replace_once(html, 'peTextFit(pairingsExportClassicValue(r,c.key,options),c.w,c.a)',
+                    'peTextFit(cpPairingsTextValue(r,c.key,options),c.w,c.a)')
 
 # Optional age category in the registration Participants TXT report.
 html = replace_once(html, "function exportParticipantsTxt(){\n  return withExportLanguage(()=>{\n  const a=[...getCurrentTournament().players].sort((x,y)=>y.rating-x.rating);if(!a.length){appAlert(\"No players to export.\");return}", "function cpBuildParticipantsExportText(options={}){\n  const a=[...getCurrentTournament().players].sort((x,y)=>y.rating-x.rating);if(!a.length)return \"\";\n  const ageCategory=options.ageCategory?cpStandingsAgeCategoryLookup():null;")

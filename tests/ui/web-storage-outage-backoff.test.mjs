@@ -55,7 +55,7 @@ test('provider failure cooldown survives edits and explicit pairing checkpoint; 
 
 function outageHarness(backup) {
   let now = 10000, id = 0;
-  const timers = new Map(), writes = [];
+  const timers = new Map(), writes = [], events = {};
   const first = { cloud: { internalId: 'local-a', cloudTournamentId: 'remote-a' }, marker: 'a' };
   const second = { cloud: { internalId: 'local-b', cloudTournamentId: 'remote-b' }, marker: 'b' };
   const data = { currentTournament: 'A', tournaments: { A: first, B: second } };
@@ -64,13 +64,13 @@ function outageHarness(backup) {
     cpWebAutoSaveSyncEnabled: () => true,
     cpWebBackupTournament: async (name, snapshot) => { writes.push(name); return backup(name, snapshot); },
     ChessPublisherCloudSyncInternals: { tournamentContentHash: async (_name, snapshot) => snapshot.marker, storedBaseFingerprint: () => 'old' },
-    addEventListener() {}, setInterval() { return 99; }, clearInterval() {}
+    addEventListener(name, fn) { events[name] = fn; }, setInterval() { return 99; }, clearInterval() {}
   };
   const document = { visibilityState: 'visible', activeElement: null, getElementById: () => null, addEventListener() {} };
   vm.runInNewContext(source, { window, document, navigator: { onLine: true }, data, console, Date: { now: () => now },
     setTimeout: (fn, delay) => { const key = ++id; timers.set(key, { fn, at: now + delay, delay }); return key; },
     clearTimeout: key => timers.delete(key) });
-  return { window, timers, writes, data, queue: tournaments => window.cpWebQueueAutosave({ data: { tournaments } }) };
+  return { window, timers, writes, data, events, advance(ms) { now += ms; }, queue: tournaments => window.cpWebQueueAutosave({ data: { tournaments } }) };
 }
 test('shared provider failure stops the batch and rotates pending work fairly', async () => {
   let failed = true;
@@ -187,4 +187,92 @@ test('server Retry-After hint delays subsequent autosave retries without hammeri
   await window.cpWebFlushAutosave();
   assert.equal(writes.length, 1);
   assert.ok([...timers.values()].some(timer => timer.at >= now + 18000), 'Autosave must honor server Retry-After cooldown.');
+});
+
+test('a background conflict cannot sync the open tournament and survives until reviewed', async () => {
+  const h = outageHarness(async () => ({ updateAvailable: true }));
+  const calls = [];
+  h.window.cpCloudSyncCurrent = async ({ canApply }) => {
+    assert.equal(canApply(), true);
+    calls.push(h.data.currentTournament);
+    return { conflict: true };
+  };
+  h.window.cpCloudResolveConflict = () => calls.push('review');
+  h.queue({ B: h.data.tournaments.B });
+  await h.window.cpWebFlushAutosave();
+  await assert.rejects(h.window.cpWebReviewDisplayedConflict(), /Open “B”/);
+  assert.deepEqual(calls, []);
+  h.data.currentTournament = 'B';
+  await h.window.cpWebReviewDisplayedConflict();
+  assert.deepEqual(calls, ['B', 'review']);
+});
+
+test('review rechecks the tournament after waiting and before opening a resolver', async () => {
+  const h = outageHarness(async () => ({ error: { code: 'cloud_true_conflict' } }));
+  h.queue(h.data.tournaments);
+  await h.window.cpWebFlushAutosave();
+  let syncs = 0;
+  h.window.cpCloudSyncCurrent = async ({canApply}) => {
+    syncs++;
+    h.data.currentTournament = 'A';
+    assert.equal(canApply(), false);
+    return { conflict: true };
+  };
+  h.window.cpCloudResolveConflict = () => assert.fail('stale dialog');
+  const review = h.window.cpWebReviewDisplayedConflict();
+  h.data.currentTournament = 'B';
+  await assert.rejects(review, /Open “A”/);
+  assert.equal(syncs, 0);
+  await h.window.cpWebReviewDisplayedConflict();
+  assert.equal(syncs, 1);
+  h.data.tournaments.A.cloud.cloudTournamentId = 'replacement';
+  await assert.rejects(h.window.cpWebReviewDisplayedConflict(), /warning has changed/);
+  assert.equal(syncs, 1);
+});
+
+test('120-second write cooldown survives reconnect, new edits and explicit flush', async () => {
+  const versions = [];
+  const h = outageHarness(async (_, t) => {
+    versions.push(t.marker);
+    return versions.length === 1 ? {ok:false,error:{status:429,retryAfter:120}} : {ok:true,revision:2};
+  });
+  const a = h.data.tournaments.A;
+  h.queue({A:a});
+  await h.window.cpWebFlushAutosave();
+  assert.equal([...h.timers.values()].at(-1).delay,120000);
+  h.advance(60000);
+  h.events.online();
+  h.queue({A:{...a,marker:'latest'}});
+  await h.window.cpWebFlushAutosave();
+  await h.window.cpWebFlushPairingNow();
+  assert.deepEqual(versions,['a']);
+  h.advance(59999);
+  await h.window.cpWebFlushAutosave();
+  assert.deepEqual(versions,['a']);
+  h.advance(1);
+  await h.window.cpWebFlushAutosave();
+  assert.deepEqual(versions,['a','latest']);
+});
+
+test('a failed receive respects the full server delay and blocks competing writes', async () => {
+  const h = outageHarness(async () => ({ok:true,revision:3}));
+  let probes = 0;
+  h.window.cpWebProbeRemoteRevision = async () => {
+    probes++;
+    return probes === 1 ? {name:'A',id:'remote-a',revision:2} : null;
+  };
+  h.window.cpWebReceiveRemoteRevision = async () => ({ok:false,error:{status:503,retryAfter:120}});
+  await h.window.cpWebRefreshOpenTournament();
+  h.advance(119999);
+  h.events.online();
+  h.queue({A:h.data.tournaments.A});
+  await h.window.cpWebFlushAutosave();
+  await h.window.cpWebRefreshOpenTournament();
+  assert.equal(probes,1);
+  assert.deepEqual(h.writes,[]);
+  h.advance(1);
+  await h.window.cpWebRefreshOpenTournament();
+  await h.window.cpWebFlushAutosave();
+  assert.equal(probes,2);
+  assert.deepEqual(h.writes,['A']);
 });

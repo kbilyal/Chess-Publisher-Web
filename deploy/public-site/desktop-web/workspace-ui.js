@@ -567,6 +567,7 @@
       if (genSpBtn) genSpBtn.classList.add('cp-ws-btn-secondary');
 
       const bodyNodes = [
+        byId('youthCutoffSettings'),
         qs('.special-prize-select-tools', spBox),
         byId('specialPrizeAgeChoices'),
         qs('.special-prize-section-label', spBox),

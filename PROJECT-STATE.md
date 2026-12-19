@@ -1,5 +1,21 @@
 # Chess-Publisher Web — Project State
 
+## Cloud retries, Pairings TXT and layout checks (2026-12-19)
+
+Web honors Retry-After seconds or HTTP dates for automatic reads and writes, including across reconnects. A 120-second server delay survives a new edit, pairing checkpoint and explicit autosave flush. Local exponential backoff retains its own limits.
+
+Pairings TXT shows the bye code in the opponent column in every result mode. Arbiter sheets reserve space for three choices on each real board. No score or result boxes appear for a missing opponent.
+
+The React entry now mounts the results-only Arbiter Portal. The previous layout test required a retired dashboard and its CSS to be active there. The replacement assertions check the portal, mobile and wide layouts, and the separate organizer navigation. Header and archived CSS checks remain. The local UI, Cloud and import tests passed 43/43. Chromium verified Companion workflows and TXT/PDF outputs.
+
+## Cloud conflict review and youth eligibility (2026-12-19)
+
+Web binds conflict review to the displayed tournament and its local and Cloud IDs. A background warning names the tournament to open. A switch during review cannot open the resolver for another event.
+
+Special Prizes defaults to calendar-year youth bands. Organizers can select age on the opening date for U8 through U20. The cutoff stays fixed through the last round. Future births and ambiguous cutoff dates are excluded from youth awards. The same rules apply to standings, starting lists and participant exports. Senior bands are unchanged.
+
+Local checks passed for the generated workspace in Chromium, prize and export fixtures, Cloud conflict routing, lint, build, architecture (34/34), pairing parity (11/11), transactions (14/14), finalization (30/30), FIDE and TRF26. Release status remains unchanged. Native desktop development is discontinued.
+
 ## FIDE tie-break audit candidate (2026-12-10)
 
 The browser and React standings corrections are on `codex/fide-tiebreak-audit`. The isolated tournament simulator checks values, opponent contributions and ranks against a separate FIDE reference. The full release gate remains blocked by the documented Article 16.4.2 checker discrepancy, the browser field limit and native acceptance. See [the audit report](docs/TIEBREAK-AUDIT-2026-12-10.md).

@@ -14,6 +14,17 @@
   let running;
   let retryDelay = 2500;
   let retryNotBefore = 0;
+  // A server deadline applies to both directions and survives reconnects.
+  // Local exponential backoff can still be bypassed by an explicit flush.
+  let serverRetryUntil = 0;
+  function rememberRetryAfter(error) {
+    const seconds = Number(error?.retryAfter);
+    const deadline = Date.now() + Math.ceil(seconds * 1000);
+    if (seconds > 0 && Number.isSafeInteger(deadline)) serverRetryUntil = Math.max(serverRetryUntil, deadline);
+  }
+  function serverDeadline() {
+    return Math.max(serverRetryUntil, window.__cpLastHubRetryAfter?.untilMs || 0);
+  }
   let authBlocked = false;
   let exclusivePending = 0;
   let inboundRunning = false;
@@ -33,9 +44,43 @@
     return editedField === field || !field.matches(textField);
   };
 
+  // Autosave batches contain multiple tournaments. Bind the visible action
+  // to the exact conflict that produced it, even while the writer is busy.
+  let displayedConflict;
+  function conflictMatches(name, conflict) {
+    const cloud = data?.tournaments?.[name]?.cloud;
+    return cloud && cloud.internalId === conflict.internalId &&
+      cloud.cloudTournamentId === conflict.cloudTournamentId;
+  }
+  window.cpWebReviewDisplayedConflict = async () => {
+    const target = displayedConflict;
+    if (!target) return;
+    const { name, conflict } = target;
+    const canApply = () => !authBlocked && data.currentTournament === name &&
+      blocked.get(name) === conflict && conflictMatches(name, conflict);
+    await window.cpWebRunCloudExclusive(async () => {
+      if (!canApply()) {
+        if (blocked.get(name) === conflict && conflictMatches(name, conflict)) {
+          throw new Error('Open “' + name + '” to review its Cloud changes.');
+        }
+        throw new Error('This Cloud warning has changed. Check the latest status.');
+      }
+      const result = await window.cpCloudSyncCurrent({ quietConflict: true, canApply });
+      if (result?.conflict && canApply()) window.cpCloudResolveConflict();
+    });
+  };
+
   function setCloudStatus(value, state = statusState) {
+    displayedConflict = null;
+    for (const [name, conflict] of blocked) {
+      if (!conflictMatches(name, conflict)) blocked.delete(name);
+    }
     if (blocked.size && state !== 'expired') {
-      value = 'Cloud changes need review · Click to resolve';
+      const active = data.currentTournament;
+      const name = blocked.has(active) ? active : blocked.keys().next().value;
+      displayedConflict = { name, conflict: blocked.get(name) };
+      value = name === active ? 'Cloud changes need review · Click to resolve'
+        : 'Open “' + name + '” to review Cloud changes';
       state = 'conflict';
       showedConflict = true;
     }
@@ -64,7 +109,9 @@
     if (!pending.size || authBlocked || !automaticEnabled()) return;
     clearTimeout(timer);
     // New edits must not cancel an active provider failure backoff.
-    timer = setTimeout(flush, Math.max(delay, retryNotBefore - Date.now(), 0));
+    const wait = Math.max(delay, Math.max(retryNotBefore, serverDeadline()) - Date.now(), 0);
+    // Browser timers overflow after 2^31-1 ms. Recheck the deadline on wake.
+    timer = setTimeout(flush, Math.min(wait, 2147483647));
   }
 
   function enqueue(snapshot) {
@@ -103,7 +150,6 @@
 
     window.__cpOnlineCloudBusy = true;
     let retry = false;
-    let lastRetryError = null;
     try {
       for (const [name, job] of [...pending]) {
         if (authBlocked || !automaticEnabled()) break;
@@ -125,7 +171,7 @@
           continue;
         }
         const conflict = blocked.get(name);
-        if (conflict && conflict.internalId === local.cloud?.internalId && conflict.hash === hash) {
+        if (conflict && conflictMatches(name, conflict) && conflict.hash === hash) {
           pending.delete(name);
           continue;
         }
@@ -151,14 +197,14 @@
           }
         } else if (result?.updateAvailable || result?.error?.code === 'cloud_true_conflict') {
           if (pending.get(name) === job) pending.delete(name);
-          blocked.set(name, { hash, internalId: local.cloud?.internalId });
+          blocked.set(name, { hash, internalId: local.cloud?.internalId, cloudTournamentId: local.cloud?.cloudTournamentId });
         } else {
           retry = true;
-          lastRetryError = result?.error || null;
+          rememberRetryAfter(result?.error);
           // A storage/transport outage is shared by the batch. Do not serially
           // wait for the same failing provider for every queued tournament.
           const code = String(result?.error?.code || '');
-          if (status === 429 || status >= 500 || code === 'timeout' || code === 'network_error' ||
+          if (Date.now() < serverDeadline() || status === 429 || status >= 500 || code === 'timeout' || code === 'network_error' ||
               code === 'storage_circuit_open' || code === 'b2_cap_exceeded' || code === 'b2_rate_limited' ||
               code === 'snapshot_storage_unavailable' || code === 'b2_unknown_write_outcome') {
             // Preserve a newer queued edit, if one arrived while this job ran.
@@ -169,6 +215,7 @@
         }
       }
     } catch (error) {
+      rememberRetryAfter(error);
       console.warn('Cloud autosave:', error);
       retry = true;
     } finally {
@@ -182,12 +229,8 @@
     }
     if (retry) {
       setCloudStatus('Saved locally · Cloud save pending', 'pending');
-      const hintUntil = Number(window.__cpLastHubRetryAfter?.untilMs || 0);
-      if (hintUntil) window.__cpLastHubRetryAfter = null;
-      const errRetryMs = Number(lastRetryError?.retryAfter) > 0 ? Number(lastRetryError.retryAfter) * 1000 : 0;
-      const effectiveDelay = Math.min(60000, Math.max(retryDelay, errRetryMs, hintUntil > Date.now() ? hintUntil - Date.now() : 0));
-      retryNotBefore = Date.now() + effectiveDelay;
-      schedule(effectiveDelay);
+      retryNotBefore = Date.now() + retryDelay;
+      schedule(retryDelay);
       retryDelay = Math.min(60000, retryDelay * 2);
       return true;
     }
@@ -201,7 +244,7 @@
 
   function flush({ force = false } = {}) {
     if (running || authBlocked || exclusivePending > 0 || !pending.size || !automaticEnabled()) return running;
-    if (!force && Date.now() < retryNotBefore) { schedule(); return; }
+    if (Date.now() < serverDeadline() || (!force && Date.now() < retryNotBefore)) { schedule(); return; }
     clearTimeout(timer);
     running = saveBatch().finally(() => { running = undefined; });
     return running;
@@ -339,7 +382,7 @@
   window.cpWebFlushAutosave = async ({ respectBackoff = false } = {}) => {
     for (let pass = 0; pass < 5; pass++) {
       while (running) await running;
-      if (authBlocked || !pending.size || !automaticEnabled() || !navigator.onLine || window.__cpOnlineCloudBusy || (respectBackoff && Date.now() < retryNotBefore)) break;
+      if (authBlocked || !pending.size || !automaticEnabled() || !navigator.onLine || window.__cpOnlineCloudBusy || Date.now() < serverDeadline() || (respectBackoff && Date.now() < retryNotBefore)) break;
       const hadRetry = await flush({ force: !respectBackoff });
       if (hadRetry || !pending.size) break;
     }
@@ -359,7 +402,7 @@
   // same exclusive, revision-guarded Cloud pipeline used by the chief arbiter.
   async function receiveRemoteChanges({ onLoad = refreshOnLoadPending } = {}) {
     const allowed = () => !authBlocked && navigator.onLine;
-    if (inboundRunning || !allowed() || Date.now() < Math.max(nextReceiveAttempt, retryNotBefore)
+    if (inboundRunning || !allowed() || Date.now() < Math.max(nextReceiveAttempt, retryNotBefore, serverDeadline())
       || !data?.tournaments?.[data.currentTournament]?.cloud?.cloudTournamentId
       || document.visibilityState === 'hidden' || running || exclusivePending > 0
       || window.__cpOnlineCloudBusy || !window.cpWebProbeRemoteRevision || !window.cpWebReceiveRemoteRevision) return;
@@ -380,7 +423,7 @@
       if (!live || !core) return;
       const hash = await core.tournamentContentHash(ticket.name, live);
       const conflict = blocked.get(ticket.name);
-      const alreadyReported = conflict && conflict.internalId === live.cloud?.internalId &&
+      const alreadyReported = conflict && conflictMatches(ticket.name, conflict) &&
         conflict.hash === hash && conflict.inboundRevision === ticket.revision;
       if (alreadyReported) return;
       if (!allowed() || document.visibilityState === 'hidden') {
@@ -392,7 +435,7 @@
         if (received?.ok !== true && !received?.conflict) {
           const detail = received?.error;
           throw Object.assign(new Error(detail?.message || received?.status?.message || 'Cloud did not confirm reception of the newer tournament revision.'), {
-            status: Number(detail?.status || 0), code: detail?.code || 'cloud_receive_unconfirmed'
+            status: Number(detail?.status || 0), retryAfter: detail?.retryAfter, code: detail?.code || 'cloud_receive_unconfirmed'
           });
         }
         if (onLoad && received?.skipped && !received.localChanges &&
@@ -400,7 +443,7 @@
           refreshOnLoadPending = true;
         }
         if (received?.conflict && !authBlocked) {
-          blocked.set(ticket.name, { hash, internalId: live.cloud?.internalId, inboundRevision: received.revision || ticket.revision });
+          blocked.set(ticket.name, { hash, internalId: live.cloud?.internalId, cloudTournamentId: live.cloud?.cloudTournamentId, inboundRevision: received.revision || ticket.revision });
         }
         // Replace a pre-merge queued snapshot with the durable merged copy.
         // A newer checkpoint taken after this merge must remain queued.
@@ -442,11 +485,8 @@
         setCloudStatus('Session expired · Sign in again', 'expired');
       } else {
         if (onLoad) refreshOnLoadPending = true;
-        const hintUntil = Number(window.__cpLastHubRetryAfter?.untilMs || 0);
-        if (hintUntil) window.__cpLastHubRetryAfter = null;
-        const errRetryMs = Number(error?.retryAfter) > 0 ? Number(error.retryAfter) * 1000 : 0;
-        const effectiveReceiveDelay = Math.min(60000, Math.max(receiveRetryDelay, errRetryMs, hintUntil > Date.now() ? hintUntil - Date.now() : 0));
-        nextReceiveAttempt = Date.now() + effectiveReceiveDelay;
+        rememberRetryAfter(error);
+        nextReceiveAttempt = Date.now() + receiveRetryDelay;
         receiveRetryDelay = Math.min(30000, receiveRetryDelay * 2);
         console.warn('Automatic Cloud receive:', error);
         if (!running && statusState !== 'conflict') {
