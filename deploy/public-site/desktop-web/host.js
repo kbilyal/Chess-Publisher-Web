@@ -641,8 +641,7 @@
     return { overlay, body, footer, close };
   }
 
-  // The desktop shortcut handler would otherwise dismiss the underlying list
-  // on Escape or treat Enter in the confirmation field as a default action.
+  // Keep the underlying tournament list from handling this dialog's shortcuts.
   window.addEventListener?.('keydown', event => {
     if (event.target?.closest?.('#cpCloudDelete[open]')) event.stopImmediatePropagation();
   }, true);
@@ -664,28 +663,16 @@
     const dialog = document.getElementById('cpCloudDeleteTemplate').content.firstElementChild.cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const download = find('.download');
-    const typed = find('input[type=text]');
-    const feedback = find('#cpDeleteFeedback');
+    const backupStatus = find('.backup-status');
     const confirm = find('.danger');
     const cancel = find('.cancel');
     const status = find('[role=status]');
     find('.target').textContent = name;
     find('.details').textContent = 'Revision ' + revision + ' · ' + formatTimestamp(row.updatedAt) + ' · ' + id;
     let committing = false;
-    let downloadRequested = false;
     let finished = false;
     const endpoint = apiBase + '/api/v1/cloud/tournaments/' + encodeURIComponent(id);
 
-    function canConfirm() {
-      return !finished && !committing && downloadRequested && !typed.disabled &&
-        typed.value.trim().toUpperCase() === 'DELETE';
-    }
-    function updateConfirmation() {
-      confirm.disabled = !canConfirm();
-      feedback.textContent = typed.disabled || !typed.value ? '' :
-        (confirm.disabled ? 'Enter only the word DELETE.' : 'Confirmation matched.');
-      feedback.classList.toggle('matched', !confirm.disabled);
-    }
     function checkSelection() {
       if (!allowed || !trigger.isConnected || !trigger.closest('#cpNewOnlineTournamentBody') || !dialog.open || !/^cloud_[a-f0-9]{32}$/i.test(id) ||
           !name || !localKey || !Number.isSafeInteger(revision) || revision < 1) {
@@ -716,15 +703,13 @@
     }
     function stop(message) {
       finished = true;
-      download.disabled = typed.disabled = true;
-      updateConfirmation();
-      if (!downloadRequested) download.textContent = 'Backup unavailable';
+      download.disabled = confirm.disabled = true;
+      if (!download.onclick) download.textContent = 'Backup unavailable';
       status.className = 'error';
       status.textContent = message;
       cancel.textContent = 'Close';
       cancel.disabled = false;
     }
-    for (const type of ['input', 'change']) dialog.addEventListener(type, event => event.stopPropagation());
     dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); });
     cancel.onclick = () => dialog.close();
     dialog.onclose = () => dialog.remove();
@@ -747,14 +732,6 @@
       delete tournament.cloud;
       // Downloading the saved snapshot is read-only. Only deletion needs
       // the active tournament, sync and guest access checks.
-      let block = 'Checking whether deletion is available…';
-      function updateReview() {
-        typed.disabled = !downloadRequested || Boolean(block);
-        updateConfirmation();
-        status.className = '';
-        status.textContent = (downloadRequested ? 'Check Downloads for the JSON file. ' : '') +
-          (block || (downloadRequested ? 'Make sure it saved before deleting.' : 'Download the backup to continue.'));
-      }
       download.textContent = 'Download backup';
       download.disabled = false;
       download.onclick = () => {
@@ -762,36 +739,31 @@
         try {
           checkSelection();
           cpWebDownloadTournamentBackup(snapshot, name.slice(0, 60) + ' - ' + id.slice(-8) + ' - r' + revision);
-          downloadRequested = true;
-          typed.value = '';
           download.textContent = 'Download backup again';
-          updateReview();
+          backupStatus.classList.remove('error');
+          backupStatus.textContent = 'Check Downloads for the JSON file.';
         } catch {
-          downloadRequested = false;
-          typed.disabled = true;
-          typed.value = '';
-          updateConfirmation();
-          status.className = 'error';
-          status.textContent = 'Could not start the download. Try again or refresh the list.';
+          backupStatus.classList.add('error');
+          backupStatus.textContent = 'Could not start the download. Try again or refresh the list.';
         }
       };
-      typed.oninput = typed.onchange = updateConfirmation;
-      updateReview();
       try {
         await checkGuestAccess();
-        block = window.cpWebCloudDeleteBlock(id, localKey);
+        checkSelection();
+        const reason = window.cpWebCloudDeleteBlock(id, localKey);
+        status.textContent = reason || '';
+        confirm.disabled = Boolean(reason);
       } catch (error) {
-        block = error.message || 'Deletion is unavailable. Refresh the list.';
+        status.textContent = error.message || 'Deletion is unavailable. Refresh the list.';
       }
-      if (!status.classList.contains('error')) updateReview();
     } catch (error) {
       stop(error.message);
       return;
     }
     confirm.onclick = async () => {
-      if (!canConfirm() || confirm.disabled) return;
+      if (finished || committing || confirm.disabled) return;
       committing = true;
-      download.disabled = typed.disabled = confirm.disabled = cancel.disabled = true;
+      download.disabled = confirm.disabled = cancel.disabled = true;
       status.textContent = 'Rechecking the saved revision…';
       let sent = false;
       let receipt;
@@ -807,7 +779,7 @@
           const res = await fetch(endpoint, {
             method: 'DELETE', headers: { 'X-Expected-Revision': String(revision) }, credentials: 'include'
           });
-          if (res.status === 409) throw new Error('Revision conflict. Refresh the list and review the latest backup.');
+          if (res.status === 409) throw new Error('Revision conflict. Refresh the list and review the latest version.');
           const result = await res.json();
           if (!res.ok || result?.ok !== true || result.private !== true || result.deleted !== true ||
               result.permanent !== true || result.tournamentId !== id || result.deletedRevision !== revision) {
@@ -817,7 +789,7 @@
         });
       } catch (error) {
         if (!receipt) {
-          stop(sent ? 'Deletion unconfirmed. Keep your backup and refresh the list. ' + error.message : error.message);
+          stop(sent ? 'Deletion unconfirmed. Refresh the list before trying again. ' + error.message : error.message);
           return;
         }
       } finally {

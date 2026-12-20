@@ -4829,11 +4829,9 @@ button[onclick*="showFideComplianceLog"],
 #cpCloudDelete h2 { margin: 0 0 12px; font-size: 19px; }
 #cpCloudDelete .target { font-size: 16px; white-space: pre-wrap; }
 #cpCloudDelete .details { color: #495e77; font-size: 12px; }
-#cpCloudDelete label { display: block; margin-top: 14px; white-space: normal; }
-#cpCloudDelete input { display: block; box-sizing: border-box; margin-top: 5px; width: 100%; min-height: 36px; }
-#cpDeleteFeedback { min-height: 1.5em; margin-top: 4px; color: #a51d23; font-size: 13px; }
-#cpDeleteFeedback.matched { color: #166534; }
-#cpCloudDelete footer { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+#cpCloudDelete .backup-status:not(:empty) { margin-top: 8px; }
+#cpCloudDelete [role=status]:empty { display: none; }
+#cpCloudDelete footer { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 #cpCloudDelete button { height: auto !important; min-height: 40px !important; }
 #cpCloudDelete button.download {
   display: block;
@@ -4842,14 +4840,15 @@ button[onclick*="showFideComplianceLog"],
   height: auto !important;
   padding: 10px 16px !important;
   font-size: 16px !important;
-  background: #075fb4 !important;
-  color: white !important;
+  border: 1px solid #a9c5e1 !important;
+  background: #f2f7fc !important;
+  color: #07549d !important;
 }
-#cpCloudDelete button.download:enabled:hover { background: #064e93 !important; }
+#cpCloudDelete button.download:enabled:hover { background: #e2effd !important; }
 #cpCloudDelete button.danger { background: #ad1e27 !important; color: white !important; }
 #cpCloudDelete button:disabled { opacity: .48; }
 #cpCloudDelete [role=status] { color: #315578; }
-#cpCloudDelete [role=status].error { color: #a51d23; }
+#cpCloudDelete .error { color: #a51d23; }
 @media (max-width: 768px) {
   #createScreen #cpNewOnlineTournamentBody td:last-child:not([colspan]) { display: flex; }
   #createScreen #cpNewOnlineTournamentBody td:last-child button { flex: 1; min-height: 44px !important; }

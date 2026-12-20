@@ -308,7 +308,8 @@ async function checkCloudDeletion() {
   const dialog = page.locator('#cpCloudDelete');
   const status = dialog.locator('[role=status]');
   const cancel = () => dialog.locator('.cancel').click();
-  const typed = dialog.locator('input[type=text]');
+  let downloads = 0;
+  page.on('download', () => { downloads++; });
   const commit = dialog.locator('.danger');
   const downloadButton = dialog.locator('.download');
   async function saveBackup() {
@@ -325,14 +326,14 @@ async function checkCloudDeletion() {
   await status.getByText(/different tournament/).waitFor();
   assert.ok(await downloadButton.isEnabled(), 'The current tournament must still allow a backup');
   assert.equal(JSON.parse(await saveBackup()).data.currentTournament, name);
-  assert.ok(await typed.isDisabled() && await commit.isDisabled());
+  assert.ok(await commit.isDisabled());
   await cancel();
   await page.evaluate(() => { delete data.tournaments.Active; data.currentTournament = ''; });
   arbiterGrant = { id: 'guest' };
   await open();
   await status.getByText(/Guest Arbiter/).waitFor();
   await saveBackup();
-  assert.ok(await typed.isDisabled() && await commit.isDisabled());
+  assert.ok(await commit.isDisabled());
   await cancel();
   arbiterGrant = null;
   record.snapshot = null;
@@ -347,8 +348,19 @@ async function checkCloudDeletion() {
   record.snapshot = snapshot;
   await open();
   await dialog.locator('.download:enabled').waitFor();
-  assert.equal(await dialog.locator('input[type=file]').count(), 0);
-  assert.ok(await typed.isDisabled() && await commit.isDisabled());
+  assert.equal(await dialog.locator('input').count(), 0, 'Deletion needs only a confirmation click');
+  await dialog.locator('.danger:enabled').waitFor();
+  assert.equal(await dialog.locator('.target').textContent(), name);
+  assert.match(await dialog.locator('.details').textContent(), new RegExp(id));
+  assert.ok(await dialog.locator('.cancel').evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Enter');
+  await dialog.waitFor({state:'detached'});
+  assert.equal(deletes.length, 0);
+  async function review() {
+    await open();
+    await dialog.locator('.danger:enabled').waitFor();
+  }
+  await review();
   const size = await downloadButton.boundingBox();
   assert.ok(size.height >= 48 && size.width >= 280, 'Mobile download button must be easy to tap');
   await snap(page, 'cloud-download-ready');
@@ -357,54 +369,24 @@ async function checkCloudDeletion() {
     window.cpWebDownloadTournamentBackup = () => { throw new Error('Blocked download'); };
   });
   await downloadButton.click();
-  await status.getByText(/could not start/i).waitFor();
-  assert.ok(await typed.isDisabled() && await commit.isDisabled());
+  await dialog.getByText(/could not start/i).waitFor();
+  assert.ok(await commit.isEnabled(), 'Optional download failure must not block confirmation');
+  assert.equal(deletes.length, 0);
   await page.evaluate(() => { window.cpWebDownloadTournamentBackup = window.originalBackup; });
-  await saveBackup();
-  await status.getByText(/Downloads/).waitFor();
+  const bytes = await saveBackup();
+  const backup = JSON.parse(bytes);
+  assert.deepEqual(Object.keys(backup.data.tournaments), [name]);
+  assert.equal(backup.data.tournaments[name].cloud, undefined);
+  assert.equal(backup.data.tournaments[name].players[0].name, 'Test Player');
+  await dialog.getByText(/Downloads/).waitFor();
+  assert.deepEqual(await saveBackup(), bytes);
+  assert.ok(await commit.isEnabled());
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
   assert.equal(deletes.length, 0);
-  let bytes;
-  async function prepare() {
-    await open();
-    bytes = await saveBackup();
-    const backup = JSON.parse(bytes);
-    assert.deepEqual(Object.keys(backup.data.tournaments), [name]);
-    assert.equal(backup.data.tournaments[name].cloud, undefined);
-    assert.equal(backup.data.tournaments[name].players[0].name, 'Test Player');
-    await status.getByText(/Downloads/).waitFor();
-    await dialog.locator('input[type=text]:enabled').waitFor();
-    // Mobile keyboards may add a space or capitalize only the first letter.
-    // Always require the whole standalone word and a separate button click.
-    const feedback = dialog.locator('#cpDeleteFeedback');
-    await typed.click();
-    await page.keyboard.type('delete ');
-    assert.ok(await commit.isEnabled(), 'Lowercase delete with a trailing space should unlock the button');
-    await feedback.getByText(/matched/i).waitFor();
-    for (const invalid of [name, 'DELET', 'DE LETE', 'DELETE NOW', 'deleted', '   ', '']) {
-      await typed.fill(invalid);
-      assert.ok(await commit.isDisabled());
-    }
-    await typed.fill('wrong');
-    await feedback.getByText(/only the word/i).waitFor();
-    await typed.fill('');
-    await page.keyboard.type('DELETE');
-    assert.ok(await commit.isEnabled());
-    await page.keyboard.press('Backspace');
-    assert.ok(await commit.isDisabled());
-    await typed.fill('  Delete\u00a0');
-    await typed.press('Enter');
-    assert.ok(await commit.isEnabled());
-  }
-  await prepare();
+  const optionalDownloads = downloads;
+  await review();
   await snap(page, 'cloud-delete-mobile');
-  assert.deepEqual(await saveBackup(), bytes);
-  assert.ok(await commit.isDisabled());
-  assert.equal(await typed.inputValue(), '');
-  await cancel();
-  await prepare();
-  assert.equal(deletes.length, 0);
   record.tournament = { ...tournament, revision: 4 };
   await commit.click();
   await status.getByText(/tournament changed/).waitFor();
@@ -414,8 +396,9 @@ async function checkCloudDeletion() {
   await page.setViewportSize({ width: 1440, height: 920 });
   await snap(page, 'cloud-list');
   for (mode of ['conflict', 'wrong-receipt', 'success']) {
-    await prepare();
-    await commit.evaluate(button => { button.click(); button.click(); });
+    await review();
+    if (mode === 'success') await commit.click();
+    else await commit.evaluate(button => { button.click(); button.click(); });
     if (mode === 'success') break;
     await status.getByText(/Deletion unconfirmed/).waitFor();
     assert.ok(await commit.isDisabled());
@@ -427,13 +410,14 @@ async function checkCloudDeletion() {
   assert.equal(await page.locator('#cpNewOnlineTournamentBody td:nth-child(2)').textContent(), '2');
   assert.deepEqual(deletes, Array(3).fill(['https://api.chess-publisher.org/api/v1/cloud/tournaments/' + id, userA.organizerId, '3']));
   assert.deepEqual([...rows.keys()], [other]);
+  assert.equal(downloads, optionalDownloads, 'Confirming deletion must not start a download');
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#cpNewLocalChoice').click()]);
   await picker.setFiles({ name: 'backup.json', mimeType: 'application/json', buffer: bytes });
   await page.waitForFunction(() => getCurrentTournament()?.players?.[0]?.name === 'Test Player');
   assert.notEqual(await page.evaluate(() => getCurrentTournament().cloud?.cloudTournamentId), id);
   await page.close();
   rows.clear();
-  console.log('Private Cloud backup download, typed DELETE, revision guards, exact receipt and local recovery passed.');
+  console.log('Private Cloud confirmation without typing or download, optional backup, revision guards and recovery passed.');
 }
 
 async function crossBrowserSaveOnly() {

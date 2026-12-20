@@ -1,20 +1,12 @@
 # Chess-Publisher Web — Project State
 
-## Cloud deletion confirmation input (2026-12-20)
+## Confirm private Cloud deletion with an optional backup (2026-12-20)
 
-On 56d6df3 the button stayed disabled for “Delete” or “delete ” after downloading a backup. The dialog now accepts the single word DELETE regardless of capitalization or surrounding whitespace. It shows a match or correction under the field. The button and the final action use the same check. Extra words, missing letters and internal spaces remain invalid. Enter alone cannot delete a tournament.
+Files → My Cloud Tournaments → Delete opens a review for the selected name, ID and revision. Cancel has initial focus. Delete permanently confirms the irreversible removal of that private tournament and its revision history. The organizer requested removal of the typing and download requirements from 12fda5c. Download backup is optional and saves the latest Cloud revision only. Use Open local file to recover that copy without the deleted Cloud binding.
 
-The generated browser smoke types with the keyboard, checks corrections, Backspace, nonbreaking spaces and invalid input, then confirms revision and identity checks using isolated test records. The baseline Web assets and Companion metadata matched 56d6df3. Web Full remained at f7206796.
+The organizer can cancel before committing. The client verifies the snapshot, rechecks identity, revision and guest access under the Cloud lock and requires a matching permanent deletion receipt. Active, queued, conflicted, unavailable and guest-enabled records remain protected. Local files, the public Hub and Chess-Results are unchanged.
 
-## Simplified private Cloud tournament deletion (2026-12-20)
-
-Files → My Cloud Tournaments → Delete now offers a full-width Download backup button once the selected Cloud snapshot is ready. On release 7bac984 the active tournament guard disabled backup as well as deletion. A read-only backup is now available even while deletion is blocked. It contains only the latest saved Cloud revision. Use Open local file to recover it without the deleted Cloud binding.
-
-The organizer checks that the JSON file is in Downloads, types DELETE and explicitly chooses Delete permanently. This replaces file selection and typing the tournament name. Browsers can silently cancel a download, so starting a download does not prove that the file was saved. Earlier revisions and guest history cannot be recovered. The public Hub, local files and Chess-Results are unchanged.
-
-The Web client checks identity and revision at preview and again under the Cloud lock, sends the reviewed revision to the organizer-scoped private endpoint and requires a matching permanent deletion receipt. Active, queued, conflicted, unavailable and guest-enabled records are protected from deletion. A missing or ambiguous receipt requires manual refresh. Other devices should finish syncing and close the tournament first.
-
-The generated browser fixture covers mobile button size, backups during active and guest protection, download failure and retry, exact confirmation, identical names, cancellation, missing and malformed snapshots, stale revision, HTTP 409, mismatched receipt, double-click and reopening the backup. Browser requests use isolated test data. The previous release 7bac984 matched all ten Web assets and Companion metadata. Web Full remained at f7206796.
+The browser fixture checks confirmation without typing or a download, default cancellation, optional download failure and retry, backup recovery, same-name rows, stale revisions, mismatched receipts and double-clicks. Only synthetic records are used. The previous release 12fda5c matched all ten live Web assets and Companion metadata. Web Full remained at f7206796.
 
 ## Higher youth prize groups (2026-12-20)
 

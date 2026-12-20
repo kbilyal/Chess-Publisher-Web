@@ -2,7 +2,7 @@
 
 ## Private Cloud deletion (2026-12-20)
 
-Keep the isolated deletion and recovery fixture in the generated workspace smoke and the identity checks in tests/ui/web-storage-outage-backoff.test.mjs. Use disposable data only. Keep the backup button available for the latest saved revision even when deletion is blocked. Keep the typed DELETE keyboard checks for capitalization, surrounding spaces, corrections and rejection of extra words. Preserve the download, revision checks and separate public and private actions.
+Keep the isolated deletion and recovery fixture in the generated workspace smoke and the identity checks in tests/ui/web-storage-outage-backoff.test.mjs. Use disposable data only. Preserve default cancellation, explicit confirmation without typing, optional backup, revision checks and separate public and private actions.
 
 ## Higher youth prizes (2026-12-20)
 

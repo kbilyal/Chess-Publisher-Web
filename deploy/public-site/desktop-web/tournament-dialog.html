@@ -64,14 +64,11 @@
     <h2 id="cpCloudDeleteTitle">Delete from private Cloud?</h2>
     <strong class="target"></strong>
     <div class="details"></div>
-    <p>Deletion permanently removes this Cloud tournament and all its revisions. Local files, the public Hub and Chess-Results stay unchanged.</p>
-    <p>The backup contains the latest saved Cloud revision only. Use Open local file to recover it.</p>
-    <button type="button" class="download primary" disabled>Preparing backup…</button>
+    <p>This will permanently delete the selected Cloud tournament and all its revisions. You cannot undo this. Local files, the public Hub and Chess-Results stay unchanged.</p>
+    <p>Optional backup of the latest saved revision</p>
+    <button type="button" class="download" disabled>Preparing backup…</button>
+    <div class="backup-status" aria-live="polite"></div>
     <p role="status">Checking the selected tournament…</p>
-    <label>Type <strong>DELETE</strong> to confirm
-      <input type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="cpDeleteFeedback" disabled>
-    </label>
-    <div id="cpDeleteFeedback" aria-live="polite"></div>
     <footer>
       <button type="button" class="cancel" autofocus>Cancel</button>
       <button type="button" class="danger" disabled>Delete permanently</button>
