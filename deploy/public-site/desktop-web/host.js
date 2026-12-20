@@ -664,7 +664,6 @@
     const dialog = document.getElementById('cpCloudDeleteTemplate').content.firstElementChild.cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const download = find('.download');
-    const file = find('input[type=file]');
     const typed = find('input[type=text]');
     const confirm = find('.danger');
     const cancel = find('.cancel');
@@ -672,7 +671,7 @@
     find('.target').textContent = name;
     find('.details').textContent = 'Revision ' + revision + ' · ' + formatTimestamp(row.updatedAt) + ' · ' + id;
     let committing = false;
-    let verified = false;
+    let downloadRequested = false;
     let finished = false;
     const endpoint = apiBase + '/api/v1/cloud/tournaments/' + encodeURIComponent(id);
 
@@ -681,8 +680,6 @@
           !name || !localKey || !Number.isSafeInteger(revision) || revision < 1) {
         throw new Error('No verified saved revision is available. Close and refresh the list.');
       }
-      const reason = window.cpWebCloudDeleteBlock(id, localKey);
-      if (reason) throw new Error(reason);
     }
     async function read(suffix) {
       const res = await fetch(endpoint + suffix, { cache: 'no-store', credentials: 'include' });
@@ -691,21 +688,25 @@
       return result;
     }
     async function checkRemote(suffix) {
-      const [result, guest] = await Promise.all([read(suffix), read('/arbiter-access')]);
+      const result = await read(suffix);
       const current = result.tournament;
       if (result.private !== true || current?.id !== id || current.name !== name || current.localKey !== localKey ||
           current.archived || current.revision !== revision || current.checksum !== row.checksum ||
-          current.updatedAt !== row.updatedAt || guest.tournamentId !== id) {
+          current.updatedAt !== row.updatedAt) {
         throw new Error('The Cloud tournament changed. Close and refresh the list.');
-      }
-      if (guest.grant !== null || guest.pendingResults !== 0) {
-        throw new Error('Review any pending results and revoke Guest Arbiter access before deleting.');
       }
       return result.snapshot;
     }
+    async function checkGuestAccess() {
+      const guest = await read('/arbiter-access');
+      if (guest.tournamentId !== id || guest.grant !== null || guest.pendingResults !== 0) {
+        throw new Error('Review any pending results and revoke Guest Arbiter access before deleting.');
+      }
+    }
     function stop(message) {
       finished = true;
-      download.disabled = file.disabled = typed.disabled = confirm.disabled = true;
+      download.disabled = typed.disabled = confirm.disabled = true;
+      if (!downloadRequested) download.textContent = 'Backup unavailable';
       status.className = 'error';
       status.textContent = message;
       cancel.textContent = 'Close';
@@ -732,45 +733,64 @@
       // A reopened backup must not sync to a permanently deleted record.
       delete snapshot.cloudWorkspace;
       delete tournament.cloud;
-      const backup = JSON.stringify(cpSnapshotForExternalFile(snapshot), null, 2);
-      status.textContent = 'Download and verify the backup before deleting.';
+      // Downloading the saved snapshot is read-only. Only deletion needs
+      // the active tournament, sync and guest access checks.
+      let block = 'Checking whether deletion is available…';
+      function updateReview() {
+        typed.disabled = !downloadRequested || Boolean(block);
+        confirm.disabled = typed.disabled || typed.value !== 'DELETE';
+        status.className = '';
+        status.textContent = (downloadRequested ? 'Check Downloads for the JSON file. ' : '') +
+          (block || (downloadRequested ? 'Make sure it saved before deleting.' : 'Download the backup to continue.'));
+      }
+      download.textContent = 'Download backup';
       download.disabled = false;
       download.onclick = () => {
-        cpWebDownloadTournamentBackup(snapshot, name.slice(0, 60) + ' - ' + id.slice(-8) + ' - r' + revision);
-        file.disabled = false;
-      };
-      file.onchange = async () => {
-        const chosen = file.files[0];
-        verified = false;
-        typed.value = '';
-        typed.disabled = confirm.disabled = true;
-        let match = false;
+        if (finished || committing) return;
         try {
-          match = chosen?.size === new Blob([backup]).size && await chosen.text() === backup;
-        } catch { /* Leave deletion locked when the file cannot be read. */ }
-        if (finished || committing || file.files[0] !== chosen) return;
-        verified = match;
-        typed.disabled = !match;
-        status.className = match ? '' : 'error';
-        status.textContent = match ? 'Backup verified on this device.' : 'File mismatch. Select the backup you just downloaded.';
+          checkSelection();
+          cpWebDownloadTournamentBackup(snapshot, name.slice(0, 60) + ' - ' + id.slice(-8) + ' - r' + revision);
+          downloadRequested = true;
+          typed.value = '';
+          download.textContent = 'Download backup again';
+          updateReview();
+        } catch {
+          downloadRequested = false;
+          typed.disabled = confirm.disabled = true;
+          typed.value = '';
+          status.className = 'error';
+          status.textContent = 'Could not start the download. Try again or refresh the list.';
+        }
       };
-      typed.oninput = () => { confirm.disabled = finished || committing || !verified || typed.value !== name; };
+      typed.oninput = () => {
+        confirm.disabled = finished || committing || typed.disabled || typed.value !== 'DELETE';
+      };
+      updateReview();
+      try {
+        await checkGuestAccess();
+        block = window.cpWebCloudDeleteBlock(id, localKey);
+      } catch (error) {
+        block = error.message || 'Deletion is unavailable. Refresh the list.';
+      }
+      if (!status.classList.contains('error')) updateReview();
     } catch (error) {
       stop(error.message);
       return;
     }
     confirm.onclick = async () => {
-      if (finished || committing || !verified || typed.value !== name || confirm.disabled) return;
+      if (finished || committing || !downloadRequested || typed.disabled || typed.value !== 'DELETE' || confirm.disabled) return;
       committing = true;
-      download.disabled = file.disabled = typed.disabled = confirm.disabled = cancel.disabled = true;
+      download.disabled = typed.disabled = confirm.disabled = cancel.disabled = true;
       status.textContent = 'Rechecking the saved revision…';
       let sent = false;
       let receipt;
       try {
         await window.cpWebRunCloudExclusive(async () => {
           checkSelection();
-          await checkRemote('');
+          await Promise.all([checkRemote(''), checkGuestAccess()]);
           checkSelection();
+          const reason = window.cpWebCloudDeleteBlock(id, localKey);
+          if (reason) throw new Error(reason);
           status.textContent = 'Deleting the private Cloud tournament…';
           sent = true;
           const res = await fetch(endpoint, {

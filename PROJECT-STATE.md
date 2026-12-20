@@ -1,12 +1,14 @@
 # Chess-Publisher Web — Project State
 
-## Selected private Cloud tournament deletion (2026-12-20)
+## Simplified private Cloud tournament deletion (2026-12-20)
 
-Files → My Cloud Tournaments previously offered only Open. Each row now offers Delete. The review shows the name, ID, revision and update time. Download the latest saved revision, select that JSON for local verification, type the exact name and confirm permanent deletion. Open local file can recover that tournament without the deleted Cloud binding. Earlier revisions and guest history cannot be recovered from this backup. No changes to the Hub service, public events, local files or Chess-Results.
+Files → My Cloud Tournaments → Delete now offers a full-width Download backup button once the selected Cloud snapshot is ready. On release 7bac984 the active tournament guard disabled backup as well as deletion. A read-only backup is now available even while deletion is blocked. It contains only the latest saved Cloud revision. Use Open local file to recover it without the deleted Cloud binding.
 
-The Web client checks identity and revision at preview and again under the Cloud lock, sends the reviewed revision to the organizer-scoped private endpoint and requires a matching permanent deletion receipt. Active, queued, conflicted, unavailable and guest-enabled records are blocked. A missing or ambiguous receipt requires manual refresh. Other devices should finish syncing and close the tournament first.
+The organizer checks that the JSON file is in Downloads, types DELETE and explicitly chooses Delete permanently. This replaces file selection and typing the tournament name. Browsers can silently cancel a download, so starting a download does not prove that the file was saved. Earlier revisions and guest history cannot be recovered. The public Hub, local files and Chess-Results are unchanged.
 
-The generated browser fixture covers identical names, cancellation, active and guest guards, missing and malformed snapshots, file mismatch, exact confirmation, stale revision, HTTP 409, mismatched receipt, double-click and reopening the backup. Browser requests use isolated test data. Lint, build, 24 npm test suites, SYNC Freeze Guard and 57 UI, Cloud, import and storage checks passed. The previous release aff8c4e matched all ten Web assets and Companion metadata. Web Full remained at f7206796.
+The Web client checks identity and revision at preview and again under the Cloud lock, sends the reviewed revision to the organizer-scoped private endpoint and requires a matching permanent deletion receipt. Active, queued, conflicted, unavailable and guest-enabled records are protected from deletion. A missing or ambiguous receipt requires manual refresh. Other devices should finish syncing and close the tournament first.
+
+The generated browser fixture covers mobile button size, backups during active and guest protection, download failure and retry, exact confirmation, identical names, cancellation, missing and malformed snapshots, stale revision, HTTP 409, mismatched receipt, double-click and reopening the backup. Browser requests use isolated test data. The previous release 7bac984 matched all ten Web assets and Companion metadata. Web Full remained at f7206796.
 
 ## Higher youth prize groups (2026-12-20)
 

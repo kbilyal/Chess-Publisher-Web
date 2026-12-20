@@ -310,24 +310,35 @@ async function checkCloudDeletion() {
   const cancel = () => dialog.locator('.cancel').click();
   const typed = dialog.locator('input[type=text]');
   const commit = dialog.locator('.danger');
-  const file = dialog.locator('input[type=file]');
-  const choose = buffer => file.setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer });
+  const downloadButton = dialog.locator('.download');
+  async function saveBackup() {
+    const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()]);
+    assert.equal(await download.failure(), null);
+    assert.match(download.suggestedFilename(), /aaaaaaaa - r3\.json$/);
+    return readFileSync(await download.path());
+  }
   await page.evaluate(id => {
     data.currentTournament = 'Active';
     data.tournaments.Active = { cloud: { cloudTournamentId: id } };
   }, id);
   await open();
   await status.getByText(/different tournament/).waitFor();
+  assert.ok(await downloadButton.isEnabled(), 'The current tournament must still allow a backup');
+  assert.equal(JSON.parse(await saveBackup()).data.currentTournament, name);
+  assert.ok(await typed.isDisabled() && await commit.isDisabled());
   await cancel();
   await page.evaluate(() => { delete data.tournaments.Active; data.currentTournament = ''; });
   arbiterGrant = { id: 'guest' };
   await open();
   await status.getByText(/Guest Arbiter/).waitFor();
+  await saveBackup();
+  assert.ok(await typed.isDisabled() && await commit.isDisabled());
   await cancel();
   arbiterGrant = null;
   record.snapshot = null;
   await open();
   await status.getByText(/verification failed/).waitFor();
+  assert.ok(await downloadButton.isDisabled() && await commit.isDisabled());
   await cancel();
   record.snapshot = { ...snapshot, data: { ...snapshot.data, tournaments: { ...snapshot.data.tournaments, extra: {} } } };
   await open();
@@ -336,32 +347,47 @@ async function checkCloudDeletion() {
   record.snapshot = snapshot;
   await open();
   await dialog.locator('.download:enabled').waitFor();
-  assert.ok(await commit.isDisabled());
+  assert.equal(await dialog.locator('input[type=file]').count(), 0);
+  assert.ok(await typed.isDisabled() && await commit.isDisabled());
+  const size = await downloadButton.boundingBox();
+  assert.ok(size.height >= 48 && size.width >= 280, 'Mobile download button must be easy to tap');
+  await snap(page, 'cloud-download-ready');
+  await page.evaluate(() => {
+    window.originalBackup = window.cpWebDownloadTournamentBackup;
+    window.cpWebDownloadTournamentBackup = () => { throw new Error('Blocked download'); };
+  });
+  await downloadButton.click();
+  await status.getByText(/could not start/i).waitFor();
+  assert.ok(await typed.isDisabled() && await commit.isDisabled());
+  await page.evaluate(() => { window.cpWebDownloadTournamentBackup = window.originalBackup; });
+  await saveBackup();
+  await status.getByText(/Downloads/).waitFor();
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
   assert.equal(deletes.length, 0);
   let bytes;
   async function prepare() {
     await open();
-    const [download] = await Promise.all([page.waitForEvent('download'), dialog.locator('.download').click()]);
-    bytes = readFileSync(await download.path());
+    bytes = await saveBackup();
     const backup = JSON.parse(bytes);
     assert.deepEqual(Object.keys(backup.data.tournaments), [name]);
     assert.equal(backup.data.tournaments[name].cloud, undefined);
     assert.equal(backup.data.tournaments[name].players[0].name, 'Test Player');
-    await choose(Buffer.from('{}'));
-    await status.getByText(/mismatch/).waitFor();
-    assert.ok(await typed.isDisabled());
-    await choose(bytes);
-    await status.getByText(/Backup verified/).waitFor();
-    await typed.fill('test open');
-    assert.ok(await commit.isDisabled());
-    await typed.fill(name);
+    await status.getByText(/Downloads/).waitFor();
+    await dialog.locator('input[type=text]:enabled').waitFor();
+    for (const invalid of [name, 'delete', 'DELETE ']) {
+      await typed.fill(invalid);
+      assert.ok(await commit.isDisabled());
+    }
+    await typed.fill('DELETE');
     await typed.press('Enter');
     assert.ok(await commit.isEnabled());
   }
   await prepare();
   await snap(page, 'cloud-delete-mobile');
+  assert.deepEqual(await saveBackup(), bytes);
+  assert.ok(await commit.isDisabled());
+  assert.equal(await typed.inputValue(), '');
   await cancel();
   await prepare();
   assert.equal(deletes.length, 0);
@@ -393,7 +419,7 @@ async function checkCloudDeletion() {
   assert.notEqual(await page.evaluate(() => getCurrentTournament().cloud?.cloudTournamentId), id);
   await page.close();
   rows.clear();
-  console.log('Private Cloud deletion, verified backup, revision guards, exact receipt and local recovery passed.');
+  console.log('Private Cloud backup download, typed DELETE, revision guards, exact receipt and local recovery passed.');
 }
 
 async function crossBrowserSaveOnly() {
