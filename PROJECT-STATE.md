@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Cloud deletion confirmation input (2026-12-20)
+
+On 56d6df3 the button stayed disabled for “Delete” or “delete ” after downloading a backup. The dialog now accepts the single word DELETE regardless of capitalization or surrounding whitespace. It shows a match or correction under the field. The button and the final action use the same check. Extra words, missing letters and internal spaces remain invalid. Enter alone cannot delete a tournament.
+
+The generated browser smoke types with the keyboard, checks corrections, Backspace, nonbreaking spaces and invalid input, then confirms revision and identity checks using isolated test records. The baseline Web assets and Companion metadata matched 56d6df3. Web Full remained at f7206796.
+
 ## Simplified private Cloud tournament deletion (2026-12-20)
 
 Files → My Cloud Tournaments → Delete now offers a full-width Download backup button once the selected Cloud snapshot is ready. On release 7bac984 the active tournament guard disabled backup as well as deletion. A read-only backup is now available even while deletion is blocked. It contains only the latest saved Cloud revision. Use Open local file to recover it without the deleted Cloud binding.

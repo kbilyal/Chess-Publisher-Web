@@ -69,8 +69,9 @@
     <button type="button" class="download primary" disabled>Preparing backup…</button>
     <p role="status">Checking the selected tournament…</p>
     <label>Type <strong>DELETE</strong> to confirm
-      <input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" disabled>
+      <input type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="cpDeleteFeedback" disabled>
     </label>
+    <div id="cpDeleteFeedback" aria-live="polite"></div>
     <footer>
       <button type="button" class="cancel" autofocus>Cancel</button>
       <button type="button" class="danger" disabled>Delete permanently</button>

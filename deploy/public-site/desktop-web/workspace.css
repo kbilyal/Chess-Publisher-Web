@@ -4831,7 +4831,9 @@ button[onclick*="showFideComplianceLog"],
 #cpCloudDelete .details { color: #495e77; font-size: 12px; }
 #cpCloudDelete label { display: block; margin-top: 14px; white-space: normal; }
 #cpCloudDelete input { display: block; box-sizing: border-box; margin-top: 5px; width: 100%; min-height: 36px; }
-#cpCloudDelete footer { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+#cpDeleteFeedback { min-height: 1.5em; margin-top: 4px; color: #a51d23; font-size: 13px; }
+#cpDeleteFeedback.matched { color: #166534; }
+#cpCloudDelete footer { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 #cpCloudDelete button { height: auto !important; min-height: 40px !important; }
 #cpCloudDelete button.download {
   display: block;

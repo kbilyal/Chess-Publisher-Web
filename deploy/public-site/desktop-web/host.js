@@ -665,6 +665,7 @@
     const find = selector => dialog.querySelector(selector);
     const download = find('.download');
     const typed = find('input[type=text]');
+    const feedback = find('#cpDeleteFeedback');
     const confirm = find('.danger');
     const cancel = find('.cancel');
     const status = find('[role=status]');
@@ -675,6 +676,16 @@
     let finished = false;
     const endpoint = apiBase + '/api/v1/cloud/tournaments/' + encodeURIComponent(id);
 
+    function canConfirm() {
+      return !finished && !committing && downloadRequested && !typed.disabled &&
+        typed.value.trim().toUpperCase() === 'DELETE';
+    }
+    function updateConfirmation() {
+      confirm.disabled = !canConfirm();
+      feedback.textContent = typed.disabled || !typed.value ? '' :
+        (confirm.disabled ? 'Enter only the word DELETE.' : 'Confirmation matched.');
+      feedback.classList.toggle('matched', !confirm.disabled);
+    }
     function checkSelection() {
       if (!allowed || !trigger.isConnected || !trigger.closest('#cpNewOnlineTournamentBody') || !dialog.open || !/^cloud_[a-f0-9]{32}$/i.test(id) ||
           !name || !localKey || !Number.isSafeInteger(revision) || revision < 1) {
@@ -705,7 +716,8 @@
     }
     function stop(message) {
       finished = true;
-      download.disabled = typed.disabled = confirm.disabled = true;
+      download.disabled = typed.disabled = true;
+      updateConfirmation();
       if (!downloadRequested) download.textContent = 'Backup unavailable';
       status.className = 'error';
       status.textContent = message;
@@ -738,7 +750,7 @@
       let block = 'Checking whether deletion is available…';
       function updateReview() {
         typed.disabled = !downloadRequested || Boolean(block);
-        confirm.disabled = typed.disabled || typed.value !== 'DELETE';
+        updateConfirmation();
         status.className = '';
         status.textContent = (downloadRequested ? 'Check Downloads for the JSON file. ' : '') +
           (block || (downloadRequested ? 'Make sure it saved before deleting.' : 'Download the backup to continue.'));
@@ -756,15 +768,14 @@
           updateReview();
         } catch {
           downloadRequested = false;
-          typed.disabled = confirm.disabled = true;
+          typed.disabled = true;
           typed.value = '';
+          updateConfirmation();
           status.className = 'error';
           status.textContent = 'Could not start the download. Try again or refresh the list.';
         }
       };
-      typed.oninput = () => {
-        confirm.disabled = finished || committing || typed.disabled || typed.value !== 'DELETE';
-      };
+      typed.oninput = typed.onchange = updateConfirmation;
       updateReview();
       try {
         await checkGuestAccess();
@@ -778,7 +789,7 @@
       return;
     }
     confirm.onclick = async () => {
-      if (finished || committing || !downloadRequested || typed.disabled || typed.value !== 'DELETE' || confirm.disabled) return;
+      if (!canConfirm() || confirm.disabled) return;
       committing = true;
       download.disabled = typed.disabled = confirm.disabled = cancel.disabled = true;
       status.textContent = 'Rechecking the saved revision…';

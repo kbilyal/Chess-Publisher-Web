@@ -375,11 +375,25 @@ async function checkCloudDeletion() {
     assert.equal(backup.data.tournaments[name].players[0].name, 'Test Player');
     await status.getByText(/Downloads/).waitFor();
     await dialog.locator('input[type=text]:enabled').waitFor();
-    for (const invalid of [name, 'delete', 'DELETE ']) {
+    // Mobile keyboards may add a space or capitalize only the first letter.
+    // Always require the whole standalone word and a separate button click.
+    const feedback = dialog.locator('#cpDeleteFeedback');
+    await typed.click();
+    await page.keyboard.type('delete ');
+    assert.ok(await commit.isEnabled(), 'Lowercase delete with a trailing space should unlock the button');
+    await feedback.getByText(/matched/i).waitFor();
+    for (const invalid of [name, 'DELET', 'DE LETE', 'DELETE NOW', 'deleted', '   ', '']) {
       await typed.fill(invalid);
       assert.ok(await commit.isDisabled());
     }
-    await typed.fill('DELETE');
+    await typed.fill('wrong');
+    await feedback.getByText(/only the word/i).waitFor();
+    await typed.fill('');
+    await page.keyboard.type('DELETE');
+    assert.ok(await commit.isEnabled());
+    await page.keyboard.press('Backspace');
+    assert.ok(await commit.isDisabled());
+    await typed.fill('  Delete\u00a0');
     await typed.press('Enter');
     assert.ok(await commit.isEnabled());
   }
