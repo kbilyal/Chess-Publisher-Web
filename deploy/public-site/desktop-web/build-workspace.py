@@ -3075,6 +3075,11 @@ html = replace_once(html, '        <div class="special-prize-select-tools"', '''
             </select>
           </label>
           <div id="youthCutoffHelp" aria-live="polite"></div>
+          <label class="youth-prize-option">
+            <input id="allowHigherYouthGroups" type="checkbox" aria-describedby="higherYouthHelp" onchange="saveSpecialPrizeConfig()">
+            <span>Allow younger players to compete in higher age groups</span>
+          </label>
+          <div id="higherYouthHelp">For example, a U14 player can also rank in U16 and U18 if those groups are selected.</div>
         </div>
         <div class="special-prize-select-tools"''')
 html = replace_once(html, 'function renderSpecialPrizeSettings(){\n  const config=getSpecialPrizeConfig();',
@@ -3083,6 +3088,7 @@ html = replace_once(html, 'function saveSpecialPrizeConfig(){\n  const config=ge
                     '''function saveSpecialPrizeConfig(){
   const config=getSpecialPrizeConfig();
   config.youthCutoff=val("youthCutoff")==="firstDay"?"firstDay":"calendar";
+  config.allowHigherYouthGroups=document.getElementById("allowHigherYouthGroups").checked;
   cpRenderYouthCutoff(config);''')
 youth_code = Path(__file__).with_name("youth-eligibility.js").read_text(encoding="utf-8")
 youth_start = html.index("function specialPrizeAgeCategories(config){")

@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Higher youth prizes (2026-12-20)
+
+Preserve the opt-in U14/U16/U18 ranking fixture and its independent limits in the Web export smoke. Keep the youngest qualifying label on individual lists when a player appears in multiple prize groups. Check both cutoff modes when changing youth eligibility.
+
 ## Standings parity follow-up (2026-12-20)
 
 Keep the numeric place, partial resolution, multi-group preview, stale result and rollback fixtures in `npm run test:tiebreak:audit:browser`. Run with the generated organizer workspace at desktop and mobile widths. Preserve shared places and recorded orders during Gate G export-through-round work. Verify the selected group after saving and reopening a staging tournament before release.

@@ -1,5 +1,13 @@
 # Chess-Publisher Web — Project State
 
+## Higher youth prize groups (2026-12-20)
+
+Standings → Special Prizes → Configure now offers **Allow younger players to compete in higher age groups**. With U14, U16 and U18 selected, a U14 player may compete for all three prizes when the organizer enables the option. Each group ranks eligible players independently and applies its own place limit. Existing tournaments keep separate age bands by default. Individual age labels, overall standings, senior and other prize rules stay unchanged.
+
+On Web main 5ee52e4 the generated workspace lacked the checkbox. The regression in `deploy/public-site/desktop-web/pdf-export-smoke.mjs` now checks both age cutoffs, missing and partial dates, numeric ranks, the place limit, individual labels, PDF and TXT, switching the option off and persistence through reload. The option belongs to each tournament and defaults to off. It lists eligible candidates and does not allocate awards.
+
+Local checks passed lint, build, architecture (34/34), pairing parity (11/11), transactions, finalization, FIDE, TRF, Cloud, desktop parity, SYNC Freeze Guard, organizer and export smoke tests, and 27/27 browser fixtures at desktop and mobile widths. The 300-player Swiss and 20-player Round Robin fixtures completed 354,780 comparisons with zero differences. The prior release d015b63 matched the live organizer assets and Companion build metadata. Web Full remained at f7206796.
+
 ## Web standings parity review (2026-12-20)
 
 Chromium reproduced four medals before any scores, duplicate calculations on refresh and a single highlighted winner despite a tie. The arbiter could edit only the first tied group. A partial saved order or draw for third place produced TRF ranks 3 and 4 and a resolution descriptor while the table retained shared third.

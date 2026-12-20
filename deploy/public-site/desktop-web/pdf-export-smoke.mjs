@@ -105,13 +105,19 @@ try {
     select.value = 'calendar';
     renderSpecialPrizeSettings();
     const first = read();
+    document.getElementById('allowHigherYouthGroups').click();
+    const higher = read();
+    // A settings change captures the form as well as the tournament model.
     t.settings.startDate = '';
+    setVal('startDate', '');
+    const missingHigher = read();
+    document.getElementById('allowHigherYouthGroups').click();
     const missing = read();
     [t.settings.startDate, t.settings.endDate] = dates;
     setVal('startDate', dates[0]); setVal('endDate', dates[1]);
     t.specialPrizeConfig = original;
     renderSpecialPrizeSettings();
-    return {calendar,first,missing};
+    return {calendar,first,higher,missingHigher,missing};
   });
   assert.equal(cutoffCheck.calendar.mode,'calendar');
   assert.match(cutoffCheck.calendar.help,/2018–2026/);
@@ -121,6 +127,11 @@ try {
   assert.match(cutoffCheck.first.help,/after 2018-12-30/);
   assert.deepEqual(cutoffCheck.first.exports,['U10','U10','U8','Unknown','U8','Unknown','Unknown','Unknown','U10']);
   assert.deepEqual(cutoffCheck.first.groups,[['2018-12-31','2019'],['2018-01-01','2018-12-30','2018/11/00']]);
+  assert.deepEqual(cutoffCheck.higher.groups,[
+    ['2018-12-31','2019'], ['2018-01-01','2018-12-30','2018-12-31','2019','2018/11/00']
+  ]);
+  assert.deepEqual(cutoffCheck.higher.exports,cutoffCheck.first.exports);
+  assert.deepEqual(cutoffCheck.missingHigher.groups,[[],[]]);
   assert.deepEqual(cutoffCheck.missing.groups,[[],[]]);
   console.log('Calendar and first-day youth prize and export checks passed.');
   // Capture the filename when the browser is asked to print. The native
@@ -905,6 +916,55 @@ try {
   assert.match(await txtPreview.textContent(),/X{500}/);
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
+  // Karlovo-style youth prizes. The youngest player leads all three
+  // categories only when the organizer opts in. Each keeps its own limit.
+  await page.evaluate(() => {
+    const t = getCurrentTournament();
+    t.players.forEach((p,i) => { p.birth = ['2012','2010','2008','2007'][i]; });
+    t.specialPrizeConfig = { ages:['U14','U16','U18'], places:2, ratingRanges:[] };
+    renderSpecialPrizeSettings();
+    generateSpecialPrizes();
+  });
+  const higher = page.getByRole('checkbox', {name:'Allow younger players to compete in higher age groups', exact:true});
+  assert.equal(await higher.count(), 1);
+  assert.equal(await higher.isChecked(), false);
+  const prizeNames = () => specialRows.locator('td:nth-child(2)').allTextContents();
+  const exclusive = expectedPrizeRows.slice(0,3);
+  const inclusive = [exclusive[0], ...exclusive.slice(0,2), ...exclusive.slice(0,2)];
+  assert.deepEqual(await prizeNames(), exclusive);
+  await page.setViewportSize({width:390,height:844});
+  await higher.check();
+  assert.deepEqual(await prizeNames(), inclusive);
+  assert.deepEqual(await specialRows.locator('.final-place').allTextContents(), ['1','1','2','1','2']);
+  assert.deepEqual(await page.evaluate(() => {
+    const st = calculateFinalStandings();
+    return st.players.map(cpStandingsAgeCategoryLookup());
+  }), ['U14','U16','U18','-']);
+  await page.setViewportSize({width:1440,height:900});
+  await prizesPdf.click();
+  await dialog.waitFor();
+  assert.deepEqual(await preview.locator('.cp-pdf-prize-group h2').allTextContents(),
+    ['U14 (birth years 2012–2026)','U16 (birth years 2010–2026)','U18 (birth years 2008–2026)']);
+  assert.deepEqual(await preview.locator('tbody .cp-pdf-name').allTextContents(), inclusive);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  await prizesTxt.click();
+  await dialog.waitFor();
+  const youthText = await txtPreview.textContent();
+  assert.match(youthText, /U18 \(birth years 2008–2026\)/);
+  assert.deepEqual([...youthText.matchAll(/^\d+\. (Prize Test \d+) /gm)].map(m=>m[1]), inclusive);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  assert.equal(await page.evaluate(() => writePersistentState(false,true)), true);
+  await page.reload();
+  await page.waitForFunction(() => window.getCurrentTournament?.()?.players?.length === 4);
+  await page.locator('#tabStandings').click();
+  if (!(await prizeLimit.isVisible())) await configurePrizes.click();
+  assert.equal(await higher.isChecked(), true);
+  assert.deepEqual(await prizeNames(), inclusive);
+  await higher.uncheck();
+  assert.deepEqual(await prizeNames(), exclusive);
+  console.log('Higher youth groups, individual limits, age labels, PDF/TXT and reload passed.');
   assert.deepEqual(errors, []);
   console.log('Shared Starting List, Pairings and Standings export dialogs passed. Pairings and Standings TXT preview, download and print matched. PDF printing and mobile controls passed.');
 } finally {

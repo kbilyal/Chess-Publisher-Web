@@ -28,12 +28,16 @@ function cpYouthCutoff(config) {
     }
     return '-';
   }
+  // Keep the youngest matching band as the player's individual category.
+  // Only prize eligibility expands to the higher selected age groups.
   const groups = ages.map((age, index) => {
-    const upper = index ? boundary(ages[index - 1]) : latest;
+    const first = config.allowHigherYouthGroups === true ? 0 : index;
+    const eligible = new Set(ages.slice(first, index + 1).map(a => 'U' + a));
+    const upper = first ? boundary(ages[first - 1]) : latest;
     const range = firstDay
       ? (opening ? 'born after ' + boundary(age) + ' through ' + upper : 'start date required')
-      : 'birth years ' + (year - age) + '–' + (index ? year - ages[index - 1] - 1 : year);
-    return { name: 'U' + age + ' (' + range + ')', test: player => category(player) === 'U' + age };
+      : 'birth years ' + (year - age) + '–' + (first ? year - ages[first - 1] - 1 : year);
+    return { name: 'U' + age + ' (' + range + ')', test: player => eligible.has(category(player)) };
   });
   const help = firstDay
     ? (opening ? 'Age on ' + opening + ' applies through the last round. U8 requires birth after ' +
@@ -45,6 +49,7 @@ function cpYouthCutoff(config) {
 }
 
 function cpRenderYouthCutoff(config) {
+  document.getElementById('allowHigherYouthGroups').checked = config.allowHigherYouthGroups === true;
   setVal('youthCutoff', config.youthCutoff === 'firstDay' ? 'firstDay' : 'calendar');
   document.getElementById('youthCutoffHelp').textContent = cpYouthCutoff(config).help;
 }
