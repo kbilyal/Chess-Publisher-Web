@@ -15,6 +15,7 @@ import {
 } from '../engine/roundEntryValidator';
 import { executeFinalizeRoundTransaction } from '../transactions/finalizeRoundWorkflow';
 import { executeUnlockRoundTransaction } from '../transactions/unlockRoundWorkflow';
+import { triggerSafePrint } from '../utils/safePrint';
 import { 
   Play, RefreshCw, RotateCcw, AlertTriangle, CheckCircle2, 
   Search, Sliders, ShieldCheck, ArrowLeftRight, Check, X,
@@ -879,7 +880,7 @@ export const PairingsTab: React.FC<PairingsTabProps> = ({
                 Missing Only
               </button>
               <button
-                onClick={() => window.print()}
+                onClick={() => triggerSafePrint({ label: 'pairings' })}
                 className="px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-sm"
                 title="Print official round pairings sheet for display"
               >

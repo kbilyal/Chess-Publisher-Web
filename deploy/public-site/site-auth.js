@@ -16,6 +16,21 @@
   const accountChanges = typeof BroadcastChannel === 'function'
     ? new BroadcastChannel('cp.desktop-web.google-session') : null;
 
+  function timeoutSignal(ms) {
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      return AbortSignal.timeout(ms);
+    }
+    if (typeof AbortController === 'function') {
+      const controller = new AbortController();
+      setTimeout(() => {
+        try { controller.abort(new DOMException('The operation timed out.', 'TimeoutError')); }
+        catch { controller.abort(); }
+      }, ms);
+      return controller.signal;
+    }
+    return undefined;
+  }
+
   let currentUser = null;
   let tournamentsLoaded = false;
 
@@ -121,7 +136,7 @@
           credentials: 'include',
           redirect: 'error',
           cache: 'no-store',
-          signal: AbortSignal.timeout(8000)
+          ...(timeoutSignal(8000) ? { signal: timeoutSignal(8000) } : {})
         });
         if (!res.ok || (await res.json())?.ok !== true) throw new Error('Sign-out was not confirmed.');
       } catch {

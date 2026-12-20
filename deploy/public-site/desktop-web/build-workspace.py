@@ -706,6 +706,11 @@ html = replace_once(
   // Capture the active field before a mobile browser suspends this page.
   void cpRunAutosaveCheckpoint().catch(error=>console.warn("Cloud background checkpoint:",error));
   try{writeLocalBackup(getPersistentSnapshot());}catch{}
+});
+window.addEventListener("pagehide",()=>{
+  if(!stateDirty || !autosaveEnabled || !window.cpWebAutoSaveSyncEnabled())return;
+  void cpRunAutosaveCheckpoint().catch(error=>console.warn("Cloud pagehide checkpoint:",error));
+  try{writeLocalBackup(getPersistentSnapshot());}catch{}
 });''',
 )
 html = replace_once(
@@ -1184,7 +1189,7 @@ html = replace_once(
     "async function cacheGet(key){const db=await openFideCacheDb();return await new Promise((resolve,reject)=>"
     "{const tx=db.transaction(FIDE_CACHE_STORE,'readonly');const req=tx.objectStore(FIDE_CACHE_STORE).get(key);"
     "req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error||new Error('Rating-list cache read failed.'));});}",
-    "async function cacheGet(key){return window.cpWebFideCache.read(await openFideCacheDb(), FIDE_CACHE_STORE, key);}",
+    "async function cacheGet(key){try{return await window.cpWebFideCache.read(await openFideCacheDb(), FIDE_CACHE_STORE, key);}catch(err){if(err?.name==='InvalidStateError'||/closing|closed/i.test(String(err?.message||''))){fideCacheDbPromise=null;return await window.cpWebFideCache.read(await openFideCacheDb(), FIDE_CACHE_STORE, key);}throw err;}}",
 )
 html = replace_once(
     html,
@@ -3265,21 +3270,34 @@ function cpSafeWindowPrint(label="report"){
     return false;
   }
   window.__cpLegacyPrintBusy=true;
-  let cleaned=false,timer=0;
+  let cleaned=false,timer=0,armTimer=0;
+  const ua=String(navigator?.userAgent||"");
+  const isSafari=/Safari/i.test(ua)&&!/(Chrome|Chromium|CriOS|Edg|EdgiOS|OPR|OPiOS|Firefox|FxiOS)/i.test(ua);
   const finish=()=>{
     if(cleaned)return;
     cleaned=true;
     clearTimeout(timer);
+    clearTimeout(armTimer);
     try{window.removeEventListener("afterprint",finish);}catch(_){}
+    try{window.removeEventListener("focus",finish);}catch(_){}
+    try{window.removeEventListener("pointerdown",finish);}catch(_){}
     window.__cpLegacyPrintBusy=false;
   };
   try{
+    try{document.activeElement?.blur?.();}catch(_){}
     if(document.body)void document.body.offsetHeight;
     window.addEventListener("afterprint",finish,{once:true});
+    if(isSafari){
+      armTimer=setTimeout(()=>{
+        if(cleaned)return;
+        try{window.addEventListener("focus",finish,{once:true});}catch(_){}
+        try{window.addEventListener("pointerdown",finish,{once:true});}catch(_){}
+      },600);
+    }
     cpRecordExportTelemetry({action:"print",status:"started",label});
     window.print();
     cpRecordExportTelemetry({action:"print",status:"completed",label});
-    timer=setTimeout(finish,1500);
+    timer=setTimeout(finish,60000);
     return true;
   }catch(err){
     finish();
@@ -3453,6 +3471,280 @@ html = html.replace(
     "document.body.appendChild(a);a.click();const __cpUrl=url,__cpLink=a;setTimeout(()=>{try{__cpLink.remove();}catch(_){}try{URL.revokeObjectURL(__cpUrl);}catch(_){}},60000);",
 )
 assert not re.search(r"a\.click\(\);(?:a\.remove\(\);)?URL\.revokeObjectURL\(url\);", html), "Found remaining synchronous URL.revokeObjectURL(url) call!"
+
+# Safari/iOS viewport safe-area and Web App metadata
+html = replace_once(
+    html,
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">\n'
+    '<meta name="apple-mobile-web-app-capable" content="yes">\n'
+    '<meta name="apple-mobile-web-app-status-bar-style" content="default">\n'
+    '<meta name="apple-mobile-web-app-title" content="Chess-Publisher">\n'
+    '<meta name="format-detection" content="telephone=no">',
+)
+
+# Safari IndexedDB recovery: reset cached Promise on close/versionchange/error/blocked
+# and retry once on InvalidStateError after Safari closes a backgrounded handle.
+html = replace_once(
+    html,
+    '''    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error||new Error("IndexedDB open failed."));
+  });
+
+  return idbPromise;''',
+    '''    req.onblocked=()=>{
+      idbPromise=null;
+      reject(new Error("IndexedDB open was blocked by another tab."));
+    };
+    req.onsuccess=()=>{
+      const db=req.result;
+      db.onclose=()=>{idbPromise=null;};
+      db.onversionchange=()=>{try{db.close();}catch(_){}idbPromise=null;};
+      resolve(db);
+    };
+    req.onerror=()=>{
+      idbPromise=null;
+      reject(req.error||new Error("IndexedDB open failed."));
+    };
+  });
+
+  return idbPromise;''',
+)
+html = replace_once(
+    html,
+    '''async function idbWriteSnapshot(snapshot){
+  const db=await openAppDb();
+
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(IDB_STORE_NAME,"readwrite");
+    const store=tx.objectStore(IDB_STORE_NAME);
+    store.put(snapshot,IDB_STATE_KEY);
+
+    tx.oncomplete=()=>resolve(true);
+    tx.onerror=()=>reject(tx.error||new Error("IndexedDB save failed."));
+    tx.onabort=()=>reject(tx.error||new Error("IndexedDB save was aborted."));
+  });
+}
+
+async function idbReadSnapshot(){
+  const db=await openAppDb();
+
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(IDB_STORE_NAME,"readonly");
+    const store=tx.objectStore(IDB_STORE_NAME);
+    const req=store.get(IDB_STATE_KEY);
+
+    req.onsuccess=()=>resolve(req.result||null);
+    req.onerror=()=>reject(req.error||new Error("IndexedDB read failed."));
+  });
+}''',
+    '''function cpIsIdbClosedError(err){
+  return err?.name==="InvalidStateError"||/closing|closed/i.test(String(err?.message||""));
+}
+
+async function idbWriteSnapshot(snapshot,retried=false){
+  try{
+    const db=await openAppDb();
+    return await new Promise((resolve,reject)=>{
+      let tx;
+      try{tx=db.transaction(IDB_STORE_NAME,"readwrite");}catch(err){reject(err);return;}
+      const store=tx.objectStore(IDB_STORE_NAME);
+      store.put(snapshot,IDB_STATE_KEY);
+
+      tx.oncomplete=()=>resolve(true);
+      tx.onerror=()=>reject(tx.error||new Error("IndexedDB save failed."));
+      tx.onabort=()=>reject(tx.error||new Error("IndexedDB save was aborted."));
+    });
+  }catch(err){
+    if(!retried&&cpIsIdbClosedError(err)){
+      idbPromise=null;
+      return idbWriteSnapshot(snapshot,true);
+    }
+    throw err;
+  }
+}
+
+async function idbReadSnapshot(retried=false){
+  try{
+    const db=await openAppDb();
+    return await new Promise((resolve,reject)=>{
+      let tx;
+      try{tx=db.transaction(IDB_STORE_NAME,"readonly");}catch(err){reject(err);return;}
+      const store=tx.objectStore(IDB_STORE_NAME);
+      const req=store.get(IDB_STATE_KEY);
+
+      req.onsuccess=()=>resolve(req.result||null);
+      req.onerror=()=>reject(req.error||new Error("IndexedDB read failed."));
+    });
+  }catch(err){
+    if(!retried&&cpIsIdbClosedError(err)){
+      idbPromise=null;
+      return idbReadSnapshot(true);
+    }
+    throw err;
+  }
+}''',
+)
+html = replace_once(
+    html,
+    '''    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error||new Error("FIDE cache open failed."));
+  });
+
+  return fideCacheDbPromise;''',
+    '''    req.onblocked=()=>{
+      fideCacheDbPromise=null;
+      reject(new Error("FIDE cache open was blocked by another tab."));
+    };
+    req.onsuccess=()=>{
+      const db=req.result;
+      db.onclose=()=>{fideCacheDbPromise=null;};
+      db.onversionchange=()=>{try{db.close();}catch(_){}fideCacheDbPromise=null;};
+      resolve(db);
+    };
+    req.onerror=()=>{
+      fideCacheDbPromise=null;
+      reject(req.error||new Error("FIDE cache open failed."));
+    };
+  });
+
+  return fideCacheDbPromise;''',
+)
+
+# Safari popup-blocker hardening: pre-open blank tab synchronously before async Chess-Results link requests
+html = replace_once(
+    html,
+    '''    if(!window.chrome?.webview?.postMessage){
+      const auth=await chessResultsLocalJson("/chessresults/delete-authorize",{key:oldKey,clientId:cr.clientId});
+      if(!auth?.canDelete) throw new Error(auth?.reason||"Chess-Results deletion was not authorized for this local tournament.");
+      if(auth?.alreadyDeleted){
+        const verified=await chessResultsLocalJson("/chessresults/unlink",{key:oldKey,clientId:cr.clientId,serverError:""});
+        if(!verified?.canUnlink) throw new Error(verified?.reason||"The already-deleted tournament could not be released locally.");
+      }else{
+        if(!auth?.adminUrl) throw new Error("Chess-Results did not return authenticated Admin access.");
+        window.open(auth.adminUrl,"_blank","noopener");
+        chessResultsLog(`Authenticated Admin page opened for TNR ${oldKey}. Portable mode cannot auto-click the destructive server button; delete it there, then use Unlink deleted tournament.`,"warn");
+        setChessResultsUiMessage("Authenticated Admin page opened. In portable/browser mode, click Delete Tournament there, then use Unlink deleted tournament.","warn");
+        return;
+      }
+    }''',
+    '''    if(!window.chrome?.webview?.postMessage){
+      let __cpPopup=null;
+      try{__cpPopup=window.open("","_blank");}catch(_){}
+      let auth;
+      try{
+        auth=await chessResultsLocalJson("/chessresults/delete-authorize",{key:oldKey,clientId:cr.clientId});
+      }catch(err){
+        try{if(__cpPopup&&!__cpPopup.closed)__cpPopup.close();}catch(_){}
+        throw err;
+      }
+      if(!auth?.canDelete){
+        try{if(__cpPopup&&!__cpPopup.closed)__cpPopup.close();}catch(_){}
+        throw new Error(auth?.reason||"Chess-Results deletion was not authorized for this local tournament.");
+      }
+      if(auth?.alreadyDeleted){
+        try{if(__cpPopup&&!__cpPopup.closed)__cpPopup.close();}catch(_){}
+        const verified=await chessResultsLocalJson("/chessresults/unlink",{key:oldKey,clientId:cr.clientId,serverError:""});
+        if(!verified?.canUnlink) throw new Error(verified?.reason||"The already-deleted tournament could not be released locally.");
+      }else{
+        if(!auth?.adminUrl){
+          try{if(__cpPopup&&!__cpPopup.closed)__cpPopup.close();}catch(_){}
+          throw new Error("Chess-Results did not return authenticated Admin access.");
+        }
+        if(__cpPopup&&!__cpPopup.closed){
+          try{__cpPopup.opener=null;}catch(_){}
+          __cpPopup.location.replace(auth.adminUrl);
+        }else{
+          window.open(auth.adminUrl,"_blank","noopener");
+        }
+        chessResultsLog(`Authenticated Admin page opened for TNR ${oldKey}. Portable mode cannot auto-click the destructive server button; delete it there, then use Unlink deleted tournament.`,"warn");
+        setChessResultsUiMessage("Authenticated Admin page opened. In portable/browser mode, click Delete Tournament there, then use Unlink deleted tournament.","warn");
+        return;
+      }
+    }''',
+)
+html = replace_once(
+    html,
+    '''  try{
+    chessResultsLog(`Requesting fresh Admin access URL for TNR ${cr.key}…`,"info");
+    const payload=await chessResultsLocalJson("/chessresults/admin-link",{key:cr.key,language:1});
+    window.open(payload.url,"_blank","noopener");
+    chessResultsLog(`Admin page opened for TNR ${cr.key}.`,"ok");
+  }catch(err){''',
+    '''  let __cpPopup=null;
+  try{__cpPopup=window.open("","_blank");}catch(_){}
+  try{
+    chessResultsLog(`Requesting fresh Admin access URL for TNR ${cr.key}…`,"info");
+    const payload=await chessResultsLocalJson("/chessresults/admin-link",{key:cr.key,language:1});
+    if(__cpPopup&&!__cpPopup.closed){
+      try{__cpPopup.opener=null;}catch(_){}
+      __cpPopup.location.replace(payload.url);
+    }else if(!window.open(payload.url,"_blank","noopener")){
+      chessResultsLog("Browser blocked the Chess-Results Admin popup. Allow pop-ups for this site and retry.","warn");
+      setChessResultsUiMessage("Browser blocked the Admin tab. Allow pop-ups for this site and click Open Admin again.","warn");
+      return;
+    }
+    chessResultsLog(`Admin page opened for TNR ${cr.key}.`,"ok");
+  }catch(err){
+    try{if(__cpPopup&&!__cpPopup.closed)__cpPopup.close();}catch(_){}''',
+)
+html = replace_once(
+    html,
+    '''    chessResultsLog(`Resolving fresh Chess-Results UploadData URL for TNR ${cr.key}…`,"info");
+    const payload=await chessResultsLocalJson("/chessresults/admin-link",{key:cr.key,language:1,section:"upload"});
+    if(!payload?.url) throw new Error("Chess-Results did not return an UploadData URL.");
+    window.open(payload.url,"_blank","noopener");''',
+    '''    let __cpPopup=null;
+    try{__cpPopup=window.open("","_blank");}catch(_){}
+    chessResultsLog(`Resolving fresh Chess-Results UploadData URL for TNR ${cr.key}…`,"info");
+    let payload;
+    try{
+      payload=await chessResultsLocalJson("/chessresults/admin-link",{key:cr.key,language:1,section:"upload"});
+    }catch(err){
+      try{if(__cpPopup&&!__cpPopup.closed)__cpPopup.close();}catch(_){}
+      throw err;
+    }
+    if(!payload?.url){
+      try{if(__cpPopup&&!__cpPopup.closed)__cpPopup.close();}catch(_){}
+      throw new Error("Chess-Results did not return an UploadData URL.");
+    }
+    if(__cpPopup&&!__cpPopup.closed){
+      try{__cpPopup.opener=null;}catch(_){}
+      __cpPopup.location.replace(payload.url);
+    }else if(!window.open(payload.url,"_blank","noopener")){
+      chessResultsLog("Browser blocked the Chess-Results Upload Data popup. Allow pop-ups for this site and retry.","warn");
+      setChessResultsUiMessage("Browser blocked the Upload Data tab. Allow pop-ups for this site and retry.","warn");
+      return;
+    }''',
+)
+
+# Safari clipboard fallback for Chess-Results live log copy
+html = replace_once(
+    html,
+    '''  try{
+    await navigator.clipboard.writeText(plain);
+    setStatus("Chess-Results live log copied.");
+  }catch{
+    setStatus("Could not copy the Chess-Results live log.");
+  }''',
+    '''  try{
+    await navigator.clipboard.writeText(plain);
+    setStatus("Chess-Results live log copied.");
+  }catch{
+    let copied=false;
+    let ta=null;
+    try{
+      ta=document.createElement("textarea");
+      ta.value=plain;
+      ta.setAttribute("readonly","true");
+      ta.style.cssText="position:fixed;top:-9999px;left:-9999px;opacity:0";
+      document.body.appendChild(ta);
+      ta.focus();ta.select();ta.setSelectionRange(0,plain.length);
+      copied=Boolean(document.execCommand&&document.execCommand("copy"));
+    }catch(_){copied=false;}finally{try{ta?.remove();}catch(_){}}
+    setStatus(copied?"Chess-Results live log copied.":"Could not copy the Chess-Results live log.");
+  }''',
+)
 
 scripts = "\n".join(f'<script src="./{relative}{asset_version(relative)}"></script>' for relative in adapters)
 cr_v = asset_version("chess-results-browser-adapter.js")

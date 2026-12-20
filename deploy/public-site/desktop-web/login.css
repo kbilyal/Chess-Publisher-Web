@@ -6,8 +6,8 @@
   --line: #cbd3dc;
   --action: #174563;
 }
-body { margin: 0; }
-main { max-width: 43rem; margin: 3rem auto; padding: 0 1rem; }
+body { margin: 0; -webkit-tap-highlight-color: transparent; }
+main { max-width: 43rem; margin: 3rem auto; padding: max(0px, env(safe-area-inset-top)) 1rem max(0px, env(safe-area-inset-bottom)); }
 header { margin-bottom: 1.5rem; }
 header a { color: var(--action); font-weight: 700; }
 h1 { margin: .6rem 0 .3rem; font-size: clamp(1.75rem, 5vw, 2.5rem); line-height: 1.2; }
@@ -25,7 +25,9 @@ input, select, button {
   border: 1px solid var(--line);
   border-radius: .35rem;
   padding: .55rem .65rem;
+  touch-action: manipulation;
 }
+a { touch-action: manipulation; }
 input, select { width: 100%; color: inherit; background: var(--panel); margin-bottom: 1rem; }
 .fields { display: grid; gap: .75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 button { background: var(--action); color: white; font-weight: 650; cursor: pointer; }
@@ -38,7 +40,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: .55rem
 @media (max-width: 640px) {
   main {
     margin: 1rem auto;
-    padding: 0 12px 2rem;
+    padding: max(1rem, env(safe-area-inset-top)) 12px max(2rem, env(safe-area-inset-bottom));
   }
   header { margin-bottom: 1rem; }
   h1 { font-size: 1.65rem; }

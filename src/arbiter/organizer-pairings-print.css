@@ -1,4 +1,11 @@
 @media print {
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
   body.cp-organizer-pairings-printing .organizer-pairings-panel {
     position: static !important;
     inset: auto !important;
@@ -23,5 +30,7 @@
     margin: 0 !important;
     box-shadow: none !important;
     overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

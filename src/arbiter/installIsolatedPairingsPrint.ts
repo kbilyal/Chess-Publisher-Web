@@ -3,14 +3,26 @@ import { isSafariWebKit, recordExportTelemetry } from '../utils/safePrint';
 const PRINT_ROOT_ID = 'cp-organizer-pairings-print-root';
 const PRINT_BODY_CLASS = 'cp-organizer-pairings-isolated-print';
 let cleanupTimer: number | null = null;
+let safariArmTimer: number | null = null;
+let activeFinish: (() => void) | null = null;
 let isolatedPrintActive = false;
 
 function cleanupPrintClone() {
+  if (activeFinish) {
+    window.removeEventListener('afterprint', activeFinish);
+    window.removeEventListener('focus', activeFinish);
+    window.removeEventListener('pointerdown', activeFinish);
+    activeFinish = null;
+  }
   document.body.classList.remove(PRINT_BODY_CLASS);
   document.getElementById(PRINT_ROOT_ID)?.remove();
   if (cleanupTimer !== null) {
     window.clearTimeout(cleanupTimer);
     cleanupTimer = null;
+  }
+  if (safariArmTimer !== null) {
+    window.clearTimeout(safariArmTimer);
+    safariArmTimer = null;
   }
   isolatedPrintActive = false;
 }
@@ -22,6 +34,12 @@ function printIsolated(sheet: HTMLElement) {
   }
   cleanupPrintClone();
   isolatedPrintActive = true;
+
+  try {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  } catch {
+    // Ignore blur errors.
+  }
 
   const root = document.createElement('div');
   root.id = PRINT_ROOT_ID;
@@ -35,10 +53,17 @@ function printIsolated(sheet: HTMLElement) {
   document.body.classList.add(PRINT_BODY_CLASS);
 
   const finish = () => cleanupPrintClone();
+  activeFinish = finish;
   window.addEventListener('afterprint', finish, { once: true });
-  cleanupTimer = window.setTimeout(finish, 30000);
+  cleanupTimer = window.setTimeout(finish, 60000);
 
   if (isSafariWebKit()) {
+    safariArmTimer = window.setTimeout(() => {
+      safariArmTimer = null;
+      if (!isolatedPrintActive) return;
+      window.addEventListener('focus', finish, { once: true });
+      window.addEventListener('pointerdown', finish, { once: true });
+    }, 600);
     // Keep window.print() synchronous inside the direct user-gesture handler for Safari/WebKit.
     void root.offsetHeight;
     try {

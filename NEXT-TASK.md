@@ -1,5 +1,10 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Safari/WebKit printing & export dialog ergonomics post-deploy check (2026-12-20)
+
+- Keep `npm run test:safari` (8/8) and the `#cpPdfDialog` layout (`1440×900`, `1024×700`, visible error banner, static preview `<th>`), `Save HTML`, `beforeprint`, and Safari inline-print checks in `deploy/public-site/desktop-web/pdf-export-smoke.mjs` passing.
+- Spot-check on real macOS Safari and iOS/iPadOS Safari (including Home Screen PWA mode): confirm **Print / Save PDF** sits cleanly in the pinned footer with no horizontal scrollbar, no sticky header overlap, working **Cmd+P** and **Save HTML**, IDB recovery after backgrounding, Chess-Results popups, clipboard copy fallbacks, iOS Files `.trf`/`.tunx` selection, and no involuntary form zoom.
+
 ## Standings, special prizes & Safari PDF post-deploy check (2026-12-20)
 
 - Keep `npm run test:standings-export` (6/6), the half-point/ASCII-decimal/chunking/tied-8/Safari-fallback checks in `deploy/public-site/desktop-web/pdf-export-smoke.mjs`, and the `=` shared-rank assertions in `tests/tiebreak-audit/golden.mjs` and `simulate.mjs`.

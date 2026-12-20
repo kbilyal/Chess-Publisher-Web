@@ -20,9 +20,20 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request, { cache: 'no-store' }).then(response => {
-      const copy = response.clone();
-      caches.open(CACHE).then(cache => cache.put('/', copy));
+    event.respondWith(fetch(request, { cache: 'no-store', redirect: 'follow' }).then(response => {
+      if (response.redirected) {
+        return response.ok
+          ? new Response(response.body, {
+              status: response.status,
+              statusText: response.statusText,
+              headers: response.headers
+            })
+          : response;
+      }
+      if (response.ok && response.type === 'basic') {
+        const copy = response.clone();
+        caches.open(CACHE).then(cache => cache.put('/', copy)).catch(() => {});
+      }
       return response;
     }).catch(() => caches.match('/')));
     return;

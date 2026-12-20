@@ -2,7 +2,7 @@
   box-sizing: border-box;
   width: min(1130px, calc(100% - 32px));
   max-width: none;
-  max-height: calc(100% - 32px);
+  max-height: min(92dvh, 880px);
   padding: 0;
   border: 1px solid #d3dfeb;
   border-radius: 20px;
@@ -10,7 +10,11 @@
   color: #16283d;
   box-shadow: 0 24px 100px #101e3b55;
   font: 14px/1.45 system-ui, sans-serif;
-  overflow: auto;
+  overflow: hidden;
+}
+.cp-pdf-dialog[open] {
+  display: flex;
+  flex-direction: column;
 }
 .cp-pdf-dialog::backdrop { background: #0b1729a8; }
 .cp-pdf-dialog-head, .cp-pdf-dialog-foot {
@@ -18,8 +22,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 15px 22px;
+  padding: 12px 20px;
   background: #fff;
+  flex-shrink: 0;
 }
 .cp-pdf-dialog-head { border-bottom: 1px solid #e0e8f0; }
 .cp-pdf-dialog-head p { margin: 0 0 3px; font-weight: 650; color: #355b83; }
@@ -51,11 +56,15 @@
 .cp-pdf-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  height: min(66dvh, 690px);
+  flex: 1 1 auto;
+  min-height: 0;
+  height: min(68dvh, 720px);
+  overflow: hidden;
 }
 .cp-pdf-layout:has(> .cp-pdf-settings) { grid-template-columns: 240px minmax(0, 1fr); }
 .cp-pdf-settings {
   overflow: auto;
+  min-height: 0;
   padding: 18px;
   border-right: 1px solid #e0e8f0;
 }
@@ -89,23 +98,35 @@
 .cp-txt-paper pre { margin: 0; font: 13px/1.45 'Courier New', Consolas, monospace; white-space: pre; }
 .cp-pdf-dialog-foot {
   border-top: 1px solid #e0e8f0;
-  position: sticky;
-  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  position: static;
 }
-.cp-pdf-dialog-foot p { margin: 0; color: #475f77; font-size: 12px; }
-.cp-pdf-dialog-foot div { display: flex; gap: 8px; flex-shrink: 0; margin-inline-start: auto; }
-.cp-pdf-dialog [data-primary] { background: #175d9e !important; border-color: #175d9e !important; color: #fff !important; }
+.cp-pdf-dialog-foot p { margin: 0; color: #475f77; font-size: 12px; flex: 1 1 220px; min-width: 0; }
+.cp-pdf-dialog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex-shrink: 0; margin-inline-start: auto; }
+.cp-pdf-dialog [data-primary] { background: #175d9e !important; border-color: #175d9e !important; color: #fff !important; padding: 0 18px !important; font-weight: 700; min-height: 40px !important; }
 .cp-pdf-dialog [data-primary]:hover { background: #10477d !important; }
+.cp-pdf-dialog [data-export-html] { background: #f8fafc !important; border-color: #94a3b8 !important; color: #0f172a !important; font-weight: 600; }
+.cp-pdf-dialog [data-export-html]:hover { background: #e2e8f0 !important; }
 .cp-pdf-dialog button:disabled { opacity: 0.55; cursor: not-allowed; }
+.cp-pdf-error[hidden] { display: none !important; }
 .cp-pdf-error {
-  width: 100%;
+  flex-shrink: 0;
+  margin: 0;
   background: #fef2f2;
   color: #991b1b;
-  border: 1px solid #fecaca;
-  border-radius: 8px;
-  padding: 8px 12px;
+  border-top: 1px solid #fecaca;
+  padding: 9px 20px;
   font-size: 12px;
-  line-height: 1.35;
+  line-height: 1.4;
+}
+.cp-pdf-paper th,
+.cp-pdf-report th,
+.cp-pdf-paper .cp-exact-table th {
+  position: static !important;
 }
 
 .cp-pdf-report {
@@ -249,7 +270,7 @@
   .cp-pdf-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cp-pdf-preview-scroll { max-height: 42dvh; }
   .cp-pdf-dialog-foot { align-items: flex-start; flex-direction: column; gap: 7px; }
-  .cp-pdf-dialog-foot div { align-self: flex-end; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+  .cp-pdf-dialog-actions { align-self: flex-end; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
 }
 
 @media print {
@@ -440,11 +461,32 @@
    The report can be printed from any workspace tab or theme. */
 @media print {
   html.cp-printing-active,
-  body.cp-printing-active,
-  body.cp-printing-active > #screenPrintReport {
+  body.cp-printing-active {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #fff !important;
     color: #000 !important;
+  }
+  body.cp-printing-active > #screenPrintReport {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
     overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   body.cp-printing-active > :not(#screenPrintReport) {
     display: none !important;
@@ -503,8 +545,8 @@
   .cp-pdf-dialog .cp-pdf-fields label, .cp-pdf-dialog .cp-pdf-details summary { min-height: 44px; }
   .cp-pdf-dialog .cp-pdf-fields input { min-width: 20px; min-height: 20px; }
   .cp-pdf-dialog .cp-pdf-dialog-foot { position: static; gap: 4px; padding-bottom: max(8px,env(safe-area-inset-bottom)); }
-  .cp-pdf-dialog .cp-pdf-dialog-foot div { width: 100%; margin: 0; display: flex; flex-wrap: wrap; }
-  .cp-pdf-dialog .cp-pdf-dialog-foot div button { flex: 1 1 auto; min-width: 0; padding: 6px 8px; white-space: normal; }
+  .cp-pdf-dialog .cp-pdf-dialog-actions { width: 100%; margin: 0; display: flex; flex-wrap: wrap; }
+  .cp-pdf-dialog .cp-pdf-dialog-actions button { flex: 1 1 auto; min-width: 0; padding: 6px 8px; white-space: normal; }
 }
 
 

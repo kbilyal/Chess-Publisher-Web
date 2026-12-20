@@ -41,10 +41,44 @@ button { touch-action: manipulation; }
 }
 
 @media print {
-  body { background: #fff !important; }
+  html, body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  .no-print { display: none !important; }
   .companion-sidebar,
   .companion-topbar,
   .companion-mobile-nav,
   .companion-alert { display: none !important; }
   .companion-main { margin: 0 !important; padding: 0 !important; }
+  body.cp-react-modal-printing * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body.cp-react-modal-printing .cp-print-modal-overlay {
+    position: static !important;
+    inset: auto !important;
+    background: #fff !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+  body.cp-react-modal-printing .cp-print-modal-box {
+    max-height: none !important;
+    height: auto !important;
+    max-width: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+  body.cp-react-modal-printing .cp-print-modal-scroll {
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
 }

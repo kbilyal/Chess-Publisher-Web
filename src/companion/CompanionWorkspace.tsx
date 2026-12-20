@@ -95,9 +95,17 @@ export function CompanionWorkspace({ cloud }: { cloud: CompanionCloud }) {
       event.preventDefault();
       event.returnValue = '';
     };
+    const flushDraftOnHide = () => {
+      if (!automatic || !autoSaveSyncEnabled()) return;
+      try { saveDraft(tournamentRef.current); } catch {}
+    };
     window.addEventListener('beforeunload', confirmClose);
-    return () => window.removeEventListener('beforeunload', confirmClose);
-  }, [unsaved]);
+    window.addEventListener('pagehide', flushDraftOnHide);
+    return () => {
+      window.removeEventListener('beforeunload', confirmClose);
+      window.removeEventListener('pagehide', flushDraftOnHide);
+    };
+  }, [unsaved, automatic]);
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const handleKey = (event: KeyboardEvent) => {

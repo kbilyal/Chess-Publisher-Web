@@ -1,5 +1,11 @@
 # Production Parity Matrix
 
+## Safari/WebKit strengthening, printing restoration & dialog footer fix (2026-12-20)
+
+- Release candidate is isolated directly on public Web `origin/main` `25f74be` (live baseline verified byte-for-byte across all 8 checked `/app/` assets matching `25f74be`, and `https://web.chess-publisher.org/companion-build-info.json` reporting `03260c90c61ff7613ec8891ec70d0f530cbcadc8`). Web Full `main` remains `f720679652a429a343a4663c5efd06b55c9b6ec4`. Dirty `codex/gacrux-1-12-66` changes are excluded.
+- Active beta.96 r4 SYNC Freeze Guard passes; `production-web/*`, `SYNC-FREEZE-v1.06.00-beta.96.json`, `tests/ui/brand-baseline.json`, `engine/gacrux/*`, `workers/*`, and protected `src/cloud/*` remain byte-identical to `origin/main`.
+- Pre-push verification in the isolated release worktree runs `npm ci`, Freeze Guard, `npm run lint`, `npm run build`, `npm run test:safari`, `npm run test:standings-export`, all `deploy-web.yml` suites, pinned `a1208488` workspace build (`TRF26-RATING-EXPORT.cjs` + `FIDE-ELIGIBILITY-REGRESSION.js` 16/16), and real-Chrome `fide-cache-smoke.mjs`, `pdf-export-smoke.mjs`, and `smoke.mjs`.
+
 ## Standings, Special Prizes & Safari PDF export release check (2026-12-20)
 
 - Release candidate is based on public Web main `ba8ae53` (pre-deploy live baseline verified at `12fda5c` byte-for-byte across all 8 checked `/app/` assets and `https://web.chess-publisher.org/companion-build-info.json`; full local verification ran on `a0a811f` prior to doc-only rebase onto `ba8ae53`). Web Full main remains `f7206796`. Dirty `codex/gacrux-1-12-66` edits were excluded from this release.

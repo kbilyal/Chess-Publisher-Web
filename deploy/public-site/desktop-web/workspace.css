@@ -4853,3 +4853,34 @@ button[onclick*="showFideComplianceLog"],
   #createScreen #cpNewOnlineTournamentBody td:last-child:not([colspan]) { display: flex; }
   #createScreen #cpNewOnlineTournamentBody td:last-child button { flex: 1; min-height: 44px !important; }
 }
+
+/* Safari/iOS hardening: prevent involuntary page zoom on focused form controls. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Ensure fixed full-viewport workspace never traps or clips printed reports in Safari/WebKit. */
+@media print {
+  html,
+  body {
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  #appWindow {
+    display: none !important;
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    height: auto !important;
+  }
+}

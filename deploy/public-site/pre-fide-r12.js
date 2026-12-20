@@ -31,6 +31,7 @@
         border-radius:18px;
         background:rgba(255,255,255,.88);
         box-shadow:0 12px 30px rgba(7,20,38,.07);
+        -webkit-backdrop-filter:blur(10px);
         backdrop-filter:blur(10px);
       }
       .hero-download-selector-head{

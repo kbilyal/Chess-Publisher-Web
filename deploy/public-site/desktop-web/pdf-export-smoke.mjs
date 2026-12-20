@@ -935,71 +935,162 @@ try {
   await page.locator('#tabStandings').click();
   await standingsPdfButton.click();
   await dialog.waitFor();
-  const safariFallbackCheck = await page.evaluate(() => {
+
+  // Verify ergonomic footer layout, zero horizontal scrollbar, hidden error banner, and static preview headers
+  // across desktop (1440x900) and compact laptop/tablet (1024x700) viewports.
+  for (const vp of [{ width: 1440, height: 900 }, { width: 1024, height: 700 }]) {
+    await page.setViewportSize(vp);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const layoutMetrics = await page.evaluate(() => {
+      const dlg = document.getElementById('cpPdfDialog');
+      const err = dlg.querySelector('[data-export-error]');
+      const printBtn = dlg.querySelector('[data-print]');
+      const hint = dlg.querySelector('.cp-pdf-dialog-foot p');
+      const th = dlg.querySelector('.cp-pdf-paper th');
+      const dlgRect = dlg.getBoundingClientRect();
+      const btnRect = printBtn.getBoundingClientRect();
+      const hintRect = hint.getBoundingClientRect();
+      return {
+        noHorizontalOverflow: dlg.scrollWidth === dlg.clientWidth,
+        scrollWidth: dlg.scrollWidth,
+        clientWidth: dlg.clientWidth,
+        errorHiddenDisplay: err.hidden && getComputedStyle(err).display === 'none',
+        printBtnInsideDialog:
+          btnRect.x >= dlgRect.x - 1 &&
+          btnRect.x + btnRect.width <= dlgRect.x + dlgRect.width + 1 &&
+          btnRect.y >= dlgRect.y - 1 &&
+          btnRect.y + btnRect.height <= dlgRect.y + dlgRect.height + 1,
+        printBtnInsideViewport:
+          btnRect.x >= 0 &&
+          btnRect.x + btnRect.width <= window.innerWidth + 1 &&
+          btnRect.y >= 0 &&
+          btnRect.y + btnRect.height <= window.innerHeight + 1,
+        hintWidthOk: hintRect.width >= 160,
+        thStatic: th ? getComputedStyle(th).position === 'static' : true,
+      };
+    });
+    assert.equal(layoutMetrics.noHorizontalOverflow, true, `Dialog must have no horizontal scrollbar at ${vp.width}x${vp.height}: ${layoutMetrics.scrollWidth} vs ${layoutMetrics.clientWidth}`);
+    assert.equal(layoutMetrics.errorHiddenDisplay, true, `Hidden error banner must have display:none at ${vp.width}x${vp.height}`);
+    assert.equal(layoutMetrics.printBtnInsideDialog, true, `Print / Save PDF button must fit inside dialog at ${vp.width}x${vp.height}`);
+    assert.equal(layoutMetrics.printBtnInsideViewport, true, `Print / Save PDF button must fit inside viewport at ${vp.width}x${vp.height}`);
+    assert.equal(layoutMetrics.hintWidthOk, true, `Footer hint must not be squeezed vertically at ${vp.width}x${vp.height}`);
+    assert.equal(layoutMetrics.thStatic, true, `Preview table <th> must be position:static (not sticky) at ${vp.width}x${vp.height}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const safariInlineCheck = await page.evaluate(async () => {
     const origOpen = window.open;
     const origPrint = window.print;
     const origForce = window.__cpForceSafariPrintMode;
+    const origCreateUrl = URL.createObjectURL;
+    const origRevokeUrl = URL.revokeObjectURL;
+    let openCalls = 0;
     let printCalls = 0;
     let dialogWasClosedDuringPrint = false;
+    let savedHtmlBlob = null;
+    let revokedImmediately = false;
     window.__cpForceSafariPrintMode = true;
     window.__cpExportTelemetry = [];
-    window.open = () => null;
+    window.open = () => { openCalls++; return null; };
+    URL.createObjectURL = blob => { savedHtmlBlob = blob; return origCreateUrl.call(URL, blob); };
+    URL.revokeObjectURL = () => { revokedImmediately = true; };
     const dlg = document.getElementById('cpPdfDialog');
+    const printBtn = dlg.querySelector('[data-print]');
+    const saveHtmlBtn = dlg.querySelector('[data-export-html]');
+
+    // Test Save HTML standalone export while dialog is open
+    const saveHtmlPresent = Boolean(saveHtmlBtn);
+    saveHtmlBtn.click();
+    const savedHtmlText = savedHtmlBlob ? await savedHtmlBlob.text() : '';
+    const savedHtmlValid = /<!doctype html>/i.test(savedHtmlText) && /@media print/.test(savedHtmlText) && /cp-standalone-toolbar/.test(savedHtmlText) && !revokedImmediately;
+
+    // Test native Cmd+P (beforeprint) populates #screenPrintReport while dialog is open
+    const printRootEl = document.getElementById('screenPrintReport');
+    window.dispatchEvent(new Event('beforeprint'));
+    const nativeBeforePrintPopulated = Boolean(printRootEl && printRootEl.innerHTML.length > 0 && document.body.classList.contains('cp-printing-active'));
+    window.dispatchEvent(new Event('afterprint'));
+    const nativeAfterPrintCleaned = Boolean(printRootEl && !document.body.classList.contains('cp-printing-active'));
+
+    // Test explicit Safari inline print path (must NOT open auto-closing popup)
     window.print = () => {
       printCalls++;
       dialogWasClosedDuringPrint = dlg ? !dlg.open : false;
     };
-    const printBtn = dlg.querySelector('[data-print]');
     printBtn.click();
     const disabledWhilePrinting = printBtn.disabled;
+    const noPopupOpened = openCalls === 0;
     printBtn.click(); // blocked by disabled state
-    // Also exercise JS re-entrancy guard directly in case a browser races click before disabled paint
     printBtn.disabled = false;
     printBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     printBtn.disabled = true;
     const callsAfterDouble = printCalls;
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const stayedClosedBeforeAfterprint = dlg ? !dlg.open : false;
     window.dispatchEvent(new Event('afterprint'));
     const reopenedAfterPrint = dlg ? dlg.open : false;
     const reenabledAfterPrint = !printBtn.disabled;
     const hasBlockedTelemetry = window.__cpExportTelemetry.some(e => e.status === 'blocked-reentrant');
-    const hasFallbackTelemetry = window.__cpExportTelemetry.some(e => e.status === 'fallback');
+    const hasSafariInlineTelemetry = window.__cpExportTelemetry.some(e => e.mode === 'safari-inline-print' && e.status === 'completed');
 
-    // Also test explicit print error UI + telemetry
+    // Also test explicit print error UI + recovery guidance + telemetry
     window.print = () => { throw new Error('Simulated Safari print failure'); };
     printBtn.click();
     const errorBox = dlg.querySelector('[data-export-error]');
-    const errorShown = Boolean(errorBox && !errorBox.hidden && /Simulated Safari print failure/.test(errorBox.textContent));
+    const errorShown = Boolean(errorBox && !errorBox.hidden && /Simulated Safari print failure/.test(errorBox.textContent) && /Save HTML/.test(errorBox.textContent));
+    const dlgRectErr = dlg.getBoundingClientRect();
+    const btnRectErr = printBtn.getBoundingClientRect();
+    const noOverflowWithError = dlg.scrollWidth === dlg.clientWidth;
+    const printBtnInDialogWithError =
+      btnRectErr.x >= dlgRectErr.x - 1 &&
+      btnRectErr.x + btnRectErr.width <= dlgRectErr.x + dlgRectErr.width + 1;
     const hasErrorTelemetry = window.__cpExportTelemetry.some(e => e.status === 'error');
     const reenabledAfterError = !printBtn.disabled;
 
     window.open = origOpen;
     window.print = origPrint;
     window.__cpForceSafariPrintMode = origForce;
+    URL.createObjectURL = origCreateUrl;
+    URL.revokeObjectURL = origRevokeUrl;
     return {
+      saveHtmlPresent,
+      savedHtmlValid,
+      nativeBeforePrintPopulated,
+      nativeAfterPrintCleaned,
       dialogWasClosedDuringPrint,
+      noPopupOpened,
       disabledWhilePrinting,
       callsAfterDouble,
+      stayedClosedBeforeAfterprint,
       reopenedAfterPrint,
       reenabledAfterPrint,
       hasBlockedTelemetry,
-      hasFallbackTelemetry,
+      hasSafariInlineTelemetry,
       errorShown,
+      noOverflowWithError,
+      printBtnInDialogWithError,
       hasErrorTelemetry,
       reenabledAfterError,
     };
   });
-  assert.deepEqual(safariFallbackCheck, {
+  assert.deepEqual(safariInlineCheck, {
+    saveHtmlPresent: true,
+    savedHtmlValid: true,
+    nativeBeforePrintPopulated: true,
+    nativeAfterPrintCleaned: true,
     dialogWasClosedDuringPrint: true,
+    noPopupOpened: true,
     disabledWhilePrinting: true,
     callsAfterDouble: 1,
+    stayedClosedBeforeAfterprint: true,
     reopenedAfterPrint: true,
     reenabledAfterPrint: true,
     hasBlockedTelemetry: true,
-    hasFallbackTelemetry: true,
+    hasSafariInlineTelemetry: true,
     errorShown: true,
+    noOverflowWithError: true,
+    printBtnInDialogWithError: true,
     hasErrorTelemetry: true,
     reenabledAfterError: true,
-  });
+  }, 'Safari inline print, Save HTML, native beforeprint, re-entrancy guard, error recovery UI, and telemetry must all work cleanly');
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
   // Karlovo-style youth prizes. The youngest player leads all three

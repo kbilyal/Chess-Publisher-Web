@@ -2,7 +2,7 @@ import { organizerTournamentStorageKey } from '../cloud/organizerTournamentStora
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, Printer, X } from 'lucide-react';
 import { Player, Tournament } from '../types';
-import { recordExportTelemetry } from '../utils/safePrint';
+import { isSafariWebKit, recordExportTelemetry } from '../utils/safePrint';
 
 const TOURNAMENT_STORAGE_KEY = 'fide_tournament_manager_v2';
 
@@ -31,6 +31,7 @@ export const OrganizerPairingsReadOnly: React.FC<{ cloud: any }> = ({ cloud }) =
   const [tournament, setTournament] = useState<Tournament | null>(() => readTournament(tournamentId));
   const [selectedRound, setSelectedRound] = useState(1);
   const lastSnapshotRef = useRef('');
+  const printingRef = useRef(false);
 
   useEffect(() => {
     const refresh = () => {
@@ -79,7 +80,6 @@ export const OrganizerPairingsReadOnly: React.FC<{ cloud: any }> = ({ cloud }) =
   const playerByKey = new Map<string, Player>();
   tournament.players.forEach(player => playerByKey.set(player.localKey, player));
 
-  const printingRef = useRef(false);
   const handlePrint = () => {
     if (printingRef.current) {
       recordExportTelemetry({ action: 'print', status: 'blocked-reentrant', label: 'organizer-pairings' });
@@ -89,18 +89,37 @@ export const OrganizerPairingsReadOnly: React.FC<{ cloud: any }> = ({ cloud }) =
     const className = 'cp-organizer-pairings-printing';
     let cleaned = false;
     let timer = 0;
+    let armTimer = 0;
+    const removeSafariListeners = () => {
+      window.removeEventListener('focus', cleanup);
+      window.removeEventListener('pointerdown', cleanup);
+    };
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
       window.clearTimeout(timer);
+      window.clearTimeout(armTimer);
       window.removeEventListener('afterprint', cleanup);
+      removeSafariListeners();
       document.body.classList.remove(className);
       printingRef.current = false;
     };
+    try {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    } catch {
+      // Ignore blur errors.
+    }
     document.body.classList.add(className);
     void document.body.offsetHeight;
     window.addEventListener('afterprint', cleanup, { once: true });
-    timer = window.setTimeout(cleanup, 30000);
+    if (isSafariWebKit()) {
+      armTimer = window.setTimeout(() => {
+        if (cleaned) return;
+        window.addEventListener('focus', cleanup, { once: true });
+        window.addEventListener('pointerdown', cleanup, { once: true });
+      }, 600);
+    }
+    timer = window.setTimeout(cleanup, 60000);
     try {
       recordExportTelemetry({ action: 'print', status: 'started', label: 'organizer-pairings' });
       // Synchronous call inside the user-gesture handler for Safari/WebKit compatibility.

@@ -15,6 +15,30 @@ const rounds = document.querySelector('#rounds');
 const colour = document.querySelector('#colour');
 const trfInput = document.querySelector('#trf');
 
+function timeoutSignal(ms) {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(ms);
+  }
+  if (typeof AbortController === 'function') {
+    const controller = new AbortController();
+    setTimeout(() => {
+      try { controller.abort(new DOMException('The operation timed out.', 'TimeoutError')); }
+      catch { controller.abort(); }
+    }, ms);
+    return controller.signal;
+  }
+  return undefined;
+}
+
+function isIOSWebKit() {
+  const ua = String(navigator?.userAgent || '');
+  return /(iPad|iPhone|iPod)/i.test(ua) || (navigator?.platform === 'MacIntel' && Number(navigator?.maxTouchPoints || 0) > 1);
+}
+
+if (trfInput && isIOSWebKit()) {
+  trfInput.removeAttribute('accept');
+}
+
 function syncInitialColourControl() {
   colour.disabled = round.valueAsNumber > 1;
 }
@@ -70,7 +94,7 @@ loginForm.addEventListener('submit', async event => {
       credentials: 'omit',
       redirect: 'error',
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000)
+      ...(timeoutSignal(8000) ? { signal: timeoutSignal(8000) } : {})
     });
     if ([401, 403].includes(response.status)) {
       loginStatus.textContent = 'Organizer Token е невалиден или достъпът е отнет.';

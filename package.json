@@ -21,6 +21,7 @@
     "test:trf": "tsx src/server/tests/runTrfRegressionTests.ts",
     "test:tiebreak": "tsx src/server/tests/runTieBreakTests.ts",
     "test:standings-export": "tsx --test tests/standings-export-regression.test.ts",
+    "test:safari": "tsx --test tests/safari-compatibility.test.ts",
     "test:tiebreak:audit:smoke": "tsx --test tests/tiebreak-audit/react.test.ts",
     "test:tiebreak:audit:regression": "npm run test:tiebreak && npm run test:checker && npm run test:tiebreak:audit:smoke && npm run test:tiebreak:audit:browser",
     "test:tiebreak:audit:random": "AUDIT_MODE=random node tests/tiebreak-audit/simulate.mjs",

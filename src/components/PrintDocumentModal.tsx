@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Tournament, Player } from '../types';
 import { calculateTournamentStandings, getStandingTieBreakValue } from '../engine/tiebreaks';
 import { formatScore, formatStandingRank, formatTieBreakValue } from '../engine/scoreFormat';
-import { triggerSafePrint } from '../utils/safePrint';
+import { buildStandalonePrintableHtml, safeDownloadBlob, triggerSafePrint } from '../utils/safePrint';
 import { getFederationFlag } from '../data/initialData';
 import { 
   Printer, X, FileText, CheckCircle2, ChevronRight, 
@@ -39,6 +39,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
   const [selectedRound, setSelectedRound] = useState<number>(defaultRound);
   const [isPrinting, setIsPrinting] = useState<boolean>(false);
   const [printError, setPrintError] = useState<string | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
 
   const standings = calculateTournamentStandings(tournament);
   const { players, tieList, completed } = standings;
@@ -53,8 +54,29 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
     setPrintError(null);
     triggerSafePrint({
       label: docType,
-      beforePrint: () => setIsPrinting(true),
-      afterPrint: () => setIsPrinting(false),
+      beforePrint: () => {
+        setIsPrinting(true);
+        document.body.classList.add('cp-react-modal-printing');
+      },
+      afterPrint: () => {
+        document.body.classList.remove('cp-react-modal-printing');
+        setIsPrinting(false);
+      },
+      onError: message => setPrintError(`${message} You can use Save HTML to print or Save as PDF in Safari.`),
+    });
+  };
+
+  const handleSaveHtml = () => {
+    setPrintError(null);
+    const sheet = sheetRef.current;
+    if (!sheet) {
+      setPrintError('Printable document preview is not ready yet.');
+      return;
+    }
+    const title = `${tournament.name || 'Tournament'} - ${docType}${['pairings', 'board_cards', 'round_protocol', 'result_slips'].includes(docType) ? ` - Round ${selectedRound}` : ''}`;
+    const safeName = title.replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'tournament_report';
+    const htmlDoc = buildStandalonePrintableHtml(title, sheet.innerHTML);
+    safeDownloadBlob(new Blob([htmlDoc], { type: 'text/html;charset=utf-8' }), `${safeName}.html`, {
       onError: message => setPrintError(message),
     });
   };
@@ -70,9 +92,9 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div className="cp-print-modal-overlay fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
       {/* Modal Box */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-5xl my-auto flex flex-col max-h-[92vh] overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-150">
+      <div className="cp-print-modal-box bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-5xl my-auto flex flex-col max-h-[92vh] overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-150">
         
         {/* Top Controls Toolbar (Hidden in Print) */}
         <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 no-print">
@@ -110,6 +132,15 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
                 </select>
               </div>
             )}
+
+            <button
+              onClick={handleSaveHtml}
+              className="px-3 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5 transition"
+              title="Download a standalone printable HTML file (works even if browser printing is blocked)"
+            >
+              <FileText className="w-4 h-4" />
+              <span>Save HTML</span>
+            </button>
 
             <button
               onClick={handlePrint}
@@ -160,8 +191,8 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
         </div>
 
         {/* Printable View Area (Optimized for Paper & On-Screen Sheet) */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-200/60 print:bg-white print:p-0 print:m-0">
-          <div className="bg-white border border-slate-300 print:border-none shadow-md print:shadow-none rounded-xl print:rounded-none max-w-4xl mx-auto p-6 sm:p-10 text-slate-900 min-h-[600px]">
+        <div className="cp-print-modal-scroll flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-200/60 print:bg-white print:p-0 print:m-0">
+          <div ref={sheetRef} className="bg-white border border-slate-300 print:border-none shadow-md print:shadow-none rounded-xl print:rounded-none max-w-4xl mx-auto p-6 sm:p-10 text-slate-900 min-h-[600px]">
 
             {/* Document Common Header */}
             <div className="border-b-2 border-slate-800 pb-3 mb-6">
@@ -715,6 +746,14 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
           </span>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={handleSaveHtml}
+              className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-lg font-bold shadow-xs flex items-center gap-1.5 transition"
+              title="Download a standalone printable HTML file (works even if browser printing is blocked)"
+            >
+              <FileText className="w-4 h-4" />
+              <span>Save HTML</span>
+            </button>
             <button
               onClick={handlePrint}
               disabled={isPrinting}

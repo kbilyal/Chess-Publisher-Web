@@ -6,7 +6,13 @@
 
   function read(db, storeName, key) {
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction(storeName, 'readonly');
+      let transaction;
+      try {
+        transaction = db.transaction(storeName, 'readonly');
+      } catch (error) {
+        reject(error);
+        return;
+      }
       const store = transaction.objectStore(storeName);
       const header = store.get(key);
       let snapshot;
@@ -48,7 +54,13 @@
     const { rows, ...metadata } = snapshot;
     const fideChunkCount = Math.ceil(rows.length / rowsPerRecord);
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction(storeName, 'readwrite');
+      let transaction;
+      try {
+        transaction = db.transaction(storeName, 'readwrite');
+      } catch (error) {
+        reject(error);
+        return;
+      }
       const store = transaction.objectStore(storeName);
       let settled = false;
       const fail = error => {

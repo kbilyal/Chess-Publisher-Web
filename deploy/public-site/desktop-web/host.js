@@ -6,6 +6,45 @@
   const ARBITER_COMPANION_URL = 'https://web.chess-publisher.org/';
   const apiBase = String(window.CP_API_BASE || 'https://api.chess-publisher.org').trim().replace(/\/+$/, '');
 
+  function timeoutSignal(ms) {
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      return AbortSignal.timeout(ms);
+    }
+    if (typeof AbortController === 'function') {
+      const controller = new AbortController();
+      setTimeout(() => {
+        try { controller.abort(new DOMException('The operation timed out.', 'TimeoutError')); }
+        catch { controller.abort(); }
+      }, ms);
+      return controller.signal;
+    }
+    return undefined;
+  }
+
+  function isIOSWebKitDevice() {
+    const ua = String(navigator?.userAgent || '');
+    return /(iPad|iPhone|iPod)/i.test(ua) || (navigator?.platform === 'MacIntel' && Number(navigator?.maxTouchPoints || 0) > 1);
+  }
+
+  function copyTextFallback(value) {
+    let textarea = null;
+    try {
+      textarea = document.createElement('textarea');
+      textarea.value = String(value ?? '');
+      textarea.setAttribute('readonly', 'true');
+      textarea.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      textarea.setSelectionRange(0, textarea.value.length);
+      return Boolean(typeof document.execCommand === 'function' && document.execCommand('copy'));
+    } catch {
+      return false;
+    } finally {
+      try { textarea?.remove(); } catch {}
+    }
+  }
+
   let session;
   try { session = JSON.parse(sessionStorage.getItem(sessionKey) || 'null'); } catch {}
 
@@ -29,15 +68,33 @@
   window.cpWebAutoSaveSyncEnabled = () => window.cpAutoSaveSync?.isEnabled(window.cpWebAutoSaveSyncScope) !== false;
 
   const namespace = allowed ? `cp-desktop-web:${session.scope}:` : '';
+  const memoryFallback = new Map();
   window.cpWebStorage = allowed ? {
-    getItem: key => localStorage.getItem(namespace + key),
-    setItem: (key, value) => localStorage.setItem(namespace + key, value),
-    removeItem: key => localStorage.removeItem(namespace + key)
+    getItem: key => {
+      const fullKey = namespace + key;
+      try { return localStorage.getItem(fullKey); }
+      catch { return memoryFallback.has(fullKey) ? memoryFallback.get(fullKey) : null; }
+    },
+    setItem: (key, value) => {
+      const fullKey = namespace + key;
+      const str = String(value);
+      try { localStorage.setItem(fullKey, str); }
+      catch { memoryFallback.set(fullKey, str); }
+    },
+    removeItem: key => {
+      const fullKey = namespace + key;
+      memoryFallback.delete(fullKey);
+      try { localStorage.removeItem(fullKey); }
+      catch {}
+    }
   } : {
     getItem: () => null,
     setItem: () => {},
     removeItem: () => {}
   };
+  if (allowed) {
+    try { navigator.storage?.persist?.().catch?.(() => {}); } catch {}
+  }
   window.cpWebDatabase = allowed ? {
     open: (name, ...args) => indexedDB.open(namespace + name, ...args),
     deleteDatabase: name => indexedDB.deleteDatabase(namespace + name)
@@ -160,10 +217,10 @@
     const expectedOrganizer = session.user?.organizerId;
 
     function withDefaultTimeout(signal, ms) {
-      if (typeof AbortSignal === 'undefined' || typeof AbortSignal.timeout !== 'function') return signal;
-      const timeoutSignal = AbortSignal.timeout(ms);
-      if (!signal) return timeoutSignal;
-      if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeoutSignal]);
+      const timeout = timeoutSignal(ms);
+      if (!timeout) return signal;
+      if (!signal) return timeout;
+      if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
       return signal;
     }
 
@@ -933,8 +990,12 @@
         await navigator.clipboard.writeText(linkInput.value);
         statusLine.textContent = 'Guest Arbiter link copied.';
       } catch {
-        linkInput.select();
-        statusLine.textContent = 'Select and copy the Guest Arbiter link above.';
+        if (copyTextFallback(linkInput.value)) {
+          statusLine.textContent = 'Guest Arbiter link copied.';
+        } else {
+          linkInput.select();
+          statusLine.textContent = 'Select and copy the Guest Arbiter link above.';
+        }
       }
     });
     linkRow.append(linkInput, copyBtn);
@@ -1205,7 +1266,7 @@
             credentials: 'include',
             redirect: 'error',
             cache: 'no-store',
-            signal: AbortSignal.timeout(8000)
+            ...(timeoutSignal(8000) ? { signal: timeoutSignal(8000) } : {})
           });
           if (!res.ok || (await res.json())?.ok !== true) throw new Error('Sign-out was not confirmed.');
         } catch {
@@ -1427,7 +1488,7 @@
           headers: { Accept: 'application/json' },
           credentials: 'include',
           cache: 'no-store',
-          signal: AbortSignal.timeout(5000)
+          ...(timeoutSignal(5000) ? { signal: timeoutSignal(5000) } : {})
         }).then(async res => {
           const data = res.ok ? await res.json().catch(() => null) : null;
           const user = data?.user;
@@ -1448,6 +1509,13 @@
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') void verifyAccount();
       });
+    }
+    // iOS/iPadOS Files & iCloud Drive gray out custom extensions (.trf, .trfx, .tunx, .bak).
+    // Remove restrictive accept filters only on iOS/iPadOS while preserving parser validation.
+    if (isIOSWebKitDevice()) {
+      for (const id of ['fileImportTournamentInput', 'fileImportPlayersInput', 'tournamentImportFile', 'trfResultsImportFile', 'tunxTemplateInput', 'backupInput']) {
+        document.getElementById(id)?.removeAttribute('accept');
+      }
     }
     const menu = document.querySelector('#classicMenuBar');
     if (menu) renderUserMenu(menu);

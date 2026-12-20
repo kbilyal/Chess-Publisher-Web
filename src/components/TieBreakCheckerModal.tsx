@@ -5,6 +5,7 @@ import {
   TieBreakDiagnosticIssue,
   runTieBreakIntegrityCheck
 } from '../engine/tiebreakChecker';
+import { safeCopyText } from '../utils/safePrint';
 import {
   X,
   ShieldCheck,
@@ -78,7 +79,8 @@ export const TieBreakCheckerModal: React.FC<TieBreakCheckerModalProps> = ({
       lines.push('', 'No violations or mathematical discrepancies found.');
     }
 
-    navigator.clipboard.writeText(lines.join('\n')).then(() => {
+    void safeCopyText(lines.join('\n')).then(ok => {
+      if (!ok) return;
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });

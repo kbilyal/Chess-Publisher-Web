@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Tournament, PlayerRoundState } from '../types';
 import { calculateTournamentStandings, calculateSpecialPrizes, getStandingTieBreakValue } from '../engine/tiebreaks';
 import { formatScore, formatStandingRank, formatTieBreakValue } from '../engine/scoreFormat';
+import { triggerSafePrint } from '../utils/safePrint';
 import { runTieBreakIntegrityCheck } from '../engine/tiebreakChecker';
 import { getFederationFlag } from '../data/initialData';
 import { 
@@ -128,7 +129,7 @@ export const StandingsTab: React.FC<StandingsTabProps> = ({
             </button>
 
             <button
-              onClick={() => onOpenPrintModal ? onOpenPrintModal('standings') : window.print()}
+              onClick={() => onOpenPrintModal ? onOpenPrintModal('standings') : triggerSafePrint({ label: 'standings' })}
               className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-sm"
               title="Print official tournament standings table"
             >

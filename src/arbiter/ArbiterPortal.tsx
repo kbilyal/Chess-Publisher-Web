@@ -321,14 +321,34 @@ export const ArbiterPortal: React.FC = () => {
       if (sessionTokenRef.current) void loadTournament(sessionTokenRef.current, true).catch(() => undefined);
     };
     const onOffline = () => setOnline(false);
+    const onWake = () => {
+      if (document.visibilityState === 'hidden') return;
+      pollFailuresRef.current = 0;
+      nextPollAtRef.current = 0;
+      if (sessionTokenRef.current) void loadTournament(sessionTokenRef.current, true).catch(() => undefined);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) onWake();
+    };
+    const onPageHide = () => {
+      if (!accessCode) return;
+      const area = typeof sessionStorage !== 'undefined' ? sessionStorage : undefined;
+      if (Object.keys(drafts).length) safeWriteStorage(area, draftsStorageKey, JSON.stringify(drafts));
+    };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onWake);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onWake);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [accessCode, drafts, draftsStorageKey]);
 
   useEffect(() => {
     if (!sessionToken) return;

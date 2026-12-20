@@ -22,6 +22,21 @@ const loginTournamentsList = document.querySelector('#login-tournaments-list');
 const accountChanges = typeof BroadcastChannel === 'function'
   ? new BroadcastChannel('cp.desktop-web.google-session') : null;
 
+function timeoutSignal(ms) {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(ms);
+  }
+  if (typeof AbortController === 'function') {
+    const controller = new AbortController();
+    setTimeout(() => {
+      try { controller.abort(new DOMException('The operation timed out.', 'TimeoutError')); }
+      catch { controller.abort(); }
+    }, ms);
+    return controller.signal;
+  }
+  return undefined;
+}
+
 async function sha256Hex(value) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(value)));
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -33,17 +48,21 @@ async function persistCookieSession(user) {
     throw new Error('Invalid user profile');
   }
   const scope = await sha256Hex(identity);
-  sessionStorage.setItem('cp.desktop-web.session', JSON.stringify({
-    authMode: 'cookie',
-    scope,
-    user: {
-      id: String(user.id || ''),
-      email: user.email ? String(user.email) : '',
-      name: user.name ? String(user.name) : '',
-      avatarUrl: user.avatarUrl ? String(user.avatarUrl) : '',
-      organizerId: String(user.organizerId || '')
-    }
-  }));
+  try {
+    sessionStorage.setItem('cp.desktop-web.session', JSON.stringify({
+      authMode: 'cookie',
+      scope,
+      user: {
+        id: String(user.id || ''),
+        email: user.email ? String(user.email) : '',
+        name: user.name ? String(user.name) : '',
+        avatarUrl: user.avatarUrl ? String(user.avatarUrl) : '',
+        organizerId: String(user.organizerId || '')
+      }
+    }));
+  } catch {
+    throw new Error('Browser storage is unavailable. Allow website storage in Safari settings and try again.');
+  }
 }
 
 function workspaceTargetUrl(path = './workspace.html') {
@@ -73,7 +92,7 @@ async function handleGoogleCredential(response) {
       redirect: 'error',
       cache: 'no-store',
       body: JSON.stringify({ credential }),
-      signal: AbortSignal.timeout(10000)
+      signal: timeoutSignal(10000)
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || data?.ok !== true || !data?.user || typeof data.user !== 'object' || Array.isArray(data.user) || !data.user.id) {
@@ -96,7 +115,7 @@ async function loadMyTournamentsOnLogin(organizerId) {
       credentials: 'include',
       redirect: 'error',
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000)
+      signal: timeoutSignal(8000)
     });
     if (!res.ok) throw new Error('Could not load this organizer workspace.');
     const data = await res.json();
@@ -141,7 +160,7 @@ function showSignedInPanel(user) {
   accountChanges?.addEventListener('message', ({ data }) => {
     if (data?.id !== user.id || data?.organizerId !== user.organizerId) {
       signedInPanel.hidden = true;
-      sessionStorage.removeItem('cp.desktop-web.session');
+      try { sessionStorage.removeItem('cp.desktop-web.session'); } catch {}
       location.reload();
     }
   });
@@ -157,7 +176,7 @@ function showSignedInPanel(user) {
         credentials: 'include',
         redirect: 'error',
         cache: 'no-store',
-        signal: AbortSignal.timeout(8000)
+        signal: timeoutSignal(8000)
       });
       if (!res.ok || (await res.json())?.ok !== true) throw new Error('Sign-out was not confirmed.');
     } catch {
@@ -168,7 +187,7 @@ function showSignedInPanel(user) {
       accountLogoutBtn.disabled = false;
       return;
     }
-    sessionStorage.removeItem('cp.desktop-web.session');
+    try { sessionStorage.removeItem('cp.desktop-web.session'); } catch {}
     accountChanges?.postMessage(null);
     try { window.google?.accounts?.id?.disableAutoSelect?.(); } catch {}
     location.replace('./');
@@ -188,7 +207,7 @@ async function resolveGoogleClientId() {
       credentials: 'omit',
       redirect: 'error',
       cache: 'no-store',
-      signal: AbortSignal.timeout(5000)
+      signal: timeoutSignal(5000)
     });
     const data = res.ok ? await res.json().catch(() => null) : null;
     return String(data?.googleClientId || '').trim();
@@ -207,7 +226,7 @@ async function initGoogleSignIn() {
       credentials: 'include',
       redirect: 'error',
       cache: 'no-store',
-      signal: AbortSignal.timeout(5000)
+      signal: timeoutSignal(5000)
     });
     if (meRes.ok) {
       const me = await meRes.json().catch(() => null);

@@ -17,8 +17,8 @@
   const MAX_TELEMETRY_ENTRIES = 50;
   const TABLE_CHUNK_THRESHOLD = 100;
   const TABLE_CHUNK_SIZE = 50;
-  const SAFARI_PRINT_CLOSE_DELAY_MS = 1500;
-  const PRINT_UNLOCK_FALLBACK_MS = 2500;
+  const PRINT_UNLOCK_FALLBACK_MS = 120000;
+  const SAFARI_POST_PRINT_ARM_DELAY_MS = 600;
   const MAX_EXPORT_BYTES = 25 * 1024 * 1024;
   let sharedMeasureCanvas = null;
 
@@ -41,9 +41,48 @@
     }
     const ua = String(navigator?.userAgent || '');
     if (!ua) return false;
-    const isIOSWebKit = /(iPad|iPhone|iPod)/i.test(ua) && /AppleWebKit/i.test(ua) && !/(CriOS|FxiOS|EdgiOS|OPiOS)/i.test(ua);
-    const isDesktopSafari = /Safari/i.test(ua) && !/(Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS)/i.test(ua);
-    return isIOSWebKit || isDesktopSafari;
+    const isOtherBrowser = /(Chrome|Chromium|CriOS|Edg|EdgiOS|OPR|OPiOS|Firefox|FxiOS)/i.test(ua);
+    const isIOSWebKit = /(iPad|iPhone|iPod)/i.test(ua) && /AppleWebKit/i.test(ua) && !isOtherBrowser;
+    const isIPadDesktopUA = navigator?.platform === 'MacIntel' && Number(navigator?.maxTouchPoints || 0) > 1 && /AppleWebKit/i.test(ua) && !isOtherBrowser;
+    const isDesktopSafari = /Safari/i.test(ua) && !isOtherBrowser;
+    return isIOSWebKit || isIPadDesktopUA || isDesktopSafari;
+  }
+
+  function safeHtmlFilename(name) {
+    const cleaned = String(name || 'report')
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 140);
+    return (cleaned || 'report') + '.html';
+  }
+
+  function downloadBlobFallback(blob, filename) {
+    if (typeof cpSafeDownloadBlob === 'function') {
+      return cpSafeDownloadBlob(blob, filename);
+    }
+    let url = '';
+    let link = null;
+    try {
+      url = URL.createObjectURL(blob);
+      link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      const capturedUrl = url;
+      const capturedLink = link;
+      setTimeout(() => {
+        try { capturedLink.remove(); } catch {}
+        try { URL.revokeObjectURL(capturedUrl); } catch {}
+      }, 60000);
+      return true;
+    } catch {
+      try { link?.remove(); } catch {}
+      if (url) try { URL.revokeObjectURL(url); } catch {}
+      return false;
+    }
   }
 
   function recordTelemetry(entry) {
@@ -351,83 +390,197 @@
     try { localStorage.setItem('cp.print.fields.' + key, JSON.stringify(fields)); } catch {}
   }
 
-  function printViaSafariWindow(markup, filename, pageLabel, layout) {
-    let printWin = null;
-    try {
-      printWin = window.open('', '_blank');
-    } catch {
-      return null;
-    }
-    if (!printWin || !printWin.document) return null;
+  function buildStandalonePrintableHtml(markup, filename, pageLabel, layout = null) {
     const pageBody = buildPageCssBody(layout, pageLabel);
     const orientation = layout?.orientation === 'landscape' ? 'landscape' : 'portrait';
-    const doc = printWin.document;
-    try {
-      doc.open();
-      doc.write(`<!doctype html>
+    const safeDensity = ['compact', 'standard', 'large'].includes(layout?.density) ? layout.density : 'standard';
+    const pageWidth = orientation === 'landscape' ? '297mm' : '210mm';
+    const safeTitle = html(filename || 'Chess-Publisher Report');
+    const safeLabel = html(pageLabel || filename || 'Chess-Publisher');
+    return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${html(filename)}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${safeTitle}</title>
 <style>
   @page { ${pageBody} }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: #fff; color: #000; font: 11pt/1.15 Calibri, Arial, sans-serif; }
-  .cp-exact-tournament, .cp-pdf-tournament { font-size: 9pt; margin: 0 0 8px; }
-  .cp-exact-report-title, h1 { font-size: 12pt; font-weight: 700; margin: 0 0 8px; }
-  h2 { font-size: 11pt; font-weight: 700; margin: 10px 0 4px; break-after: avoid-page; }
-  .cp-pdf-prize-note { font-size: 9pt; margin: 0 0 4px; break-after: avoid-page; }
-  table { border-collapse: collapse; width: 100%; font-size: inherit; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    color: #000;
+    font: 11pt/1.15 Calibri, Arial, sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .cp-standalone-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 16px;
+    background: #f1f5f9;
+    border-bottom: 1px solid #cbd5e1;
+    font: 13px/1.3 system-ui, -apple-system, sans-serif;
+    color: #0f172a;
+  }
+  .cp-standalone-toolbar-actions { display: flex; gap: 8px; }
+  .cp-standalone-btn {
+    min-height: 36px;
+    padding: 6px 14px;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #0f172a;
+    font: 600 13px/1 system-ui, -apple-system, sans-serif;
+    cursor: pointer;
+  }
+  .cp-standalone-btn-primary {
+    background: #175d9e;
+    border-color: #175d9e;
+    color: #fff;
+  }
+  .cp-standalone-sheet {
+    margin: 0 auto;
+    padding: 11mm 12mm 15mm;
+    max-width: ${pageWidth};
+    background: #fff;
+  }
+  .cp-print-layout {
+    --cp-print-size: 11pt;
+    --cp-print-meta-size: 9pt;
+    --cp-print-row-padding: 2px;
+    font-size: var(--cp-print-size);
+    max-width: 100%;
+  }
+  .cp-print-layout[data-density="compact"] { --cp-print-size: 9pt; --cp-print-meta-size: 8pt; --cp-print-row-padding: 1px; }
+  .cp-print-layout[data-density="large"] { --cp-print-size: 13pt; --cp-print-meta-size: 10pt; --cp-print-row-padding: 4px; }
+  .cp-pdf-report, .cp-exact-report { color: #000; background: #fff; font: var(--cp-print-size, 11pt)/1.12 Calibri, Arial, sans-serif; text-align: left; }
+  .cp-pdf-report-header, .cp-pdf-pairings-header { border: 0; padding: 0; margin: 0 0 12px; break-inside: avoid-page; break-after: avoid-page; }
+  .cp-pdf-tournament, .cp-exact-tournament { color: #000; font: 400 9pt/1.2 Calibri, Arial, sans-serif; margin: 0 0 10px; white-space: normal; overflow-wrap: anywhere; }
+  .cp-exact-report-title, h1 { color: #000; font: 700 12pt/1.2 Calibri, Arial, sans-serif; margin: 0 0 8px; }
+  h2 { color: #000; font: 700 11pt/1.2 Calibri, Arial, sans-serif; margin: 10px 0 4px; break-after: avoid-page; }
+  .cp-pdf-report-facts, .cp-pdf-round-details dt, .cp-pdf-round-details dd, .cp-pdf-round-summary, .cp-pdf-round-summary strong {
+    color: #000; font-size: 9pt; font-weight: 400;
+  }
+  .cp-pdf-report-facts, .cp-pdf-round-details, .cp-pdf-round-summary { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; }
+  .cp-pdf-round-details dt { font-weight: 600; }
+  .cp-pdf-round-details dd { margin: 0; }
+  .cp-pdf-pairings-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .cp-pdf-round-card { display: grid; place-items: center; flex: none; min-width: 46px; padding: 3px 8px; border: 1px solid #b7b7b7; background: #fff; color: #000; }
+  .cp-pdf-round-card span { font-size: 9pt; font-weight: 700; }
+  .cp-pdf-round-card strong { font-size: 15pt; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .cp-pdf-table, .cp-exact-table, .design-player-table, .print-table {
+    border-collapse: collapse; width: 100%; max-width: 100%; margin: 0; background: #fff;
+    font-size: var(--cp-print-size, 11pt); line-height: 1.08;
+  }
+  .cp-pdf-table, .cp-pdf-pairings { table-layout: fixed; }
+  .cp-standings-pdf-report .cp-exact-table, .cp-pdf-prize-table, .design-player-table { table-layout: auto; }
+  th, td {
+    box-sizing: border-box;
+    border: 1px solid #b7b7b7;
+    padding: var(--cp-print-row-padding, 2px) 4px;
+    background: #fff;
+    color: #000;
+    text-align: left;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  th { background: #f2f2f2; font-weight: 700; }
   thead { display: table-header-group; }
   tr { break-inside: avoid-page; page-break-inside: avoid; }
-  th, td { border: 1px solid #b7b7b7; padding: 2px 4px; text-align: left; vertical-align: middle; font-variant-numeric: tabular-nums; }
-  th { background: #f2f2f2; font-weight: 700; }
-  .x-num, .x-center, .x-sno, .x-rating, .x-fed, .x-points, .cp-pdf-sno, .cp-pdf-rank, .cp-pdf-rating, .cp-pdf-fed, .cp-pdf-result, .cp-pdf-tb { white-space: nowrap; text-align: center; }
-  .final-txt-pre { font: var(--cp-txt-font, 9pt)/1.25 "Courier New", Consolas, monospace; margin: 0; white-space: pre; }
+  .cp-pdf-sno, .cp-pdf-board { width: 8%; text-align: center; }
+  .cp-pdf-rank, .cp-pdf-rating, .cp-pdf-fed, .cp-pdf-result, .cp-pdf-tb, .x-num, .x-center, .x-sno, .x-rating, .x-fed, .x-points {
+    white-space: nowrap; text-align: center;
+  }
+  .cp-pdf-prize-table .cp-pdf-sno, .cp-pdf-prize-table .cp-pdf-rank, .cp-pdf-prize-table .cp-pdf-rating, .cp-pdf-prize-table .cp-pdf-fed, .cp-pdf-prize-table .cp-pdf-result, .cp-pdf-prize-table .cp-pdf-tb {
+    width: auto;
+  }
+  .cp-pdf-player-notice th, .cp-pdf-player-notice td { width: auto; padding-inline: 3px; line-height: 1.18; }
+  .cp-pdf-player-notice .cp-notice-name { text-align: left; overflow-wrap: anywhere; }
+  .cp-pdf-player-notice .cp-pdf-board, .cp-pdf-player-notice .cp-notice-name .cp-pdf-player-name { font-weight: 700; }
+  .cp-pdf-player-notice .cp-pdf-name-fit { display: block; white-space: nowrap; overflow-wrap: normal; }
+  .cp-pdf-player-meta { display: flex; flex-wrap: wrap; gap: 1px 5px; margin-top: 1px; font-size: var(--cp-print-meta-size, 9pt); color: #000; }
+  .cp-pdf-piece { display: none; }
+  .cp-pdf-no-opponent { font-style: italic; }
+  .cp-pdf-score-box { display: inline-block; width: min(100%, 23mm); height: 5mm; border: 1px solid #888; background: #fff; vertical-align: middle; }
+  .cp-pdf-sign-off { margin-top: 15px; border: 1px solid #aebfc9; padding: 9px 13px 10px; break-inside: avoid-page; break-before: avoid-page; }
+  .cp-pdf-sign-off h2 { margin: 0; font: 700 11pt/1.3 Calibri, Arial, sans-serif; }
+  .cp-pdf-sign-off-fields { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 15px; }
+  .cp-pdf-sign-off-fields span { border-top: 1px solid #7e929e; margin-top: 21px; padding-top: 3px; font-size: 9pt; color: #000; }
+  .cp-pdf-bold .cp-pdf-table td, .cp-pdf-bold .cp-pdf-table th, .cp-pdf-bold .cp-pdf-player-name, .cp-pdf-bold .cp-pdf-title-tag { font-weight: 700; }
+  .cp-pdf-prize-group { margin: 0 0 12px; break-inside: auto; }
+  .cp-pdf-prize-note { margin: 0 0 4px; font: 9pt/1.25 Calibri, Arial, sans-serif; background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; padding: 4px 6px; break-after: avoid-page; }
+  .cp-legacy-print-document { max-width: 100%; overflow-wrap: anywhere; }
+  .cp-legacy-print-document .design-hero { padding: 8px 0; border-bottom: 1px solid #999; margin-bottom: 10px; }
+  .cp-legacy-print-document .design-hero-title { font-size: 14pt; font-weight: 700; }
+  .cp-legacy-print-document .design-hero-sub { font-size: 11pt; }
+  .cp-legacy-print-document .design-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .cp-legacy-print-document .design-badge { border: 1px solid #bbb; border-radius: 10px; padding: 2px 7px; font-size: 9pt; }
+  .cp-legacy-print-document .print-kv { display: grid; grid-template-columns: minmax(0, 34%) minmax(0, 1fr); gap: 4px 8px; }
+  .cp-legacy-print-document .print-kv > div { min-width: 0; overflow-wrap: anywhere; }
+  .cp-legacy-print-document .design-section-title { font-size: 12pt; font-weight: 700; border-bottom: 1px solid #aaa; margin: 12px 0 6px; padding-bottom: 3px; break-after: avoid-page; }
+  .cp-legacy-print-document .print-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .final-txt-pre { font: var(--cp-txt-font, 9pt)/1.25 "Courier New", Consolas, monospace; margin: 0; white-space: pre; tab-size: 4; }
   .final-txt-pre.cp-txt-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .cp-print-layout[data-density="compact"] { font-size: 9pt; }
-  .cp-print-layout[data-density="large"] { font-size: 13pt; }
-  @media screen { body { padding: 12mm; max-width: ${orientation === 'landscape' ? '297mm' : '210mm'}; margin-inline: auto; } }
+  @media screen {
+    body { background: #e2e8f0; }
+    .cp-standalone-sheet { margin: 16px auto; box-shadow: 0 2px 14px rgba(15, 23, 42, 0.14); }
+  }
+  @media print {
+    .cp-standalone-toolbar { display: none !important; }
+    html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+    .cp-standalone-sheet { margin: 0 !important; padding: 0 !important; max-width: none !important; box-shadow: none !important; }
+  }
 </style>
 </head>
-<body>${markup}</body>
-</html>`);
+<body>
+  <div class="cp-standalone-toolbar">
+    <span><strong>${safeLabel}</strong> — Choose &ldquo;Save as PDF&rdquo; or a printer in the print dialog.</span>
+    <div class="cp-standalone-toolbar-actions">
+      <button type="button" class="cp-standalone-btn cp-standalone-btn-primary" onclick="window.print()">Print / Save as PDF</button>
+      <button type="button" class="cp-standalone-btn" onclick="window.close()">Close</button>
+    </div>
+  </div>
+  <main class="cp-standalone-sheet" data-density="${safeDensity}">${markup}</main>
+</body>
+</html>`;
+  }
+
+  function openStandalonePrintView(markup, filename, pageLabel, layout = null) {
+    let viewWin = null;
+    try {
+      viewWin = window.open('', '_blank');
+    } catch {
+      return false;
+    }
+    if (!viewWin || !viewWin.document) return false;
+    try {
+      const doc = viewWin.document;
+      doc.open();
+      doc.write(buildStandalonePrintableHtml(markup, filename, pageLabel, layout));
       doc.close();
-      let closed = false;
-      const closeLater = () => {
-        if (closed) return;
-        closed = true;
-        setTimeout(() => {
-          try { if (!printWin.closed) printWin.close(); } catch {}
-        }, SAFARI_PRINT_CLOSE_DELAY_MS);
-      };
-      try { printWin.addEventListener('afterprint', closeLater, { once: true }); } catch {}
-      recordTelemetry({ action: 'print', status: 'started', label: filename, mode: 'safari-isolated-window' });
-      printWin.focus();
-      printWin.print();
-      recordTelemetry({ action: 'print', status: 'completed', label: filename, mode: 'safari-isolated-window' });
-      setTimeout(closeLater, PRINT_UNLOCK_FALLBACK_MS + SAFARI_PRINT_CLOSE_DELAY_MS);
-      return () => {
-        try { if (!printWin.closed) printWin.close(); } catch {}
-      };
+      try { viewWin.opener = null; } catch {}
+      try { viewWin.focus(); } catch {}
+      recordTelemetry({ action: 'print', status: 'opened-standalone', label: filename, mode: 'standalone-printable-page' });
+      return true;
     } catch (error) {
-      try { if (!printWin.closed) printWin.close(); } catch {}
-      recordTelemetry({ action: 'print', status: 'error', label: filename, mode: 'safari-isolated-window', error: error?.message || String(error) });
-      return null;
+      try { if (!viewWin.closed) viewWin.close(); } catch {}
+      recordTelemetry({ action: 'print', status: 'error', label: filename, mode: 'standalone-printable-page', error: error?.message || String(error) });
+      return false;
     }
   }
 
   function printReport(markup, filename, pageLabel, layout = null, hooks = {}) {
-    const mode = isSafariWebKit() ? 'safari-isolated-window' : 'standard-inline';
-    if (isSafariWebKit()) {
-      const safariCleanup = printViaSafariWindow(markup, filename, pageLabel, layout);
-      if (safariCleanup) {
-        hooks.onDone?.();
-        return safariCleanup;
-      }
-      // Popup blocked or standalone iOS PWA: fall back to clean print-stylesheet view.
-      recordTelemetry({ action: 'print', status: 'fallback', label: filename, mode: 'safari-print-stylesheet-fallback' });
-    }
+    const safari = isSafariWebKit();
+    const mode = safari ? 'safari-inline-print' : 'standard-inline';
     const root = document.getElementById('screenPrintReport');
     const pageStyle = document.documentElement.style;
     const pageLabelKey = '--cp-pdf-page-label';
@@ -438,10 +591,26 @@
     const originalTitle = document.title;
     const previousMarkup = [...root.childNodes];
     let restored = false;
+    let fallbackTimer = null;
+    let armTimer = null;
+    const removeSafariFallbackListeners = () => {
+      window.removeEventListener('focus', restore);
+      window.removeEventListener('pointerdown', restore);
+      window.removeEventListener('keydown', restore);
+    };
     const restore = () => {
       if (restored) return;
       restored = true;
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      if (armTimer !== null) {
+        clearTimeout(armTimer);
+        armTimer = null;
+      }
       window.removeEventListener('afterprint', restore);
+      removeSafariFallbackListeners();
       document.documentElement.classList.remove('cp-printing-active');
       document.body.classList.remove('cp-printing-active');
       root.replaceChildren(...previousMarkup);
@@ -452,6 +621,7 @@
       hooks.onDone?.();
     };
     hooks.onBeforeInlinePrint?.();
+    try { document.activeElement?.blur?.(); } catch {}
     root.innerHTML = markup;
     document.title = filename;
     document.documentElement.classList.add('cp-printing-active');
@@ -469,14 +639,26 @@
     }
     void root.offsetHeight;
     window.addEventListener('afterprint', restore, { once: true });
+    if (safari) {
+      // Some Safari/WebKit versions omit afterprint when canceling or finishing Print.
+      // Arm post-sheet recovery only after the native print UI has had time to take focus.
+      armTimer = setTimeout(() => {
+        armTimer = null;
+        if (restored) return;
+        window.addEventListener('focus', restore, { once: true });
+        window.addEventListener('pointerdown', restore, { once: true });
+        window.addEventListener('keydown', restore, { once: true });
+      }, SAFARI_POST_PRINT_ARM_DELAY_MS);
+    }
+    fallbackTimer = setTimeout(restore, PRINT_UNLOCK_FALLBACK_MS);
     try {
-      recordTelemetry({ action: 'print', status: 'started', label: filename, mode: isSafariWebKit() ? 'safari-print-stylesheet-fallback' : mode });
+      recordTelemetry({ action: 'print', status: 'started', label: filename, mode });
       window.print();
-      recordTelemetry({ action: 'print', status: 'completed', label: filename, mode: isSafariWebKit() ? 'safari-print-stylesheet-fallback' : mode });
+      recordTelemetry({ action: 'print', status: 'completed', label: filename, mode });
       return restore;
     } catch (error) {
       restore();
-      recordTelemetry({ action: 'print', status: 'error', label: filename, error: error?.message || String(error) });
+      recordTelemetry({ action: 'print', status: 'error', label: filename, mode, error: error?.message || String(error) });
       throw error;
     }
   }
@@ -548,7 +730,7 @@
             <label class="cp-pdf-select">Text size<select data-layout="density" aria-label="Text size"><option value="compact">Compact · 9 pt</option><option value="standard">Standard · 11 pt</option><option value="large">Large · 13 pt</option></select></label>
             <label class="cp-pdf-page-numbers"><input type="checkbox" data-layout="pageNumbers" aria-label="Page numbers"> Page numbers</label>
           </fieldset>`}
-          ${(isStandings || isPlayers || isParticipants) ? `<fieldset><legend>Report fields</legend><div class="cp-pdf-fields"><label><input type="checkbox" name="ageCategory"> Age category</label></div><p class="cp-age-category-help">Uses the age groups and youth cutoff in Special Prizes. Uncertain dates are marked Unknown.</p></fieldset>` : ''}
+          ${(isStandings || isPlayers || isParticipants) ? `<fieldset><legend>Report fields</legend><div class="cp-pdf-fields"><label><input type="checkbox" name="ageCategory"> Age category</label></div><p class="cp-age-category-help">Uses the tournament year and configured Special Prizes age groups. Unknown birth years are marked.</p></fieldset>` : ''}
           ${noSettings ? '' : `
           <fieldset><legend>Preset</legend>
             <div class="cp-pdf-presets">${presets.map(([key, label]) =>
@@ -572,12 +754,12 @@
           <div class="cp-pdf-preview-scroll" tabindex="0" aria-label="Report content"><div class="cp-pdf-paper${isTxt ? ' cp-txt-paper' : ''}"></div></div>
         </section>
       </div>
+      <div class="cp-pdf-error" data-export-error role="alert" hidden></div>
       <footer class="cp-pdf-dialog-foot">
-        <div class="cp-pdf-error" data-export-error role="alert" hidden></div>
         ${isTxt ? '' : '<p>Choose “Save as PDF” in the print dialog.</p>'}
-        <div><button type="button" data-close>Cancel</button>
+        <div class="cp-pdf-dialog-actions"><button type="button" data-close>Cancel</button>
         ${isTxt ? '<button type="button" data-print>Print TXT</button><button type="button" data-export data-primary>Export TXT</button>'
-          : '<button type="button" data-print data-primary>Print / Save PDF</button>'}</div>
+          : '<button type="button" data-export-html>Save HTML</button><button type="button" data-print data-primary>Print / Save PDF</button>'}</div>
       </footer>`;
     const controls = [...d.querySelectorAll('[name]')];
     const layoutControls = [...d.querySelectorAll('[data-layout]')];
@@ -603,7 +785,9 @@
       });
     });
     const fitPaper = () => {
-      const zoom = Math.min(1, Math.max(1, preview.clientWidth - 24) / paper.offsetWidth);
+      if (!paper.offsetWidth || preview.clientWidth <= 24) return;
+      const rawZoom = (preview.clientWidth - 24) / paper.offsetWidth;
+      const zoom = Math.max(0.25, Math.min(1, rawZoom));
       paper.style.zoom = zoomButton.getAttribute('aria-pressed') === 'true' ? 1 : zoom;
     };
     const txtPreview = isTxt ? document.createElement('pre') : null;
@@ -688,21 +872,80 @@
       errorBox.textContent = '';
       errorBox.hidden = true;
     };
-    const actionButtons = () => [...d.querySelectorAll('[data-print], [data-export]')];
+    const actionButtons = () => [...d.querySelectorAll('[data-print], [data-export], [data-export-html]')];
     let activePrintRestore = null;
     let exportInFlight = false;
-    let unlockTimer = null;
     let suspendedForPrint = false;
+    let nativeBeforePrintCleanup = null;
     const setBusy = busy => {
       exportInFlight = busy;
       window.__cpPdfPrintInFlight = busy;
       for (const btn of actionButtons()) btn.disabled = busy;
     };
-    const finishPrintSession = () => {
-      if (unlockTimer !== null) {
-        clearTimeout(unlockTimer);
-        unlockTimer = null;
+    const currentPrintPayload = () => {
+      const reportName = isStandings ? 'Final Standings' : heading;
+      const filename = `${data.currentTournament} - ${reportName}${isPairings ? ` - Round ${round}` : ''}`;
+      const layout = readLayout();
+      if (txtPreview) {
+        const safeDensity = ['compact', 'standard', 'large'].includes(layout.density) ? layout.density : 'standard';
+        const fit = txtFontPoints(txtPreview.textContent, layout);
+        return {
+          markup: `<div class="print-doc final-txt-print cp-print-layout" data-density="${safeDensity}"><pre class="final-txt-pre${fit.wrap ? ' cp-txt-wrap' : ''}" style="--cp-txt-font:${fit.points}pt">${html(txtPreview.textContent)}</pre></div>`,
+          filename,
+          pageLabel: `${data.currentTournament} · ${reportName}`,
+          layout,
+        };
       }
+      return {
+        markup: paper.innerHTML,
+        filename,
+        pageLabel: isPairings ? `${data.currentTournament} · Round ${round}` : `${data.currentTournament} · ${heading}`,
+        layout,
+      };
+    };
+    // Support native Cmd+P / Safari File → Print while the export preview dialog is open.
+    const handleNativeBeforePrint = () => {
+      if (exportInFlight || !d.open) return;
+      const root = document.getElementById('screenPrintReport');
+      if (!root) return;
+      const payload = currentPrintPayload();
+      const previousMarkup = [...root.childNodes];
+      const previousPageRule = document.getElementById('cpActivePrintPage');
+      const originalTitle = document.title;
+      const pageStyle = document.documentElement.style;
+      const pageLabelKey = '--cp-pdf-page-label';
+      const previousPageLabel = pageStyle.getPropertyValue(pageLabelKey);
+      const previousPagePriority = pageStyle.getPropertyPriority(pageLabelKey);
+      const pageRule = document.createElement('style');
+      root.innerHTML = payload.markup;
+      document.title = payload.filename;
+      document.documentElement.classList.add('cp-printing-active');
+      document.body.classList.add('cp-printing-active');
+      if (payload.pageLabel) pageStyle.setProperty(pageLabelKey, JSON.stringify(String(payload.pageLabel).replace(/[\r\n\f]/g, ' ')));
+      const pageBody = buildPageCssBody(payload.layout, payload.pageLabel);
+      pageRule.id = 'cpActivePrintPage';
+      pageRule.textContent = '@media print { @page { ' + pageBody + ' } @page cp-tournament-report { ' + pageBody + ' } html, body, #screenPrintReport, #screenPrintReport > .cp-print-layout { page: auto !important; } }';
+      if (previousPageRule) previousPageRule.remove();
+      document.head.append(pageRule);
+      let cleaned = false;
+      const cleanNative = () => {
+        if (cleaned) return;
+        cleaned = true;
+        window.removeEventListener('afterprint', cleanNative);
+        document.documentElement.classList.remove('cp-printing-active');
+        document.body.classList.remove('cp-printing-active');
+        root.replaceChildren(...previousMarkup);
+        document.title = originalTitle;
+        if (previousPageLabel) pageStyle.setProperty(pageLabelKey, previousPageLabel, previousPagePriority);
+        else pageStyle.removeProperty(pageLabelKey);
+        pageRule.remove();
+        nativeBeforePrintCleanup = null;
+      };
+      nativeBeforePrintCleanup = cleanNative;
+      window.addEventListener('afterprint', cleanNative, { once: true });
+    };
+    window.addEventListener('beforeprint', handleNativeBeforePrint);
+    const finishPrintSession = () => {
       if (suspendedForPrint) {
         suspendedForPrint = false;
         try {
@@ -760,12 +1003,44 @@
           recordTelemetry({ action: 'download', status: 'error', label: kind, error: error?.message || String(error) });
         }
       }
+      if (button.hasAttribute('data-export-html')) {
+        if (exportInFlight || window.__cpPdfPrintInFlight) {
+          recordTelemetry({ action: 'download', status: 'blocked-reentrant', label: kind + '-html' });
+          return;
+        }
+        clearExportError();
+        try {
+          const payload = currentPrintPayload();
+          const htmlDoc = buildStandalonePrintableHtml(payload.markup, payload.filename, payload.pageLabel, payload.layout);
+          const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+          if (blob.size > MAX_EXPORT_BYTES) {
+            const message = 'This HTML export exceeds the safe browser limit (25 MB).';
+            showExportError(message);
+            recordTelemetry({ action: 'download', status: 'error', label: kind + '-html', bytes: blob.size, error: message });
+            return;
+          }
+          setBusy(true);
+          const ok = downloadBlobFallback(blob, safeHtmlFilename(payload.filename));
+          if (!ok) {
+            showExportError('Could not download the printable HTML file. Try Print / Save PDF instead.');
+          } else {
+            recordTelemetry({ action: 'download', status: 'completed', label: kind + '-html', bytes: blob.size });
+          }
+          setBusy(false);
+        } catch (error) {
+          setBusy(false);
+          const message = 'Could not save printable HTML: ' + (error?.message || String(error));
+          showExportError(message);
+          recordTelemetry({ action: 'download', status: 'error', label: kind + '-html', error: error?.message || String(error) });
+        }
+      }
       if (button.hasAttribute('data-print')) {
         if (exportInFlight || window.__cpPdfPrintInFlight) {
           recordTelemetry({ action: 'print', status: 'blocked-reentrant', label: kind });
           return;
         }
         clearExportError();
+        nativeBeforePrintCleanup?.();
         activePrintRestore?.();
         activePrintRestore = null;
         setBusy(true);
@@ -799,23 +1074,21 @@
             savePrintLayout(kind, layout);
             activePrintRestore = printReport(paper.innerHTML, filename, pageLabel, layout, printHooks);
           }
-          unlockTimer = setTimeout(() => {
-            if (exportInFlight) finishPrintSession();
-          }, PRINT_UNLOCK_FALLBACK_MS);
         } catch (error) {
           finishPrintSession();
-          const message = 'Could not open the print / Save as PDF dialog: ' + (error?.message || String(error));
+          const detail = error?.message || String(error);
+          const message = isTxt
+            ? 'Could not open the print dialog: ' + detail + ' Use Export TXT instead.'
+            : 'Could not open the print / Save as PDF dialog: ' + detail + ' Use Save HTML to download a printable copy and open it in Safari to print or Save as PDF.';
           showExportError(message);
-          recordTelemetry({ action: 'print', status: 'error', label: filename, error: error?.message || String(error) });
+          recordTelemetry({ action: 'print', status: 'error', label: filename, error: detail });
         }
       }
     });
     d.addEventListener('close', () => {
       if (suspendedForPrint) return;
-      if (unlockTimer !== null) {
-        clearTimeout(unlockTimer);
-        unlockTimer = null;
-      }
+      window.removeEventListener('beforeprint', handleNativeBeforePrint);
+      nativeBeforePrintCleanup?.();
       activePrintRestore?.();
       activePrintRestore = null;
       setBusy(false);
@@ -849,7 +1122,9 @@
     openExport('pairings', String(target).toLowerCase() === 'txt' ? 'txt' : 'pdf');
   window.openSpecialPrizeExportDialog = (format = 'pdf') => openExport('prizes', format === 'txt' ? 'txt' : 'pdf');
   window.openStandingsTxtExportDialog = () => openExport('standings', 'txt');
-  window.printReport = kind => Object.hasOwn(reportTitles, kind) && kind !== 'participants' ? openExport(kind) : legacyPrint(kind);
+  window.printReport = kind => Object.prototype.hasOwnProperty.call(reportTitles, kind) && kind !== 'participants' ? openExport(kind) : legacyPrint(kind);
+  window.cpBuildStandalonePrintableHtml = buildStandalonePrintableHtml;
+  window.cpOpenStandalonePrintView = openStandalonePrintView;
   // Keep the original text generation, but give every legacy TXT entry
   // the same preview and safe print lifecycle. No report content is rewritten.
   window.printTextReport = (text, title) => {

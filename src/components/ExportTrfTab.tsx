@@ -12,6 +12,7 @@ import {
 } from '../engine/exportFormats';
 import { PrintDocType } from './PrintDocumentModal';
 import { TrfImportModal } from './TrfImportModal';
+import { safeCopyText } from '../utils/safePrint';
 import { 
   FileText, Download, Copy, Upload, CheckCircle2, 
   AlertTriangle, ShieldCheck, Check, Sparkles, Printer,
@@ -51,9 +52,11 @@ export const ExportTrfTab: React.FC<ExportTrfTabProps> = ({
   };
 
   const handleCopyTrf = () => {
-    navigator.clipboard.writeText(trfText);
-    setCopiedTrf(true);
-    setTimeout(() => setCopiedTrf(false), 2000);
+    void safeCopyText(trfText).then(ok => {
+      if (!ok) return;
+      setCopiedTrf(true);
+      setTimeout(() => setCopiedTrf(false), 2000);
+    });
   };
 
   const handleDownloadPgn = () => {
@@ -63,9 +66,11 @@ export const ExportTrfTab: React.FC<ExportTrfTabProps> = ({
 
   const handleCopyPgn = () => {
     const pgn = generatePgnText(tournament);
-    navigator.clipboard.writeText(pgn);
-    setCopiedPgn(true);
-    setTimeout(() => setCopiedPgn(false), 2000);
+    void safeCopyText(pgn).then(ok => {
+      if (!ok) return;
+      setCopiedPgn(true);
+      setTimeout(() => setCopiedPgn(false), 2000);
+    });
   };
 
   const handleDownloadStandingsCsv = () => {

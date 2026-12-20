@@ -381,7 +381,29 @@ export const OrganizerArbiterPanel: React.FC<{ cloud: any }> = ({ cloud }) => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      setMessage('Could not copy automatically. Select and copy the link manually.');
+      let copiedFallback = false;
+      let textarea: HTMLTextAreaElement | null = null;
+      try {
+        textarea = document.createElement('textarea');
+        textarea.value = accessUrl;
+        textarea.setAttribute('readonly', 'true');
+        textarea.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        textarea.setSelectionRange(0, accessUrl.length);
+        copiedFallback = Boolean(document.execCommand?.('copy'));
+      } catch {
+        copiedFallback = false;
+      } finally {
+        try { textarea?.remove(); } catch {}
+      }
+      if (copiedFallback) {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1800);
+      } else {
+        setMessage('Could not copy automatically. Select and copy the link manually.');
+      }
     }
   };
 
