@@ -506,6 +506,13 @@ html = replace_once(
     '''  document.getElementById("cpNewTournamentBackBtn")?.setAttribute("aria-pressed","false");
   document.getElementById("cpNewOnlineChoice")?.setAttribute("aria-pressed","true");''',
 )
+html = replace_once(
+    html, "action.appendChild(btn);\n        tr.append(name,rev,updated,action);",
+    """action.append(btn,window.cpWebCloudDeleteButton(row));
+        tr.append(name,rev,updated,action);""",
+)
+html = replace_once(html, 'querySelectorAll(".cp-new-online-open")',
+                    'querySelectorAll(".cp-new-online-open, .cp-cloud-delete-row")')
 html = replace_once(html, 'document.getElementById("cpNewSwissChoice")?.focus()', 'document.getElementById("cpNewLocalChoice")?.focus()')
 html = replace_once(
     html, '''onclick="printFinalStandingsTxt()">TXT Print</button>''',

@@ -641,6 +641,169 @@
     return { overlay, body, footer, close };
   }
 
+  // The desktop shortcut handler would otherwise dismiss the underlying list
+  // on Escape or treat Enter in the confirmation field as a default action.
+  window.addEventListener?.('keydown', event => {
+    if (event.target?.closest?.('#cpCloudDelete[open]')) event.stopImmediatePropagation();
+  }, true);
+
+  window.cpWebCloudDeleteButton = row => {
+    const button = makeEl('button', 'cp-cloud-delete-row', 'Delete…');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Delete ' + row.name + ' from private Cloud, revision ' + row.revision);
+    const { id, name, revision, localKey, updatedAt, checksum } = row;
+    button.addEventListener('click', () => {
+      if (!button.isConnected || document.getElementById('cpCloudDelete')) return;
+      void reviewCloudDeletion({ id, name, revision, localKey, updatedAt, checksum }, button);
+    });
+    return button;
+  };
+
+  async function reviewCloudDeletion(row, trigger) {
+    const { id, name, revision, localKey } = row;
+    const dialog = document.getElementById('cpCloudDeleteTemplate').content.firstElementChild.cloneNode(true);
+    const find = selector => dialog.querySelector(selector);
+    const download = find('.download');
+    const file = find('input[type=file]');
+    const typed = find('input[type=text]');
+    const confirm = find('.danger');
+    const cancel = find('.cancel');
+    const status = find('[role=status]');
+    find('.target').textContent = name;
+    find('.details').textContent = 'Revision ' + revision + ' · ' + formatTimestamp(row.updatedAt) + ' · ' + id;
+    let committing = false;
+    let verified = false;
+    let finished = false;
+    const endpoint = apiBase + '/api/v1/cloud/tournaments/' + encodeURIComponent(id);
+
+    function checkSelection() {
+      if (!allowed || !trigger.isConnected || !trigger.closest('#cpNewOnlineTournamentBody') || !dialog.open || !/^cloud_[a-f0-9]{32}$/i.test(id) ||
+          !name || !localKey || !Number.isSafeInteger(revision) || revision < 1) {
+        throw new Error('No verified saved revision is available. Close and refresh the list.');
+      }
+      const reason = window.cpWebCloudDeleteBlock(id, localKey);
+      if (reason) throw new Error(reason);
+    }
+    async function read(suffix) {
+      const res = await fetch(endpoint + suffix, { cache: 'no-store', credentials: 'include' });
+      const result = await res.json();
+      if (!res.ok || result?.ok !== true) throw new Error('Cloud verification failed. Close and refresh the list.');
+      return result;
+    }
+    async function checkRemote(suffix) {
+      const [result, guest] = await Promise.all([read(suffix), read('/arbiter-access')]);
+      const current = result.tournament;
+      if (result.private !== true || current?.id !== id || current.name !== name || current.localKey !== localKey ||
+          current.archived || current.revision !== revision || current.checksum !== row.checksum ||
+          current.updatedAt !== row.updatedAt || guest.tournamentId !== id) {
+        throw new Error('The Cloud tournament changed. Close and refresh the list.');
+      }
+      if (guest.grant !== null || guest.pendingResults !== 0) {
+        throw new Error('Review any pending results and revoke Guest Arbiter access before deleting.');
+      }
+      return result.snapshot;
+    }
+    function stop(message) {
+      finished = true;
+      download.disabled = file.disabled = typed.disabled = confirm.disabled = true;
+      status.className = 'error';
+      status.textContent = message;
+      cancel.textContent = 'Close';
+      cancel.disabled = false;
+    }
+    for (const type of ['input', 'change']) dialog.addEventListener(type, event => event.stopPropagation());
+    dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); });
+    cancel.onclick = () => dialog.close();
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+    try {
+      checkSelection();
+      const snapshot = await checkRemote('/snapshot');
+      checkSelection();
+      const tournaments = snapshot?.data?.tournaments;
+      const tournament = tournaments?.[name];
+      if (snapshot?.data?.currentTournament !== name || (snapshot.currentTournament && snapshot.currentTournament !== name) ||
+          !tournament || typeof tournament !== 'object' ||
+          Array.isArray(tournament) || Object.keys(tournaments).length !== 1 ||
+          [snapshot.cloudWorkspace, tournament.cloud].some(meta => meta?.cloudTournamentId && meta.cloudTournamentId !== id)) {
+        throw new Error('The backup does not match the selected tournament. Deletion is blocked.');
+      }
+      // A reopened backup must not sync to a permanently deleted record.
+      delete snapshot.cloudWorkspace;
+      delete tournament.cloud;
+      const backup = JSON.stringify(cpSnapshotForExternalFile(snapshot), null, 2);
+      status.textContent = 'Download and verify the backup before deleting.';
+      download.disabled = false;
+      download.onclick = () => {
+        cpWebDownloadTournamentBackup(snapshot, name.slice(0, 60) + ' - ' + id.slice(-8) + ' - r' + revision);
+        file.disabled = false;
+      };
+      file.onchange = async () => {
+        const chosen = file.files[0];
+        verified = false;
+        typed.value = '';
+        typed.disabled = confirm.disabled = true;
+        let match = false;
+        try {
+          match = chosen?.size === new Blob([backup]).size && await chosen.text() === backup;
+        } catch { /* Leave deletion locked when the file cannot be read. */ }
+        if (finished || committing || file.files[0] !== chosen) return;
+        verified = match;
+        typed.disabled = !match;
+        status.className = match ? '' : 'error';
+        status.textContent = match ? 'Backup verified on this device.' : 'File mismatch. Select the backup you just downloaded.';
+      };
+      typed.oninput = () => { confirm.disabled = finished || committing || !verified || typed.value !== name; };
+    } catch (error) {
+      stop(error.message);
+      return;
+    }
+    confirm.onclick = async () => {
+      if (finished || committing || !verified || typed.value !== name || confirm.disabled) return;
+      committing = true;
+      download.disabled = file.disabled = typed.disabled = confirm.disabled = cancel.disabled = true;
+      status.textContent = 'Rechecking the saved revision…';
+      let sent = false;
+      let receipt;
+      try {
+        await window.cpWebRunCloudExclusive(async () => {
+          checkSelection();
+          await checkRemote('');
+          checkSelection();
+          status.textContent = 'Deleting the private Cloud tournament…';
+          sent = true;
+          const res = await fetch(endpoint, {
+            method: 'DELETE', headers: { 'X-Expected-Revision': String(revision) }, credentials: 'include'
+          });
+          if (res.status === 409) throw new Error('Revision conflict. Refresh the list and review the latest backup.');
+          const result = await res.json();
+          if (!res.ok || result?.ok !== true || result.private !== true || result.deleted !== true ||
+              result.permanent !== true || result.tournamentId !== id || result.deletedRevision !== revision) {
+            throw new Error('The server did not confirm this deletion.');
+          }
+          receipt = result;
+        });
+      } catch (error) {
+        if (!receipt) {
+          stop(sent ? 'Deletion unconfirmed. Keep your backup and refresh the list. ' + error.message : error.message);
+          return;
+        }
+      } finally {
+        committing = false;
+      }
+      finished = true;
+      trigger.closest('tr')?.remove();
+      dialog.close();
+      const list = await loadMyOnlineTournamentsForNewDialog(true);
+      const state = document.getElementById('cpNewOnlineState');
+      const message = 'Deleted “' + name + '” from private Cloud.' +
+        (receipt.objectCleanupWarnings ? ' The server reported a storage cleanup warning.' : '');
+      state.textContent = message + ' ' + state.textContent;
+      if (list.some(item => item.id === id)) state.textContent = message + ' Refresh to verify the list.';
+    };
+  }
+
   async function openHistoryModal(tournamentId, tournamentName) {
     const modal = openModalOverlay('cpCloudHistoryModal', `Version History — ${tournamentName || tournamentId}`);
     const statusLine = makeEl('p', 'cp-modal-status', 'Loading version history…');

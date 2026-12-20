@@ -4807,3 +4807,37 @@ button[onclick*="showFideComplianceLog"],
   #cpBeta69ManualDialog select { font-size: 16px !important; }
   #cpBeta69ManualDialog footer { flex-wrap: wrap; }
 }
+
+/* Private Cloud tournament review */
+#createScreen #cpNewOnlineTournamentBody td:last-child { white-space: nowrap; }
+#createScreen #cpNewOnlineTournamentBody .cp-new-online-open { width: auto; }
+#createScreen .cp-cloud-delete-row { margin-inline-start: 6px; color: #a51d23 !important; }
+#cpCloudDelete {
+  box-sizing: border-box;
+  width: min(460px, 94vw);
+  max-height: 92dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--cp-border);
+  border-radius: 12px;
+  padding: 20px;
+  background: white;
+  color: #172b45;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+#cpCloudDelete::backdrop { background: rgb(12 29 54 / 55%); }
+#cpCloudDelete h2 { margin: 0 0 12px; font-size: 19px; }
+#cpCloudDelete .target { font-size: 16px; white-space: pre-wrap; }
+#cpCloudDelete .details { color: #495e77; font-size: 12px; }
+#cpCloudDelete label { display: block; margin-top: 14px; white-space: normal; }
+#cpCloudDelete input { display: block; box-sizing: border-box; margin-top: 5px; width: 100%; min-height: 36px; }
+#cpCloudDelete footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+#cpCloudDelete button { height: auto !important; min-height: 40px !important; }
+#cpCloudDelete button.danger { background: #ad1e27 !important; color: white !important; }
+#cpCloudDelete button:disabled { opacity: .48; }
+#cpCloudDelete [role=status] { color: #315578; }
+#cpCloudDelete [role=status].error { color: #a51d23; }
+@media (max-width: 768px) {
+  #createScreen #cpNewOnlineTournamentBody td:last-child:not([colspan]) { display: flex; }
+  #createScreen #cpNewOnlineTournamentBody td:last-child button { flex: 1; min-height: 44px !important; }
+}

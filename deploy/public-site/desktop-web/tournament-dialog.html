@@ -58,3 +58,25 @@
     </div>
   </div>
 </div>
+
+<template id="cpCloudDeleteTemplate">
+  <dialog id="cpCloudDelete" aria-labelledby="cpCloudDeleteTitle">
+    <h2 id="cpCloudDeleteTitle">Delete from private Cloud?</h2>
+    <strong class="target"></strong>
+    <div class="details"></div>
+    <p>Deletion permanently removes this Cloud tournament and all its revisions. Local files, the public Hub and Chess-Results stay unchanged.</p>
+    <p>The JSON backup contains the latest saved revision only. Keep it private. To recover the tournament, use Open local file.</p>
+    <button type="button" class="download" disabled>Download backup</button>
+    <label>Select the downloaded file to verify it on this device
+      <input type="file" accept=".json,application/json" disabled>
+    </label>
+    <label>Type the tournament name exactly as shown above
+      <input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" disabled>
+    </label>
+    <p role="status">Checking the selected tournament…</p>
+    <footer>
+      <button type="button" class="cancel" autofocus>Cancel</button>
+      <button type="button" class="danger" disabled>Delete permanently</button>
+    </footer>
+  </dialog>
+</template>

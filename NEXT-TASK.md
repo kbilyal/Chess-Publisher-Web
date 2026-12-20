@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Private Cloud deletion (2026-12-20)
+
+Keep the isolated deletion and recovery fixture in the generated workspace smoke and the identity checks in tests/ui/web-storage-outage-backoff.test.mjs. Use disposable data only. Preserve revision checks, file verification and separate public and private actions.
+
 ## Higher youth prizes (2026-12-20)
 
 Preserve the opt-in U14/U16/U18 ranking fixture and its independent limits in the Web export smoke. Keep the youngest qualifying label on individual lists when a player appears in multiple prize groups. Check both cutoff modes when changing youth eligibility.

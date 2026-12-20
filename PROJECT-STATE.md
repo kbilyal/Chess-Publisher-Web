@@ -1,5 +1,13 @@
 # Chess-Publisher Web — Project State
 
+## Selected private Cloud tournament deletion (2026-12-20)
+
+Files → My Cloud Tournaments previously offered only Open. Each row now offers Delete. The review shows the name, ID, revision and update time. Download the latest saved revision, select that JSON for local verification, type the exact name and confirm permanent deletion. Open local file can recover that tournament without the deleted Cloud binding. Earlier revisions and guest history cannot be recovered from this backup. No changes to the Hub service, public events, local files or Chess-Results.
+
+The Web client checks identity and revision at preview and again under the Cloud lock, sends the reviewed revision to the organizer-scoped private endpoint and requires a matching permanent deletion receipt. Active, queued, conflicted, unavailable and guest-enabled records are blocked. A missing or ambiguous receipt requires manual refresh. Other devices should finish syncing and close the tournament first.
+
+The generated browser fixture covers identical names, cancellation, active and guest guards, missing and malformed snapshots, file mismatch, exact confirmation, stale revision, HTTP 409, mismatched receipt, double-click and reopening the backup. Browser requests use isolated test data. Lint, build, 24 npm test suites, SYNC Freeze Guard and 57 UI, Cloud, import and storage checks passed. The previous release aff8c4e matched all ten Web assets and Companion metadata. Web Full remained at f7206796.
+
 ## Higher youth prize groups (2026-12-20)
 
 Standings → Special Prizes → Configure now offers **Allow younger players to compete in higher age groups**. With U14, U16 and U18 selected, a U14 player may compete for all three prizes when the organizer enables the option. Each group ranks eligible players independently and applies its own place limit. Existing tournaments keep separate age bands by default. Individual age labels, overall standings, senior and other prize rules stay unchanged.

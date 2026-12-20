@@ -276,3 +276,17 @@ test('a failed receive respects the full server delay and blocks competing write
   assert.equal(probes,2);
   assert.deepEqual(h.writes,['A']);
 });
+
+test('private Cloud deletion protects the active record, queued saves and background conflicts by identity', async () => {
+  const h = outageHarness(async () => ({ updateAvailable: true }));
+  const block = h.window.cpWebCloudDeleteBlock;
+  assert.match(block('remote-a', 'local-a'), /active/);
+  assert.equal(block('remote-b', 'local-b'), '');
+  h.queue({ B: h.data.tournaments.B });
+  assert.match(block('remote-b', 'local-b'), /pending/);
+  assert.match(block('replacement-id', 'local-b'), /pending/);
+  assert.equal(block('remote-c', 'local-c'), '');
+  await h.window.cpWebFlushAutosave();
+  assert.match(block('remote-b', 'local-b'), /conflict/);
+  assert.equal(block('remote-c', 'local-c'), '');
+});

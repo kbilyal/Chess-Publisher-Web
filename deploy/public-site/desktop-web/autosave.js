@@ -286,6 +286,18 @@
     else setCloudStatus('Saved to private Cloud', 'ok');
   }
 
+  // Check again under the exclusive lock immediately before a private deletion.
+  window.cpWebCloudDeleteBlock = (id, localKey) => {
+    const matches = meta => meta?.cloudTournamentId === id || (localKey && meta?.internalId === localKey);
+    if (matches(data?.tournaments?.[data.currentTournament]?.cloud)) return 'Open a different tournament before deleting the active one.';
+    for (const job of pending.values()) {
+      if (matches(job.tournament.cloud)) return 'Wait for pending saves to finish, then refresh the list.';
+    }
+    for (const conflict of blocked.values()) {
+      if (matches(conflict)) return 'Resolve the Cloud conflict before deleting this tournament.';
+    }
+    return '';
+  };
   window.cpWebQueueAutosave = enqueue;
   window.cpWebWaitAutosaveIdle = async () => {
     while (running) await running;

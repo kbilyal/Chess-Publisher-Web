@@ -161,10 +161,10 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
 
     const arbiterMatch = /^\/api\/v1\/cloud\/tournaments\/([^/]+)\/arbiter-access$/.exec(path);
     if (arbiterMatch) {
-      if (method === 'GET') return reply({ ok: true, grant: arbiterGrant, sessions: [], pendingResults: 0 });
+      if (method === 'GET') return reply({ ok: true, tournamentId: arbiterMatch[1], grant: arbiterGrant, sessions: [], pendingResults: 0 });
       if (method === 'POST') {
         arbiterGrant = { id: 'arb-grant:smoke', createdAt: new Date().toISOString(), lastUsedAt: null };
-        return reply({ ok: true, grant: arbiterGrant, sessions: [], pendingResults: 0, accessUrl: 'https://web.chess-publisher.org/?arbiter=arb_smoke_code_1234567890' });
+        return reply({ ok: true, tournamentId: arbiterMatch[1], grant: arbiterGrant, sessions: [], pendingResults: 0, accessUrl: 'https://web.chess-publisher.org/?arbiter=arb_smoke_code_1234567890' });
       }
       if (method === 'DELETE') {
         arbiterGrant = null;
@@ -189,8 +189,8 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
       const row = rows.get(match[1]);
       if (!row || (method === 'GET' && match[2] && !row.snapshot)) return reply({ error: 'not_found' }, 404);
       if (method === 'GET') return match[2]
-        ? reply({ ok: true, snapshot: row.snapshot, tournament: row.tournament })
-        : reply({ ok: true, tournament: row.tournament });
+        ? reply({ ok: true, private: true, snapshot: row.snapshot, tournament: row.tournament })
+        : reply({ ok: true, private: true, tournament: row.tournament });
       if (method === 'PUT' && match[2]) {
         if (row.unconfirmedWrites) {
           row.unconfirmedWrites += 1;
@@ -269,6 +269,133 @@ async function waitForCloudSave() {
   throw new Error(`Cloud autosave did not upload the result (records: ${rows.size}, interrupted uploads: ${failedUploads}).`);
 }
 
+async function checkCloudDeletion() {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  await installCloudFixture(page, userA);
+  await seedGoogleCookieSession(page, userA);
+  await page.goto(new URL('workspace.html', url).href);
+  await page.locator('#firstTournamentName').waitFor();
+  const name = 'Test Open';
+  const id = 'cloud_' + 'a'.repeat(32);
+  const other = 'cloud_' + 'b'.repeat(32);
+  const tournament = { id, name, localKey: 'key-a', revision: 3, updatedAt: '2026-12-19T13:00:00Z' };
+  const entry = await page.evaluate(() => createEmptyTournament());
+  entry.players = [{ name: 'Test Player', localKey: 'p1', pairingNumber: 1 }];
+  entry.cloud = { cloudTournamentId: id, internalId: 'key-a' };
+  const snapshot = { currentTournament: name, data: { currentTournament: name, tournaments: { [name]: entry } } };
+  const record = { tournament, snapshot };
+  rows.set(id, record);
+  rows.set(other, { tournament: { ...tournament, id: other, localKey: 'key-b', revision: 2 } });
+  const deletes = [];
+  let mode = 'conflict';
+  // Keep every destructive request within this isolated fixture.
+  await page.route('**/api/**', async route => {
+    const req = route.request();
+    if (req.method() !== 'DELETE') return route.fallback();
+    const headers = await req.allHeaders();
+    deletes.push([req.url(), headers['x-expected-organizer'], headers['x-expected-revision']]);
+    const success = mode === 'success';
+    if (success) rows.delete(id);
+    return route.fulfill({
+      headers: { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' },
+      status: mode === 'conflict' ? 409 : 200,
+      json: { ok: true, private: true, deleted: true, permanent: true, deletedRevision: 3, tournamentId: success ? id : other }
+    });
+  });
+  await page.locator('#cpNewOnlineChoice').click();
+  const target = page.locator('#cpNewOnlineTournamentBody tr').filter({ has: page.locator('td:nth-child(2)', {hasText: /^3$/}) });
+  const open = () => target.locator('.cp-cloud-delete-row').click();
+  const dialog = page.locator('#cpCloudDelete');
+  const status = dialog.locator('[role=status]');
+  const cancel = () => dialog.locator('.cancel').click();
+  const typed = dialog.locator('input[type=text]');
+  const commit = dialog.locator('.danger');
+  const file = dialog.locator('input[type=file]');
+  const choose = buffer => file.setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer });
+  await page.evaluate(id => {
+    data.currentTournament = 'Active';
+    data.tournaments.Active = { cloud: { cloudTournamentId: id } };
+  }, id);
+  await open();
+  await status.getByText(/different tournament/).waitFor();
+  await cancel();
+  await page.evaluate(() => { delete data.tournaments.Active; data.currentTournament = ''; });
+  arbiterGrant = { id: 'guest' };
+  await open();
+  await status.getByText(/Guest Arbiter/).waitFor();
+  await cancel();
+  arbiterGrant = null;
+  record.snapshot = null;
+  await open();
+  await status.getByText(/verification failed/).waitFor();
+  await cancel();
+  record.snapshot = { ...snapshot, data: { ...snapshot.data, tournaments: { ...snapshot.data.tournaments, extra: {} } } };
+  await open();
+  await status.getByText(/does not match/).waitFor();
+  await cancel();
+  record.snapshot = snapshot;
+  await open();
+  await dialog.locator('.download:enabled').waitFor();
+  assert.ok(await commit.isDisabled());
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  assert.equal(deletes.length, 0);
+  let bytes;
+  async function prepare() {
+    await open();
+    const [download] = await Promise.all([page.waitForEvent('download'), dialog.locator('.download').click()]);
+    bytes = readFileSync(await download.path());
+    const backup = JSON.parse(bytes);
+    assert.deepEqual(Object.keys(backup.data.tournaments), [name]);
+    assert.equal(backup.data.tournaments[name].cloud, undefined);
+    assert.equal(backup.data.tournaments[name].players[0].name, 'Test Player');
+    await choose(Buffer.from('{}'));
+    await status.getByText(/mismatch/).waitFor();
+    assert.ok(await typed.isDisabled());
+    await choose(bytes);
+    await status.getByText(/Backup verified/).waitFor();
+    await typed.fill('test open');
+    assert.ok(await commit.isDisabled());
+    await typed.fill(name);
+    await typed.press('Enter');
+    assert.ok(await commit.isEnabled());
+  }
+  await prepare();
+  await snap(page, 'cloud-delete-mobile');
+  await cancel();
+  await prepare();
+  assert.equal(deletes.length, 0);
+  record.tournament = { ...tournament, revision: 4 };
+  await commit.click();
+  await status.getByText(/tournament changed/).waitFor();
+  await cancel();
+  assert.equal(deletes.length, 0);
+  record.tournament = tournament;
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await snap(page, 'cloud-list');
+  for (mode of ['conflict', 'wrong-receipt', 'success']) {
+    await prepare();
+    await commit.evaluate(button => { button.click(); button.click(); });
+    if (mode === 'success') break;
+    await status.getByText(/Deletion unconfirmed/).waitFor();
+    assert.ok(await commit.isDisabled());
+    await cancel();
+  }
+  await dialog.waitFor({ state: 'detached' });
+  await page.locator('#cpNewOnlineState').getByText(/Deleted/).waitFor();
+  assert.equal(await page.locator('#cpNewOnlineTournamentBody tr').count(), 1);
+  assert.equal(await page.locator('#cpNewOnlineTournamentBody td:nth-child(2)').textContent(), '2');
+  assert.deepEqual(deletes, Array(3).fill(['https://api.chess-publisher.org/api/v1/cloud/tournaments/' + id, userA.organizerId, '3']));
+  assert.deepEqual([...rows.keys()], [other]);
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#cpNewLocalChoice').click()]);
+  await picker.setFiles({ name: 'backup.json', mimeType: 'application/json', buffer: bytes });
+  await page.waitForFunction(() => getCurrentTournament()?.players?.[0]?.name === 'Test Player');
+  assert.notEqual(await page.evaluate(() => getCurrentTournament().cloud?.cloudTournamentId), id);
+  await page.close();
+  rows.clear();
+  console.log('Private Cloud deletion, verified backup, revision guards, exact receipt and local recovery passed.');
+}
+
 async function crossBrowserSaveOnly() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, acceptDownloads: true });
   await installCloudFixture(page, userA);
@@ -345,6 +472,7 @@ try {
   if (saveOnly) {
     await crossBrowserSaveOnly();
   } else {
+  await checkCloudDeletion();
   // 1. Verify login page has no manual token entry and unauthenticated workspace redirects to ./
   const unauthPage = await browser.newPage();
   await installCloudFixture(unauthPage, userA, { authenticated: false });
