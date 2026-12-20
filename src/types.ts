@@ -134,6 +134,7 @@ export interface PlayerRoundState {
   directEncounter?: number;
   directEncounterByCriterion?: Record<string, number>;
   standingRank?: number;
+  isTiedRank?: boolean;
   progressive?: number;
   progressiveCut1?: number;
   aro?: number;
@@ -217,12 +218,26 @@ export interface SpecialPrizeConfig {
   female: boolean;
   places: number;
   ratingRanges: SpecialPrizeRange[];
+  youthCutoff?: 'calendar' | 'firstDay';
+  allowHigherYouthGroups?: boolean;
+}
+
+export interface SpecialPrizePlayerResult extends PlayerRoundState {
+  specialPrizePlace?: number;
+  specialPrizeTied?: boolean;
 }
 
 export interface SpecialPrizeGroupResult {
   name: string;
   kind: string;
-  players: PlayerRoundState[];
+  players: SpecialPrizePlayerResult[];
+  cutoffTie?: boolean;
+  cutoffScore?: string;
+  tiedCutoffCount?: number;
+  remainingSpots?: number;
+  places?: number;
+  note?: string;
+  tieList?: string[];
 }
 
 export interface ScheduleRow {

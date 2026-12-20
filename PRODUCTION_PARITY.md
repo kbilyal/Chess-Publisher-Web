@@ -1,5 +1,15 @@
 # Production Parity Matrix
 
+## Standings, Special Prizes & Safari PDF export release check (2026-12-20)
+
+- Release candidate is based on public Web main `ba8ae53` (pre-deploy live baseline verified at `12fda5c` byte-for-byte across all 8 checked `/app/` assets and `https://web.chess-publisher.org/companion-build-info.json`; full local verification ran on `a0a811f` prior to doc-only rebase onto `ba8ae53`). Web Full main remains `f7206796`. Dirty `codex/gacrux-1-12-66` edits were excluded from this release.
+- Candidate SHA-256 hashes:
+  - `deploy/public-site/desktop-web/pdf-export.js`: `d5a1cc3da8ad85ac675fb1c0f4ea0485d5f65569b7e3c217370b10e040d7c889`
+  - `deploy/public-site/desktop-web/pdf-export.css`: `7cb277d6e50f6c0b0ce3b4093d4b24f39292194d5773bd756c39045c3cf2fb32`
+  - `deploy/public-site/desktop-web/build-workspace.py`: `8c0cf279654db825d86f484a6f2392ea09d10f4eaf58ba13171a3269f728f368`
+- Local gates passed: active beta.96 r4 SYNC Freeze Guard (`PASS`), `beta79`/`beta96`/`phantom-conflict` contracts, `npm run lint`, `npm run build` + Companion artifact checks, 27 Node/TS & UI suites including `test:standings-export` (6/6), generated `/app/` workspace `TRF26-RATING-EXPORT.cjs` + `FIDE-ELIGIBILITY-REGRESSION.js` (16/16), real-Chrome `fide-cache-smoke.mjs`, `pdf-export-smoke.mjs`, `smoke.mjs`, and `AUDIT_MODE=golden` (27/27).
+- Chromium/Firefox/WebKit browser audit runs in CI (`Standings and FIDE tie-break audit`). Physical macOS/iOS Safari print-dialog manual spot-check remains a post-deploy check.
+
 ## Web menu icon release check (2026-12-06)
 
 - The icon candidate is based on public Web main `4b2beb1`. Web Full main is `f7206796`. The live Web workspace matched all six checked assets from `60e6c6a`, including `workspace.css` at SHA-256 `bdeb3614adab0cf2c8520144d00c3c9f9aaeb96805182579f6fedb87d2e08113`. Arbiter Companion reported `4b2beb1`. [Public site baseline](https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/47555589861) · [Companion baseline](https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/47560319712)

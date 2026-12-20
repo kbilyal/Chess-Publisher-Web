@@ -2770,9 +2770,9 @@ html = replace_once(
     if(Math.abs(diff)>1e-15) return diff;
     return Number(a.id||0)-Number(b.id||0);
   });''',
-    '''  // Display unresolved players by pairing number. The final standings
-  // policy handles an explicit drawing of lots or an arbiter's recorded order.
-  const fallback=(group)=>[...group].sort((a,b)=>Number(a.id||0)-Number(b.id||0));''',
+    '''  // Display unresolved players deterministically by pairing number, key, and name.
+  // Final standings policy handles explicit drawing of lots or manual order.
+  const fallback=(group)=>[...group].sort((a,b)=>(Number(a.id||0)-Number(b.id||0))||String(a.key||"").localeCompare(String(b.key||""))||String(a.name||"").localeCompare(String(b.name||"")));''',
 )
 
 html = replace_once(
@@ -2859,8 +2859,9 @@ html = replace_once(
       const rankDisplay=tournamentComplete
         ? (i===0?"🥇":i===1?"🥈":i===2?"🥉":i+1)
         : i+1;''',
-    '''      const rankDisplay=window.cpBeta69.rankOf(p,i);
-      if(tournamentComplete && rankDisplay===1) tr.classList.add("final-gold");''',
+    '''      const numericRank=window.cpBeta69.rankOf(p,i);
+      const rankDisplay=typeof cpFormatStandingRank==="function"?cpFormatStandingRank(p,i):(p?.beta69Tied?`${numericRank}=`:String(numericRank));
+      if(tournamentComplete && numericRank===1) tr.classList.add("final-gold");''',
 )
 start = html.index("  function patchRanks(st){")
 end = html.index("  function buildPlainText(st,bg=false){", start)
@@ -2874,11 +2875,11 @@ html = replace_once(
     html,
     '''    const place=i+1;
     const prefix=place===1?"🥇":place===2?"🥈":place===3?"🥉":`${place}.`;''',
-    '''    const prefix=`${window.cpBeta69.rankOf(p,i)}.`;''',
+    '''    const prefix=`${typeof cpFormatStandingRank==="function"?cpFormatStandingRank(p,i):(p?.beta69Tied?`${window.cpBeta69.rankOf(p,i)}=`:String(window.cpBeta69.rankOf(p,i)))}.`;''',
 )
 html = replace_once(
     html, """const place=rankOf(p,i),prefix=place===1?'🥇':place===2?'🥈':place===3?'🥉':`${place}.`""",
-    """const prefix=`${rankOf(p,i)}.`""",
+    """const prefix=`${typeof cpFormatStandingRank==='function'?cpFormatStandingRank(p,i):(p?.beta69Tied?`${rankOf(p,i)}=`:String(rankOf(p,i)))}.`""",
 )
 
 # A saved key alone does not establish a valid draw or manual order.
@@ -2915,18 +2916,54 @@ html = replace_once(html, html[start:end], editor + "\n")
 # an automatic allocation of cash or awards.
 html = replace_once(
     html,
+    '''  const registeredByKey=new Map((tournament?.players||[]).map((player,index)=>[playerKey(player,index),player]));
+  const rankedPlayers=st.players.map(player=>{
+    const registered=registeredByKey.get(player.key)||{};
+    return {...player,
+      birth:String(registered.birth??player.birth??""),
+      gender:String(registered.gender??player.gender??""),
+      rating:Number(registered.rating??player.rating)||0
+    };
+  });''',
+    '''  const registeredByKey=new Map((tournament?.players||[]).map((player,index)=>[playerKey(player,index),player]));
+  const registeredById=new Map((tournament?.players||[]).map(player=>[Number(player.pairingNumber||player.pairingNo||player.id),player]));
+  const rankedPlayers=st.players.map(player=>{
+    const registered=registeredByKey.get(player.key)||registeredById.get(Number(player.id))||player.sourcePlayer||{};
+    const normScore=typeof cpNormalizeHalfPointScore==="function"?cpNormalizeHalfPointScore(player.score):Number(player.score||0);
+    return {...player,
+      score:Number.isFinite(normScore)?normScore:0,
+      birth:String(registered.birth??player.birth??""),
+      gender:String(registered.gender??player.gender??""),
+      rating:Number(registered.rating??player.rating)||0
+    };
+  });''',
+)
+html = replace_once(
+    html,
     '  return {year:specialPrizeYear(),places,groups:groups.map(group=>({...group,players:rankedPlayers.filter(group.test).slice(0,places)}))};',
-    '''  return {year:specialPrizeYear(),places,groups:groups.map(group=>{
+    '''  const tieList=Array.isArray(st.tieList)?st.tieList:[];
+  return {year:specialPrizeYear(),places,tieList,groups:groups.map(group=>{
     const eligible=rankedPlayers.filter(group.test);
     let categoryPlace=0;
     const ranked=eligible.map((p,index)=>{
       if(index===0 || p.beta69FinalRank!==eligible[index-1].beta69FinalRank || !Number.isFinite(p.beta69FinalRank))categoryPlace=index+1;
-      return {...p,specialPrizePlace:categoryPlace};
+      return {...p,specialPrizePlace:categoryPlace,specialPrizeTied:false};
     });
+    const placeCounts=new Map();
+    for(const p of ranked)placeCounts.set(p.specialPrizePlace,(placeCounts.get(p.specialPrizePlace)||0)+1);
+    for(const p of ranked)p.specialPrizeTied=(placeCounts.get(p.specialPrizePlace)||0)>1;
     const candidates=ranked.filter(p=>p.specialPrizePlace<=places);
     const cutoffTie=candidates.length>places;
-    const note=cutoffTie?"Unresolved tie at prize cutoff: "+candidates.length+" eligible candidates for "+places+" places. Showing only "+places+" rows; "+(candidates.length-places)+" tied candidates are not shown. Display order is not an award decision. Resolve according to tournament regulations before awarding prizes.":"";
-    return {...group,players:ranked.slice(0,places),cutoffTie,note};
+    let note="",cutoffScore="",tiedCutoffCount=0,remainingSpots=0;
+    if(cutoffTie && ranked.length>=places){
+      const cutoffPlayer=ranked[places-1];
+      const cutoffPlace=cutoffPlayer.specialPrizePlace;
+      cutoffScore=typeof cpExactExportPoints==="function"?cpExactExportPoints(cutoffPlayer.score||0):Number(cutoffPlayer.score||0).toFixed(1);
+      tiedCutoffCount=candidates.filter(p=>p.specialPrizePlace===cutoffPlace).length;
+      remainingSpots=Math.max(1,places-(cutoffPlace-1));
+      note="Unresolved tie at prize cutoff ("+cutoffScore+" pts): "+tiedCutoffCount+" candidates tied for "+remainingSpots+" remaining "+(remainingSpots===1?"place":"places")+" ("+candidates.length+" eligible candidates for "+places+" "+(places===1?"place":"places")+"). All "+candidates.length+" candidates are listed below. Display order is not an award decision; resolve according to tournament regulations before awarding prizes.";
+    }
+    return {...group,players:cutoffTie?candidates:ranked.slice(0,places),cutoffTie,cutoffScore,tiedCutoffCount,remainingSpots,places,note,tieList};
   })};''',
 )
 # Saved special-prize results are historical snapshots, not authoritative
@@ -2979,16 +3016,17 @@ html = replace_once(
     '  saveData();\n  if(getCurrentTournament()?.specialPrizeResult)renderSpecialPrizeResults(calculateSpecialPrizeGroups());\n}\n\nfunction specialPrizeYear(){',
 )
 
-# Onscreen, TXT and PDF use the same category places and cutoff warning.
+# Onscreen, TXT and PDF use the same category places, cutoff warning,
+# full tied candidate list, overall rank, normalized scores and tie-breaks.
 html = replace_once(
     html,
-    '<td class="final-place">${index+1}</td><td><b>${escapeHtml(p.name)}</b>',
-    '<td class="final-place">${p.specialPrizePlace}</td><td><b>${escapeHtml(p.name)}</b>',
-)
-html = replace_once(
-    html,
-    '<b>${escapeHtml(group.name)}</b>\n    ${group.players.length?',
-    '<b>${escapeHtml(group.name)}</b>${group.note?`<div class="special-prize-result-note" role="status">${escapeHtml(group.note)}</div>`:""}\n    ${group.players.length?',
+    '''  target.innerHTML=result.groups.map(group=>`<div style="margin:9px 0"><b>${escapeHtml(group.name)}</b>
+    ${group.players.length?`<table class="final-standings-table"><thead><tr><th>Place</th><th>Name</th><th>FED</th><th>Rtg</th><th>Pts</th></tr></thead><tbody>${group.players.map((p,index)=>`<tr><td class="final-place">${index+1}</td><td><b>${escapeHtml(p.name)}</b></td><td>${escapeHtml(p.fed||"")}</td><td>${Number(p.rating)||0}</td><td class="final-points">${Number(p.score||0).toFixed(1)}</td></tr>`).join("")}</tbody></table>`:`<div class="special-prize-result-note">No eligible players with a recorded birth year / rating.</div>`}
+  </div>`).join("");''',
+    '''  const spTies=Array.isArray(result.tieList)?result.tieList:[];
+  target.innerHTML=result.groups.map(group=>`<div style="margin:9px 0"><b>${escapeHtml(group.name)}</b>${group.note?`<div class="special-prize-result-note" role="status">${escapeHtml(group.note)}</div>`:""}
+    ${group.players.length?`<table class="final-standings-table"><thead><tr><th>Place</th><th>Rk</th><th>Name</th><th>FED</th><th>Rtg</th><th>Pts</th>${spTies.map(tb=>`<th>${escapeHtml(cpExactTieBreakLabel(tb))}</th>`).join("")}</tr></thead><tbody>${group.players.map(p=>`<tr><td class="final-place">${escapeHtml(cpFormatSpecialPrizePlace(p))}</td><td>${escapeHtml(cpFormatStandingRank(p))}</td><td><b>${escapeHtml(p.name)}</b></td><td>${escapeHtml(p.fed||"")}</td><td>${Number(p.rating)||0}</td><td class="final-points">${escapeHtml(cpExactExportPoints(p.score||0))}</td>${spTies.map(tb=>`<td class="final-tie tb-compact-col">${escapeHtml(cpExactExportNumber(formatStandingTie(p,tb)))}</td>`).join("")}</tr>`).join("")}</tbody></table>`:`<div class="special-prize-result-note">No eligible players with a recorded birth year / rating.</div>`}
+  </div>`).join("");''',
 )
 html = replace_once(
     html,
@@ -2998,17 +3036,12 @@ html = replace_once(
 html = replace_once(
     html,
     'text+=`${index+1}. ${p.name} (${p.fed||""}) - ${Number(p.score||0).toFixed(1)} pts, Rtg ${Number(p.rating)||0}\\n`;',
-    'text+=`${p.specialPrizePlace}. ${p.name} (${p.fed||""}) - ${Number(p.score||0).toFixed(1)} pts, Rtg ${Number(p.rating)||0}\\n`;',
+    'const spTies=(Array.isArray(result.tieList)?result.tieList:[]).map(tb=>`${cpExactTieBreakLabel(tb)} ${cpExactExportNumber(formatStandingTie(p,tb))}`).join(", ");text+=`${cpFormatSpecialPrizePlace(p)}. ${p.name} (${p.fed||""}) [Rk ${cpFormatStandingRank(p)}] - ${cpExactExportPoints(p.score||0)} pts, Rtg ${Number(p.rating)||0}${spTies?`, ${spTies}`:""}\\n`;',
 )
 html = replace_once(
     html,
-    '<div class="design-section-title">${escapeHtml(group.name)}</div>${group.players.length?',
-    '<div class="design-section-title">${escapeHtml(group.name)}</div>${group.note?`<p>${escapeHtml(group.note)}</p>`:""}${group.players.length?',
-)
-html = replace_once(
-    html,
-    '<tr><td>${index+1}</td><td><b>${escapeHtml(p.name)}</b></td><td>${escapeHtml(p.fed||"")}</td><td>${Number(p.rating)||0}</td><td>${Number(p.score||0).toFixed(1)}</td></tr>',
-    '<tr><td>${p.specialPrizePlace}</td><td><b>${escapeHtml(p.name)}</b></td><td>${escapeHtml(p.fed||"")}</td><td>${Number(p.rating)||0}</td><td>${Number(p.score||0).toFixed(1)}</td></tr>',
+    '<div class="design-section-title">${escapeHtml(group.name)}</div>${group.players.length?`<table class="design-player-table"><thead><tr><th>Place</th><th>Name</th><th>FED</th><th>Rtg</th><th>Pts</th></tr></thead><tbody>${group.players.map((p,index)=>`<tr><td>${index+1}</td><td><b>${escapeHtml(p.name)}</b></td><td>${escapeHtml(p.fed||"")}</td><td>${Number(p.rating)||0}</td><td>${Number(p.score||0).toFixed(1)}</td></tr>`).join("")}</tbody></table>`:"<p>No eligible players.</p>"}',
+    '<div class="design-section-title">${escapeHtml(group.name)}</div>${group.note?`<p class="cp-pdf-prize-note" role="status">${escapeHtml(group.note)}</p>`:""}${group.players.length?`<table class="design-player-table"><thead><tr><th>Place</th><th>Rk</th><th>Name</th><th>FED</th><th>Rtg</th><th>Pts</th>${(result.tieList||[]).map(tb=>`<th>${escapeHtml(cpExactTieBreakLabel(tb))}</th>`).join("")}</tr></thead><tbody>${group.players.map(p=>`<tr><td>${escapeHtml(cpFormatSpecialPrizePlace(p))}</td><td>${escapeHtml(cpFormatStandingRank(p))}</td><td><b>${escapeHtml(p.name)}</b></td><td>${escapeHtml(p.fed||"")}</td><td>${Number(p.rating)||0}</td><td>${escapeHtml(cpExactExportPoints(p.score||0))}</td>${(result.tieList||[]).map(tb=>`<td>${escapeHtml(cpExactExportNumber(formatStandingTie(p,tb)))}</td>`).join("")}</tr>`).join("")}</tbody></table>`:"<p>No eligible players.</p>"}',
 )
 
 # Clean up export button labels without changing any onclick handlers or functionality.
@@ -3060,7 +3093,7 @@ html = replace_once(
 html = replace_once(
     html,
     '        <td class="x-num">${i+1}</td>\n        <td class="x-sno">${sno}</td>',
-    '        <td class="x-num">${Number(p.beta69FinalRank)||i+1}</td>\n        <td class="x-sno">${sno}</td>',
+    '        <td class="x-num">${escapeHtml(cpFormatStandingRank(p,i))}</td>\n        <td class="x-sno">${sno}</td>',
 )
 
 # Optional age-category column in the Web standings PDF and fixed-width TXT.
@@ -3152,6 +3185,274 @@ html = replace_once(
     '      selectLivePairingBoard(selectedLiveBoardIndex);\n    }\n  }else{\n    // rating cells and player names',
     '      selectLivePairingBoard(selectedLiveBoardIndex);\n    }else{\n      selectLivePairingBoard(0);\n    }\n  }else{\n    // rating cells and player names',
 )
+
+# =========================================================================
+# Standings score/decimal normalization, explicit shared ranks, and
+# Safari-safe synchronous print / delayed Blob download hardening.
+# =========================================================================
+html = replace_once(
+    html,
+    """function cpExactExportPoints(value){
+  const raw=String(value??"").trim();
+  const parsed=Number(raw.replace("½",".5").replace(",","."));
+  if(!Number.isFinite(parsed))return raw;
+  const whole=Math.trunc(parsed),frac=Math.round((parsed-whole)*100)/100;
+  if(Math.abs(frac)<1e-9)return String(whole);
+  if(Math.abs(frac-0.5)<1e-9)return `${whole?whole:""}½`;
+  return String(parsed).replace(".",",");
+}
+function cpExactExportNumber(value){
+  if(value===null||value===undefined||value==="")return "";
+  return String(value).replace(".",",");
+}""",
+    """function cpParseNumericScore(value){
+  if(typeof value==="number")return Number.isFinite(value)?value:NaN;
+  if(value===null||value===undefined)return NaN;
+  const raw=String(value).replace(/\\u00A0/g," ").replace(/[\\u2212\\u2013\\u2014]/g,"-").trim();
+  if(!raw)return NaN;
+  const half=raw.match(/^([+-])?\\s*(?:(\\d+)\\s*)?(?:[½\\u00BD]|1\\s*[/⁄]\\s*2)$/);
+  if(half){
+    const sign=half[1]==="-"?-1:1;
+    const whole=half[2]?Number(half[2]):0;
+    return sign*(whole+0.5);
+  }
+  const normalized=raw.replace(/\\s+/g,"").replace(",",".");
+  if(!/^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)$/.test(normalized))return NaN;
+  const parsed=Number(normalized);
+  return Number.isFinite(parsed)?parsed:NaN;
+}
+function cpNormalizeHalfPointScore(value){
+  const parsed=cpParseNumericScore(value);
+  if(!Number.isFinite(parsed))return NaN;
+  const snapped=Math.round(parsed*2)/2;
+  if(Math.abs(parsed-snapped)<1e-6)return Object.is(snapped,-0)?0:snapped;
+  const rounded=Math.round(parsed*1000)/1000;
+  return Object.is(rounded,-0)?0:rounded;
+}
+function cpExactExportPoints(value){
+  const normalized=cpNormalizeHalfPointScore(value);
+  if(!Number.isFinite(normalized))return String(value??"").trim();
+  return normalized.toFixed(1);
+}
+function cpExactExportNumber(value){
+  if(value===null||value===undefined||value==="")return "";
+  const parsed=typeof value==="number"?(Number.isFinite(value)?value:NaN):cpParseNumericScore(value);
+  if(!Number.isFinite(parsed))return String(value).replace(/,/g,".");
+  return String(value).trim().replace(/,/g,".");
+}
+function cpFormatStandingRank(player,index=0){
+  const rank=window.cpBeta69?.rankOf?window.cpBeta69.rankOf(player,index):(Number(player?.beta69FinalRank)||Number(index)+1);
+  return player?.beta69Tied?`${rank}=`:String(rank);
+}
+function cpFormatSpecialPrizePlace(player){
+  const place=player?.specialPrizePlace;
+  if(place===undefined||place===null||place==="")return "";
+  return player?.specialPrizeTied?`${place}=`:String(place);
+}
+function cpRecordExportTelemetry(entry){
+  try{
+    const list=Array.isArray(window.__cpExportTelemetry)?window.__cpExportTelemetry:[];
+    const record={ts:new Date().toISOString(),...entry};
+    list.push(record);
+    if(list.length>50)list.splice(0,list.length-50);
+    window.__cpExportTelemetry=list;
+    if(typeof CustomEvent==="function")window.dispatchEvent(new CustomEvent("cp:export-telemetry",{detail:record}));
+  }catch(_){}
+}
+function cpSafeWindowPrint(label="report"){
+  if(window.__cpLegacyPrintBusy){
+    cpRecordExportTelemetry({action:"print",status:"blocked-reentrant",label});
+    return false;
+  }
+  window.__cpLegacyPrintBusy=true;
+  let cleaned=false,timer=0;
+  const finish=()=>{
+    if(cleaned)return;
+    cleaned=true;
+    clearTimeout(timer);
+    try{window.removeEventListener("afterprint",finish);}catch(_){}
+    window.__cpLegacyPrintBusy=false;
+  };
+  try{
+    if(document.body)void document.body.offsetHeight;
+    window.addEventListener("afterprint",finish,{once:true});
+    cpRecordExportTelemetry({action:"print",status:"started",label});
+    window.print();
+    cpRecordExportTelemetry({action:"print",status:"completed",label});
+    timer=setTimeout(finish,1500);
+    return true;
+  }catch(err){
+    finish();
+    const msg=err?.message||String(err);
+    cpRecordExportTelemetry({action:"print",status:"error",label,error:msg});
+    try{if(typeof appAlert==="function")appAlert("Could not open the print dialog: "+msg,"Print","error");}catch(_){}
+    return false;
+  }
+}
+function cpSafeDownloadBlob(blob,fileName,revokeDelayMs=60000){
+  const label=String(fileName||"download");
+  const maxBytes=25*1024*1024;
+  if(blob&&blob.size>maxBytes){
+    const msg="Export exceeds the safe browser download limit (25 MB).";
+    cpRecordExportTelemetry({action:"download",status:"error",label,bytes:blob.size,error:msg});
+    try{if(typeof appAlert==="function")appAlert(msg,"Export","error");}catch(_){}
+    return false;
+  }
+  let url="",a=null;
+  try{
+    url=URL.createObjectURL(blob);
+    a=document.createElement("a");
+    a.href=url;a.download=label;a.style.display="none";
+    document.body.appendChild(a);
+    cpRecordExportTelemetry({action:"download",status:"started",label,bytes:blob?.size||0});
+    a.click();
+    cpRecordExportTelemetry({action:"download",status:"completed",label,bytes:blob?.size||0});
+    const capturedUrl=url,capturedLink=a;
+    setTimeout(()=>{try{capturedLink.remove();}catch(_){}try{URL.revokeObjectURL(capturedUrl);}catch(_){}},revokeDelayMs);
+    return true;
+  }catch(err){
+    try{a?.remove();}catch(_){}
+    if(url)try{URL.revokeObjectURL(url);}catch(_){}
+    const msg=err?.message||String(err);
+    cpRecordExportTelemetry({action:"download",status:"error",label,error:msg});
+    try{if(typeof appAlert==="function")appAlert("Could not download file: "+msg,"Export","error");}catch(_){}
+    return false;
+  }
+}""",
+)
+
+html = replace_once(
+    html,
+    """function formatStandingTie(player, tie){
+  const v=standingTieBreakValue(player,tie);
+  if(!tie || tie==="None") return "";
+
+  const id=tieBreakId(tie);
+
+  // Display formatting only. Sorting always uses the full numeric tie-break
+  // value from standingTieBreakValue(); never round a value before ranking.
+  // FIDE Buchholz-family values are shown to one decimal for a stable table
+  // layout (12.0, 12.5), while Sonneborn-Berger/AOB are shown to two decimals
+  // (11.00, 9.25). Ratings-based ARO/TPR-style criteria keep FIDE integer
+  // rounding where the criterion requires it.
+  if(id===85 || String(tie).includes("Average of Opponents' Buchholz")){
+    return Number(v).toFixed(2);
+  }
+  if(id===84){
+    return Number(v).toFixed(1);
+  }
+  if(id===80 || id===88){
+    return String(fideRoundHalfUp(v));
+  }
+
+  return Number.isInteger(Number(v)) ? String(Number(v)) : Number(v).toFixed(1);
+}""",
+    """function formatStandingTie(player, tie){
+  const v=standingTieBreakValue(player,tie);
+  if(!tie || tie==="None") return "";
+
+  const text=String(tie).trim();
+  const id=tieBreakId(text);
+  const num=Number.isFinite(Number(v))?Number(v):0;
+  const clean=Object.is(num,-0)?0:num;
+
+  // Consistent ASCII decimal separator (`.`) across UI, TXT, and PDF exports.
+  if(id===85 || id===77 || /Sonneborn|Average of Opponents'?\\s+Buchholz|\\bSB(?:[:/\\-\\s]|$)|\\bAOB(?:[:/\\-\\s]|$)/i.test(text)){
+    return clean.toFixed(2);
+  }
+  if(id===84 || id===86 || id===87 || /Buchholz|\\bBH(?:[:/\\-\\s]|$)|\\bFB(?:[:/\\-\\s]|$)|Progressive|\\bPS(?:[:/\\-\\s]|$)|Koya|\\bKS(?:[:/\\-\\s]|$)/i.test(text)){
+    return clean.toFixed(1);
+  }
+  if(id===80 || id===88 || /Average Rating of Opponents|Performance Tie-Break|\\bARO(?:[:/\\-\\s]|$)|\\bTPR(?:[:/\\-\\s]|$)|\\bPTP(?:[:/\\-\\s]|$)|\\bAPRO(?:[:/\\-\\s]|$)|\\bAPPO(?:[:/\\-\\s]|$)/i.test(text)){
+    return String(fideRoundHalfUp(clean));
+  }
+  const rounded=Math.round(clean);
+  return Math.abs(clean-rounded)<1e-9 ? String(Object.is(rounded,-0)?0:rounded) : clean.toFixed(1);
+}""",
+)
+
+# Normalized half-point scores in Standings UI & explicit shared-rank title attribute
+html = replace_once(
+    html,
+    '        <td class="final-place">${rankDisplay}</td>',
+    '        <td class="final-place"${p.beta69Tied?\' title="Shared rank (exact tie after all configured tie-breaks)"\':""}>${escapeHtml(rankDisplay)}</td>',
+)
+html = replace_once(
+    html,
+    '        <td class="final-points">${Number(p.score||0).toFixed(1)}</td>',
+    '        <td class="final-points">${escapeHtml(cpExactExportPoints(p.score||0))}</td>',
+)
+html = replace_once(
+    html,
+    """,fed=p.fed?` ${p.fed}`:'';
+      text+=`${prefix} ${typeof standingPlayerDisplayName==='function'?standingPlayerDisplayName(p):p.name}${fed} — ${Number(p.score||0).toFixed(1)}`;""",
+    """,fed=p.fed?` ${p.fed}`:'';
+      const pts=typeof cpExactExportPoints==='function'?cpExactExportPoints(p.score||0):Number(p.score||0).toFixed(1);
+      text+=`${prefix} ${typeof standingPlayerDisplayName==='function'?standingPlayerDisplayName(p):p.name}${fed} — ${pts}`;""",
+)
+html = replace_once(
+    html,
+    "st.players.forEach((p,i)=>{text+=padFn(rankOf(p,i),rankW)+padFn(typeof standingPlayerDisplayName==='function'?standingPlayerDisplayName(p):p.name,nameW)+padFn(p.fed||'',fedW)+padFn(p.rating||0,rtgW)+padFn(Number(p.score||0).toFixed(1),ptsW);",
+    "st.players.forEach((p,i)=>{const rankLabel=typeof cpFormatStandingRank==='function'?cpFormatStandingRank(p,i):(p?.beta69Tied?`${rankOf(p,i)}=`:String(rankOf(p,i)));const ptsLabel=typeof cpExactExportPoints==='function'?cpExactExportPoints(p.score||0):Number(p.score||0).toFixed(1);text+=padFn(rankLabel,rankW)+padFn(typeof standingPlayerDisplayName==='function'?standingPlayerDisplayName(p):p.name,nameW)+padFn(p.fed||'',fedW)+padFn(p.rating||0,rtgW)+padFn(ptsLabel,ptsW);",
+)
+html = replace_once(
+    html,
+    """    const fed=p.fed?` ${p.fed}`:"";
+
+    text+=`${prefix} ${standingPlayerDisplayName(p)}${fed} — ${Number(p.score||0).toFixed(1)}`;""",
+    """    const fed=p.fed?` ${p.fed}`:"";
+
+    text+=`${prefix} ${standingPlayerDisplayName(p)}${fed} — ${cpExactExportPoints(p.score||0)}`;""",
+)
+
+# Eliminate async setTimeout(()=>window.print(),30) inside legacy print flows
+html = replace_once(
+    html,
+    "async function runPairingsExport(){",
+    "function runPairingsExport(){",
+)
+assert html.count("setTimeout(()=>window.print(),30)") == 8, f"Expected 8 setTimeout print calls, found {html.count('setTimeout(()=>window.print(),30)')}"
+html = html.replace("setTimeout(()=>window.print(),30)", "cpSafeWindowPrint('legacy-report')")
+
+# Delay URL.revokeObjectURL in all legacy Blob downloads so Safari never aborts downloads
+for before_dl, after_dl in (
+    (
+        "const url=URL.createObjectURL(blob),a=document.createElement(\"a\");\n  a.href=url;a.download=fileName;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);",
+        "cpSafeDownloadBlob(blob,fileName);",
+    ),
+    (
+        "const blob=new Blob([\"\\uFEFF\",text],{type:\"text/plain;charset=utf-8\"}),url=URL.createObjectURL(blob),a=document.createElement(\"a\");\n  a.href=url;a.download=`${safeFileName(data.currentTournament)}_${suffix}.txt`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);",
+        "const blob=new Blob([\"\\uFEFF\",text],{type:\"text/plain;charset=utf-8\"});\n  cpSafeDownloadBlob(blob,`${safeFileName(data.currentTournament)}_${suffix}.txt`);",
+    ),
+    (
+        "const blob=new Blob([JSON.stringify(pack,null,2)],{type:\"application/json\"}),url=URL.createObjectURL(blob),a=document.createElement(\"a\");\n  a.href=url;a.download=\"chess-publisher_Backup.json\";a.click();URL.revokeObjectURL(url);",
+        "const blob=new Blob([JSON.stringify(pack,null,2)],{type:\"application/json\"});\n  cpSafeDownloadBlob(blob,\"chess-publisher_Backup.json\");",
+    ),
+    (
+        "const url=URL.createObjectURL(blob),a=document.createElement(\"a\");\n    a.href=url;a.download=`${safeFileName(data.currentTournament)}_Gacrux_R${range.fromRound}-R${range.toRound}.trfx`;a.click();URL.revokeObjectURL(url);",
+        "cpSafeDownloadBlob(blob,`${safeFileName(data.currentTournament)}_Gacrux_R${range.fromRound}-R${range.toRound}.trfx`);",
+    ),
+    (
+        "const url=URL.createObjectURL(blob),a=document.createElement(\"a\");\n    a.href=url;a.download=fileName;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);",
+        "cpSafeDownloadBlob(blob,fileName);",
+    ),
+    (
+        "const url=URL.createObjectURL(blob),a=document.createElement(\"a\");a.href=url;a.download=result.suggestedName;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);",
+        "cpSafeDownloadBlob(blob,result.suggestedName);",
+    ),
+    (
+        "const blob=new Blob([result.text],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fileName;a.click();URL.revokeObjectURL(url);",
+        "const blob=new Blob([result.text],{type:'text/plain;charset=utf-8'});cpSafeDownloadBlob(blob,fileName);",
+    ),
+):
+    html = replace_once(html, before_dl, after_dl)
+# Catch remaining multi-line synchronous revokeObjectURL calls inside document.body.appendChild(a) blocks
+remaining_sync_revoke = "document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);"
+html = html.replace(
+    remaining_sync_revoke,
+    "document.body.appendChild(a);a.click();const __cpUrl=url,__cpLink=a;setTimeout(()=>{try{__cpLink.remove();}catch(_){}try{URL.revokeObjectURL(__cpUrl);}catch(_){}},60000);",
+)
+assert not re.search(r"a\.click\(\);(?:a\.remove\(\);)?URL\.revokeObjectURL\(url\);", html), "Found remaining synchronous URL.revokeObjectURL(url) call!"
 
 scripts = "\n".join(f'<script src="./{relative}{asset_version(relative)}"></script>' for relative in adapters)
 cr_v = asset_version("chess-results-browser-adapter.js")

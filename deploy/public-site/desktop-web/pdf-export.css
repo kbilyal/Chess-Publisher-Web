@@ -96,6 +96,17 @@
 .cp-pdf-dialog-foot div { display: flex; gap: 8px; flex-shrink: 0; margin-inline-start: auto; }
 .cp-pdf-dialog [data-primary] { background: #175d9e !important; border-color: #175d9e !important; color: #fff !important; }
 .cp-pdf-dialog [data-primary]:hover { background: #10477d !important; }
+.cp-pdf-dialog button:disabled { opacity: 0.55; cursor: not-allowed; }
+.cp-pdf-error {
+  width: 100%;
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.35;
+}
 
 .cp-pdf-report {
   color: #14283e;
@@ -326,7 +337,15 @@
 .cp-print-unified.cp-pdf-bold :is(.cp-pdf-table td,.cp-pdf-table th,.cp-pdf-player-name,.cp-pdf-title-tag) { font-weight: 700; }
 .cp-pdf-prize-group { margin: 0 0 12px; }
 .cp-pdf-prize-group h2 { margin: 0 0 4px; font: 700 11pt/1.2 Calibri, Arial, sans-serif; break-after: avoid-page; }
-.cp-pdf-prize-note { margin: 0 0 4px; font: 9pt/1.25 Calibri, Arial, sans-serif; break-after: avoid-page; }
+.cp-pdf-prize-note { margin: 0 0 4px; font: 9pt/1.25 Calibri, Arial, sans-serif; background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; padding: 4px 6px; break-after: avoid-page; }
+.cp-pdf-report.cp-print-unified .cp-pdf-prize-table { table-layout: auto; }
+.cp-pdf-report.cp-print-unified .cp-pdf-prize-table :is(.cp-pdf-sno, .cp-pdf-rank, .cp-pdf-rating, .cp-pdf-fed, .cp-pdf-result, .cp-pdf-tb) {
+  width: auto;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cp-pdf-report.cp-print-unified .cp-pdf-prize-table .cp-pdf-name { width: auto; }
 @media print {
   #screenPrintReport .cp-print-unified { page: cp-tournament-report; }
   #screenPrintReport .cp-print-unified .cp-pdf-table :is(th,td) { padding: 2px 3.5px; }
@@ -420,6 +439,16 @@
 /* Include legacy documents and TXT in the same print-only white canvas.
    The report can be printed from any workspace tab or theme. */
 @media print {
+  html.cp-printing-active,
+  body.cp-printing-active,
+  body.cp-printing-active > #screenPrintReport {
+    background: #fff !important;
+    color: #000 !important;
+    overflow: visible !important;
+  }
+  body.cp-printing-active > :not(#screenPrintReport) {
+    display: none !important;
+  }
   html:has(#screenPrintReport > .cp-print-layout),
   body:has(#screenPrintReport > .cp-print-layout),
   #screenPrintReport:has(> .cp-print-layout) {

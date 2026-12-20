@@ -14,6 +14,81 @@
   const reportDateFormat = new Intl.DateTimeFormat('en-GB', {
     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
+  const MAX_TELEMETRY_ENTRIES = 50;
+  const TABLE_CHUNK_THRESHOLD = 100;
+  const TABLE_CHUNK_SIZE = 50;
+  const SAFARI_PRINT_CLOSE_DELAY_MS = 1500;
+  const PRINT_UNLOCK_FALLBACK_MS = 2500;
+  const MAX_EXPORT_BYTES = 25 * 1024 * 1024;
+  let sharedMeasureCanvas = null;
+
+  function getMeasureContext() {
+    try {
+      if (!sharedMeasureCanvas) {
+        sharedMeasureCanvas = document.createElement('canvas');
+        sharedMeasureCanvas.width = 1;
+        sharedMeasureCanvas.height = 1;
+      }
+      return sharedMeasureCanvas.getContext('2d');
+    } catch {
+      return null;
+    }
+  }
+
+  function isSafariWebKit() {
+    if (typeof window.__cpForceSafariPrintMode === 'boolean') {
+      return window.__cpForceSafariPrintMode;
+    }
+    const ua = String(navigator?.userAgent || '');
+    if (!ua) return false;
+    const isIOSWebKit = /(iPad|iPhone|iPod)/i.test(ua) && /AppleWebKit/i.test(ua) && !/(CriOS|FxiOS|EdgiOS|OPiOS)/i.test(ua);
+    const isDesktopSafari = /Safari/i.test(ua) && !/(Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS)/i.test(ua);
+    return isIOSWebKit || isDesktopSafari;
+  }
+
+  function recordTelemetry(entry) {
+    try {
+      const record = { ts: new Date().toISOString(), safari: isSafariWebKit(), ...entry };
+      const list = Array.isArray(window.__cpExportTelemetry) ? window.__cpExportTelemetry : [];
+      list.push(record);
+      if (list.length > MAX_TELEMETRY_ENTRIES) list.splice(0, list.length - MAX_TELEMETRY_ENTRIES);
+      window.__cpExportTelemetry = list;
+      if (typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('cp:export-telemetry', { detail: record }));
+      }
+    } catch {
+      // Telemetry must never interrupt user exports.
+    }
+  }
+
+  function chunkTableBodies(container, chunkSize = TABLE_CHUNK_SIZE) {
+    if (!container) return;
+    for (const table of container.querySelectorAll('table.cp-exact-table, table.cp-pdf-table')) {
+      const bodies = [...table.querySelectorAll(':scope > tbody')];
+      if (bodies.length !== 1) continue;
+      const rows = [...bodies[0].rows];
+      if (rows.length <= TABLE_CHUNK_THRESHOLD) continue;
+      const fragment = document.createDocumentFragment();
+      for (let i = 0; i < rows.length; i += chunkSize) {
+        const tbody = document.createElement('tbody');
+        tbody.dataset.cpChunk = String(Math.floor(i / chunkSize) + 1);
+        for (let j = i; j < Math.min(i + chunkSize, rows.length); j++) {
+          tbody.appendChild(rows[j]);
+        }
+        fragment.appendChild(tbody);
+      }
+      bodies[0].replaceWith(fragment);
+    }
+  }
+
+  function buildPageCssBody(layout, pageLabel) {
+    const orientation = layout?.orientation === 'landscape' ? 'landscape' : 'portrait';
+    const literalLabel = JSON.stringify(String(pageLabel || 'ChessPublisher').replace(/[\r\n\f]/g, ' '));
+    const footer = layout?.pageNumbers !== false
+      ? `@bottom-left { content: ${literalLabel}; font: 8pt Arial, sans-serif; } @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial, sans-serif; }`
+      : '@bottom-left { content: none; } @bottom-right { content: none; }';
+    return 'size: A4 ' + orientation + '; margin: 11mm 12mm 15mm; ' + footer;
+  }
 
   function formatReportDate(value) {
     if (!value) return '';
@@ -135,7 +210,7 @@
   function fitPairingNoticeNames(report, layout) {
     const table = report.querySelector('.cp-pdf-player-notice');
     if (!table) return;
-    const ctx = document.createElement('canvas').getContext('2d');
+    const ctx = getMeasureContext();
     if (!ctx) return;
     const contentWidth = ((layout.orientation === 'landscape' ? 297 : 210) - 24) * 96 / 25.4;
     const columns = [...table.querySelectorAll('colgroup col')];
@@ -208,6 +283,23 @@
   }
 
   function prizeMarkup(result) {
+    const ties = Array.isArray(result.tieList) ? result.tieList : [];
+    const formatPlace = typeof cpFormatSpecialPrizePlace === 'function'
+      ? cpFormatSpecialPrizePlace
+      : p => p?.specialPrizeTied ? `${p.specialPrizePlace}=` : String(p?.specialPrizePlace ?? '');
+    const formatRank = typeof cpFormatStandingRank === 'function'
+      ? cpFormatStandingRank
+      : p => p?.beta69Tied ? `${p.beta69FinalRank}=` : String(p?.beta69FinalRank ?? '');
+    const formatPts = typeof cpExactExportPoints === 'function'
+      ? cpExactExportPoints
+      : v => Number(v || 0).toFixed(1);
+    const formatNum = typeof cpExactExportNumber === 'function'
+      ? cpExactExportNumber
+      : v => String(v ?? '').replace(/,/g, '.');
+    const tieLabel = typeof cpExactTieBreakLabel === 'function'
+      ? cpExactTieBreakLabel
+      : tb => String(tb || '');
+    const tieHeaders = ties.map(tb => `<th scope="col" class="cp-pdf-tb">${html(tieLabel(tb))}</th>`).join('');
     return `<article class="cp-pdf-report cp-exact-report cp-print-unified cp-pdf-prizes" lang="en">
       <header class="cp-pdf-report-header">
         <p class="cp-pdf-tournament cp-exact-tournament">${html(data.currentTournament)}</p>
@@ -216,14 +308,14 @@
       </header>
       ${result.groups.map(group=>`<section class="cp-pdf-prize-group">
         <h2>${html(group.name)}</h2>
-        ${group.note ? `<p class="cp-pdf-prize-note">${html(group.note)}</p>` : ''}
+        ${group.note ? `<p class="cp-pdf-prize-note" role="status">${html(group.note)}</p>` : ''}
         ${group.players.length ? `<table class="cp-exact-table cp-pdf-table cp-pdf-prize-table"><thead><tr>
-          <th scope="col" class="cp-pdf-sno">Place</th><th scope="col" class="cp-pdf-name">Name</th>
-          <th scope="col" class="cp-pdf-rating">Rtg</th><th scope="col" class="cp-pdf-fed">FED</th><th scope="col" class="cp-pdf-result">Pts</th>
+          <th scope="col" class="cp-pdf-sno">Place</th><th scope="col" class="cp-pdf-rank">Rk</th><th scope="col" class="cp-pdf-name">Name</th>
+          <th scope="col" class="cp-pdf-rating">Rtg</th><th scope="col" class="cp-pdf-fed">FED</th><th scope="col" class="cp-pdf-result">Pts</th>${tieHeaders}
         </tr></thead><tbody>${group.players.map(p=>`<tr>
-          <td class="cp-pdf-sno">${html(p.specialPrizePlace)}</td><td class="cp-pdf-name">${html(p.name)}</td>
+          <td class="cp-pdf-sno">${html(formatPlace(p))}</td><td class="cp-pdf-rank">${html(formatRank(p))}</td><td class="cp-pdf-name">${html(p.name)}</td>
           <td class="cp-pdf-rating">${html(Number(p.rating)||0)}</td><td class="cp-pdf-fed">${html(p.fed)}</td>
-          <td class="cp-pdf-result">${html(Number(p.score||0).toFixed(1))}</td>
+          <td class="cp-pdf-result">${html(formatPts(p.score||0))}</td>${ties.map(tb=>`<td class="cp-pdf-tb">${html(formatNum(formatStandingTie(p,tb)))}</td>`).join('')}
         </tr>`).join('')}</tbody></table>`:'<p>No eligible players.</p>'}
       </section>`).join('') || '<p>No categories selected.</p>'}
     </article>`;
@@ -259,7 +351,83 @@
     try { localStorage.setItem('cp.print.fields.' + key, JSON.stringify(fields)); } catch {}
   }
 
-  function printReport(markup, filename, pageLabel, layout = null) {
+  function printViaSafariWindow(markup, filename, pageLabel, layout) {
+    let printWin = null;
+    try {
+      printWin = window.open('', '_blank');
+    } catch {
+      return null;
+    }
+    if (!printWin || !printWin.document) return null;
+    const pageBody = buildPageCssBody(layout, pageLabel);
+    const orientation = layout?.orientation === 'landscape' ? 'landscape' : 'portrait';
+    const doc = printWin.document;
+    try {
+      doc.open();
+      doc.write(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${html(filename)}</title>
+<style>
+  @page { ${pageBody} }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; color: #000; font: 11pt/1.15 Calibri, Arial, sans-serif; }
+  .cp-exact-tournament, .cp-pdf-tournament { font-size: 9pt; margin: 0 0 8px; }
+  .cp-exact-report-title, h1 { font-size: 12pt; font-weight: 700; margin: 0 0 8px; }
+  h2 { font-size: 11pt; font-weight: 700; margin: 10px 0 4px; break-after: avoid-page; }
+  .cp-pdf-prize-note { font-size: 9pt; margin: 0 0 4px; break-after: avoid-page; }
+  table { border-collapse: collapse; width: 100%; font-size: inherit; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid-page; page-break-inside: avoid; }
+  th, td { border: 1px solid #b7b7b7; padding: 2px 4px; text-align: left; vertical-align: middle; font-variant-numeric: tabular-nums; }
+  th { background: #f2f2f2; font-weight: 700; }
+  .x-num, .x-center, .x-sno, .x-rating, .x-fed, .x-points, .cp-pdf-sno, .cp-pdf-rank, .cp-pdf-rating, .cp-pdf-fed, .cp-pdf-result, .cp-pdf-tb { white-space: nowrap; text-align: center; }
+  .final-txt-pre { font: var(--cp-txt-font, 9pt)/1.25 "Courier New", Consolas, monospace; margin: 0; white-space: pre; }
+  .final-txt-pre.cp-txt-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cp-print-layout[data-density="compact"] { font-size: 9pt; }
+  .cp-print-layout[data-density="large"] { font-size: 13pt; }
+  @media screen { body { padding: 12mm; max-width: ${orientation === 'landscape' ? '297mm' : '210mm'}; margin-inline: auto; } }
+</style>
+</head>
+<body>${markup}</body>
+</html>`);
+      doc.close();
+      let closed = false;
+      const closeLater = () => {
+        if (closed) return;
+        closed = true;
+        setTimeout(() => {
+          try { if (!printWin.closed) printWin.close(); } catch {}
+        }, SAFARI_PRINT_CLOSE_DELAY_MS);
+      };
+      try { printWin.addEventListener('afterprint', closeLater, { once: true }); } catch {}
+      recordTelemetry({ action: 'print', status: 'started', label: filename, mode: 'safari-isolated-window' });
+      printWin.focus();
+      printWin.print();
+      recordTelemetry({ action: 'print', status: 'completed', label: filename, mode: 'safari-isolated-window' });
+      setTimeout(closeLater, PRINT_UNLOCK_FALLBACK_MS + SAFARI_PRINT_CLOSE_DELAY_MS);
+      return () => {
+        try { if (!printWin.closed) printWin.close(); } catch {}
+      };
+    } catch (error) {
+      try { if (!printWin.closed) printWin.close(); } catch {}
+      recordTelemetry({ action: 'print', status: 'error', label: filename, mode: 'safari-isolated-window', error: error?.message || String(error) });
+      return null;
+    }
+  }
+
+  function printReport(markup, filename, pageLabel, layout = null, hooks = {}) {
+    const mode = isSafariWebKit() ? 'safari-isolated-window' : 'standard-inline';
+    if (isSafariWebKit()) {
+      const safariCleanup = printViaSafariWindow(markup, filename, pageLabel, layout);
+      if (safariCleanup) {
+        hooks.onDone?.();
+        return safariCleanup;
+      }
+      // Popup blocked or standalone iOS PWA: fall back to clean print-stylesheet view.
+      recordTelemetry({ action: 'print', status: 'fallback', label: filename, mode: 'safari-print-stylesheet-fallback' });
+    }
     const root = document.getElementById('screenPrintReport');
     const pageStyle = document.documentElement.style;
     const pageLabelKey = '--cp-pdf-page-label';
@@ -274,35 +442,41 @@
       if (restored) return;
       restored = true;
       window.removeEventListener('afterprint', restore);
+      document.documentElement.classList.remove('cp-printing-active');
+      document.body.classList.remove('cp-printing-active');
       root.replaceChildren(...previousMarkup);
       document.title = originalTitle;
       if (previousPageLabel) pageStyle.setProperty(pageLabelKey, previousPageLabel, previousPagePriority);
       else pageStyle.removeProperty(pageLabelKey);
       pageRule?.remove();
+      hooks.onDone?.();
     };
+    hooks.onBeforeInlinePrint?.();
     root.innerHTML = markup;
     document.title = filename;
+    document.documentElement.classList.add('cp-printing-active');
+    document.body.classList.add('cp-printing-active');
     if (pageLabel) pageStyle.setProperty(pageLabelKey, JSON.stringify(String(pageLabel).replace(/[\r\n\f]/g, ' ')));
     if (pageRule) {
-      // Only fixed, allowlisted values are used to construct CSS.
-      const orientation = layout.orientation === 'landscape' ? 'landscape' : 'portrait';
-      const footer = layout.pageNumbers
-        ? '@bottom-left { content: var(--cp-pdf-page-label, "ChessPublisher"); font: 8pt Arial, sans-serif; } @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial, sans-serif; }'
-        : '@bottom-left { content: none; } @bottom-right { content: none; }';
+      // Only fixed, allowlisted values and JSON-quoted page label are used to construct CSS.
+      const pageBody = buildPageCssBody(layout, pageLabel);
       pageRule.id = 'cpActivePrintPage';
       // Chromium can emit an initial default portrait page when only a child
       // uses a named landscape page. Make the whole print document consistent.
-      const pageBody = 'size: A4 ' + orientation + '; margin: 11mm 12mm 15mm; ' + footer;
       pageRule.textContent = '@media print { @page { ' + pageBody + ' } @page cp-tournament-report { ' + pageBody + ' } html, body, #screenPrintReport, #screenPrintReport > .cp-print-layout { page: auto !important; } }';
       if (previousPageRule) previousPageRule.remove();
       document.head.append(pageRule);
     }
+    void root.offsetHeight;
     window.addEventListener('afterprint', restore, { once: true });
     try {
+      recordTelemetry({ action: 'print', status: 'started', label: filename, mode: isSafariWebKit() ? 'safari-print-stylesheet-fallback' : mode });
       window.print();
+      recordTelemetry({ action: 'print', status: 'completed', label: filename, mode: isSafariWebKit() ? 'safari-print-stylesheet-fallback' : mode });
       return restore;
     } catch (error) {
       restore();
+      recordTelemetry({ action: 'print', status: 'error', label: filename, error: error?.message || String(error) });
       throw error;
     }
   }
@@ -399,6 +573,7 @@
         </section>
       </div>
       <footer class="cp-pdf-dialog-foot">
+        <div class="cp-pdf-error" data-export-error role="alert" hidden></div>
         ${isTxt ? '' : '<p>Choose “Save as PDF” in the print dialog.</p>'}
         <div><button type="button" data-close>Cancel</button>
         ${isTxt ? '<button type="button" data-print>Print TXT</button><button type="button" data-export data-primary>Export TXT</button>'
@@ -437,7 +612,8 @@
     const txtFontPoints = (text, layout) => {
       const preferred = {compact:9,standard:11,large:13}[layout.density] || 11;
       const available = ((layout.orientation === 'landscape' ? 297 : 210) - 24) * 96 / 25.4 - 4;
-      const ctx = document.createElement('canvas').getContext('2d');
+      const ctx = getMeasureContext();
+      if (!ctx) return { points: preferred, wrap: false };
       ctx.font = preferred + 'pt "Courier New", monospace';
       const longest = String(text).split(/\r?\n/).reduce((max,line)=>Math.max(max,ctx.measureText(line.replace(/\t/g,'    ')).width),0);
       const fit = Math.floor(Math.min(preferred,preferred*available/Math.max(1,longest))*10)/10;
@@ -488,6 +664,7 @@
         paper.innerHTML = reportMarkup(kind, rows, options, round);
       }
       if (!isTxt) {
+        chunkTableBodies(paper);
         const layout = readLayout();
         const report = paper.firstElementChild;
         paper.dataset.orientation = layout.orientation;
@@ -500,7 +677,42 @@
       }
     };
     const resize = new ResizeObserver(fitPaper);
+    const errorBox = d.querySelector('[data-export-error]');
+    const showExportError = message => {
+      if (!errorBox) return;
+      errorBox.textContent = String(message || 'Export failed. Please try again.');
+      errorBox.hidden = false;
+    };
+    const clearExportError = () => {
+      if (!errorBox) return;
+      errorBox.textContent = '';
+      errorBox.hidden = true;
+    };
+    const actionButtons = () => [...d.querySelectorAll('[data-print], [data-export]')];
     let activePrintRestore = null;
+    let exportInFlight = false;
+    let unlockTimer = null;
+    let suspendedForPrint = false;
+    const setBusy = busy => {
+      exportInFlight = busy;
+      window.__cpPdfPrintInFlight = busy;
+      for (const btn of actionButtons()) btn.disabled = busy;
+    };
+    const finishPrintSession = () => {
+      if (unlockTimer !== null) {
+        clearTimeout(unlockTimer);
+        unlockTimer = null;
+      }
+      if (suspendedForPrint) {
+        suspendedForPrint = false;
+        try {
+          if (d.isConnected && !d.open) d.showModal();
+        } catch {}
+        fitPaper();
+      }
+      try { resize.observe(preview); } catch {}
+      setBusy(false);
+    };
     const rememberFields = () => savePrintFields(preferenceKey, controls);
     d.addEventListener('change', event => {
       if (controls.includes(event.target)) rememberFields();
@@ -522,40 +734,95 @@
         draw();
       }
       if (button.hasAttribute('data-export')) {
-        if (isPairings) savePairingsExportOptions(read());
-        exportTextFile(txtPreview.textContent, isStandings ? 'Standings' : isPrizes ? 'Special_Prizes' : isDocument ? heading.replace(/ /g,'_') : `Pairings_R${round || ''}`);
-        d.close();
-      }
-      if (button.hasAttribute('data-print')) {
-        activePrintRestore?.();
-        activePrintRestore = null;
-        const reportName = isStandings ? 'Final Standings' : heading;
-        const filename = `${data.currentTournament} - ${reportName}${isPairings ? ` - Round ${round}` : ''}`;
-        if (txtPreview) {
-          const layout = readLayout();
-          savePrintLayout(kind+'.txt',layout);
-          const safeDensity = ['compact','standard','large'].includes(layout.density) ? layout.density : 'standard';
-          const fit = txtFontPoints(txtPreview.textContent,layout);
-          activePrintRestore = printReport(`<div class="print-doc final-txt-print cp-print-layout" data-density="${safeDensity}"><pre class="final-txt-pre${fit.wrap ? ' cp-txt-wrap' : ''}" style="--cp-txt-font:${fit.points}pt">${html(txtPreview.textContent)}</pre></div>`, filename, `${data.currentTournament} · ${reportName}`, layout);
+        if (exportInFlight || window.__cpPdfPrintInFlight) {
+          recordTelemetry({ action: 'download', status: 'blocked-reentrant', label: kind });
           return;
         }
-        const options = read();
-        if (isStandings) saveAll();
-        else if (isPlayers) { const {ageCategory,...startingOptions}=options; saveStartingListExportOptions(startingOptions); }
-        else if (isPairings) savePairingsExportOptions(options);
-        const pageLabel = isPairings ? `${data.currentTournament} · Round ${round}` : `${data.currentTournament} · ${heading}`;
-        const layout = readLayout();
-        savePrintLayout(kind, layout);
-        activePrintRestore = printReport(paper.innerHTML, filename, pageLabel, layout);
+        clearExportError();
+        const bytes = new Blob(['\uFEFF', txtPreview.textContent], { type: 'text/plain;charset=utf-8' }).size;
+        if (bytes > MAX_EXPORT_BYTES) {
+          const message = 'This TXT export exceeds the safe browser limit (25 MB).';
+          showExportError(message);
+          recordTelemetry({ action: 'download', status: 'error', label: kind, bytes, error: message });
+          return;
+        }
+        try {
+          setBusy(true);
+          if (isPairings) savePairingsExportOptions(read());
+          exportTextFile(txtPreview.textContent, isStandings ? 'Standings' : isPrizes ? 'Special_Prizes' : isDocument ? heading.replace(/ /g,'_') : `Pairings_R${round || ''}`);
+          recordTelemetry({ action: 'download', status: 'completed', label: kind, bytes });
+          setBusy(false);
+          d.close();
+        } catch (error) {
+          setBusy(false);
+          const message = 'Could not export TXT file: ' + (error?.message || String(error));
+          showExportError(message);
+          recordTelemetry({ action: 'download', status: 'error', label: kind, error: error?.message || String(error) });
+        }
+      }
+      if (button.hasAttribute('data-print')) {
+        if (exportInFlight || window.__cpPdfPrintInFlight) {
+          recordTelemetry({ action: 'print', status: 'blocked-reentrant', label: kind });
+          return;
+        }
+        clearExportError();
+        activePrintRestore?.();
+        activePrintRestore = null;
+        setBusy(true);
+        resize.disconnect();
+        const reportName = isStandings ? 'Final Standings' : heading;
+        const filename = `${data.currentTournament} - ${reportName}${isPairings ? ` - Round ${round}` : ''}`;
+        const printHooks = {
+          onBeforeInlinePrint: () => {
+            if (isSafariWebKit() && d.open) {
+              suspendedForPrint = true;
+              paper.style.zoom = '';
+              try { d.close(); } catch {}
+            }
+          },
+          onDone: finishPrintSession,
+        };
+        try {
+          if (txtPreview) {
+            const layout = readLayout();
+            savePrintLayout(kind+'.txt',layout);
+            const safeDensity = ['compact','standard','large'].includes(layout.density) ? layout.density : 'standard';
+            const fit = txtFontPoints(txtPreview.textContent,layout);
+            activePrintRestore = printReport(`<div class="print-doc final-txt-print cp-print-layout" data-density="${safeDensity}"><pre class="final-txt-pre${fit.wrap ? ' cp-txt-wrap' : ''}" style="--cp-txt-font:${fit.points}pt">${html(txtPreview.textContent)}</pre></div>`, filename, `${data.currentTournament} · ${reportName}`, layout, printHooks);
+          } else {
+            const options = read();
+            if (isStandings) { try { saveAll(); } catch {} }
+            else if (isPlayers) { const {ageCategory,...startingOptions}=options; try { saveStartingListExportOptions(startingOptions); } catch {} }
+            else if (isPairings) { try { savePairingsExportOptions(options); } catch {} }
+            const pageLabel = isPairings ? `${data.currentTournament} · Round ${round}` : `${data.currentTournament} · ${heading}`;
+            const layout = readLayout();
+            savePrintLayout(kind, layout);
+            activePrintRestore = printReport(paper.innerHTML, filename, pageLabel, layout, printHooks);
+          }
+          unlockTimer = setTimeout(() => {
+            if (exportInFlight) finishPrintSession();
+          }, PRINT_UNLOCK_FALLBACK_MS);
+        } catch (error) {
+          finishPrintSession();
+          const message = 'Could not open the print / Save as PDF dialog: ' + (error?.message || String(error));
+          showExportError(message);
+          recordTelemetry({ action: 'print', status: 'error', label: filename, error: error?.message || String(error) });
+        }
       }
     });
     d.addEventListener('close', () => {
+      if (suspendedForPrint) return;
+      if (unlockTimer !== null) {
+        clearTimeout(unlockTimer);
+        unlockTimer = null;
+      }
       activePrintRestore?.();
       activePrintRestore = null;
+      setBusy(false);
       resize.disconnect();
       d.remove();
       trigger?.focus();
-    }, { once: true });
+    });
     // Public notice is the default; preserve an explicitly saved arbiter
     // sign-off preference and use it to migrate older arbiter print settings.
     const initialFields = isPairings && !isTxt ? {...defaults, ...saved, board:true, sno:true, rating:true, points:true,

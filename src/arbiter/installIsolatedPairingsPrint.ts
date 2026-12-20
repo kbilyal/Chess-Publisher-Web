@@ -1,6 +1,9 @@
+import { isSafariWebKit, recordExportTelemetry } from '../utils/safePrint';
+
 const PRINT_ROOT_ID = 'cp-organizer-pairings-print-root';
 const PRINT_BODY_CLASS = 'cp-organizer-pairings-isolated-print';
 let cleanupTimer: number | null = null;
+let isolatedPrintActive = false;
 
 function cleanupPrintClone() {
   document.body.classList.remove(PRINT_BODY_CLASS);
@@ -9,10 +12,16 @@ function cleanupPrintClone() {
     window.clearTimeout(cleanupTimer);
     cleanupTimer = null;
   }
+  isolatedPrintActive = false;
 }
 
 function printIsolated(sheet: HTMLElement) {
+  if (isolatedPrintActive) {
+    recordExportTelemetry({ action: 'print', status: 'blocked-reentrant', label: 'isolated-pairings' });
+    return;
+  }
   cleanupPrintClone();
+  isolatedPrintActive = true;
 
   const root = document.createElement('div');
   root.id = PRINT_ROOT_ID;
@@ -28,6 +37,25 @@ function printIsolated(sheet: HTMLElement) {
   const finish = () => cleanupPrintClone();
   window.addEventListener('afterprint', finish, { once: true });
   cleanupTimer = window.setTimeout(finish, 30000);
+
+  if (isSafariWebKit()) {
+    // Keep window.print() synchronous inside the direct user-gesture handler for Safari/WebKit.
+    void root.offsetHeight;
+    try {
+      recordExportTelemetry({ action: 'print', status: 'started', label: 'isolated-pairings' });
+      window.print();
+      recordExportTelemetry({ action: 'print', status: 'completed', label: 'isolated-pairings' });
+    } catch (err) {
+      cleanupPrintClone();
+      recordExportTelemetry({
+        action: 'print',
+        status: 'error',
+        label: 'isolated-pairings',
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return;
+  }
 
   // Two animation frames guarantee that the cloned bulletin has entered layout
   // before Chromium takes its print snapshot.

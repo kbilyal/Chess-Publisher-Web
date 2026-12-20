@@ -1,16 +1,11 @@
 import { Tournament, Player, BoardPairing } from '../types';
 import { calculateTournamentStandings, getStandingTieBreakValue } from './tiebreaks';
+import { formatScore, formatStandingRank, formatTieBreakValue } from './scoreFormat';
+import { safeDownloadBlob } from '../utils/safePrint';
 
 export function downloadFile(content: string, filename: string, mimeType: string = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  safeDownloadBlob(blob, filename);
 }
 
 // 1. PGN Export (Portable Game Notation for all tournament games)
@@ -93,7 +88,8 @@ export function generateStandingsCsv(tournament: Tournament): string {
     'Gender',
     'Birth Year',
     'Points',
-    ...tieList.map(tb => `TB: ${tb}`)
+    ...tieList.map(tb => `TB: ${tb}`),
+    'Rank Display'
   ];
 
   const escapeCsv = (str: any) => {
@@ -105,14 +101,11 @@ export function generateStandingsCsv(tournament: Tournament): string {
   };
 
   const rows = players.map((p, idx) => {
-    const tbValues = tieList.map(tb => {
-      const val = getStandingTieBreakValue(p, tb);
-      const is2Dec = tb.includes('Sonneborn') || tb.includes('Average of Opponents');
-      return is2Dec ? val.toFixed(2) : val.toFixed(1);
-    });
+    const rank = p.standingRank ?? idx + 1;
+    const tbValues = tieList.map(tb => formatTieBreakValue(getStandingTieBreakValue(p, tb), tb));
 
     return [
-      p.standingRank ?? idx + 1,
+      rank,
       p.id,
       escapeCsv(p.name),
       p.title || '',
@@ -121,8 +114,9 @@ export function generateStandingsCsv(tournament: Tournament): string {
       p.fideId,
       p.gender?.toUpperCase() || 'M',
       p.birth || '',
-      p.score.toFixed(1),
-      ...tbValues
+      formatScore(p.score),
+      ...tbValues,
+      formatStandingRank(rank, Boolean(p.isTiedRank))
     ].join(',');
   });
 
@@ -287,15 +281,15 @@ export function generateCrossTableCsv(tournament: Tournament): string {
     }
 
     return [
-      p.standingRank ?? idx + 1,
+      formatStandingRank(p.standingRank ?? idx + 1, Boolean(p.isTiedRank)),
       p.id,
       escapeCsv(p.name),
       p.fed,
       p.rating,
       ...roundCells,
-      p.score.toFixed(1),
-      p.buchholzCut1?.toFixed(1) || '0.0',
-      p.sonneborn?.toFixed(2) || '0.00'
+      formatScore(p.score),
+      formatTieBreakValue(p.buchholzCut1 ?? 0, 'BH/C1'),
+      formatTieBreakValue(p.sonneborn ?? 0, 'SB')
     ].join(',');
   });
 
@@ -311,18 +305,18 @@ export function generateHtmlReport(tournament: Tournament): string {
   const rowsHtml = players.map((p, idx) => {
     const tbTds = tieList.map(tb => {
       const val = getStandingTieBreakValue(p, tb);
-      const is2Dec = tb.includes('Sonneborn') || tb.includes('Average of Opponents');
-      return `<td style="text-align:right; font-family:monospace;">${is2Dec ? val.toFixed(2) : val.toFixed(1)}</td>`;
+      return `<td style="text-align:right; font-family:monospace;">${formatTieBreakValue(val, tb)}</td>`;
     }).join('');
+    const rankLabel = formatStandingRank(p.standingRank ?? idx + 1, Boolean(p.isTiedRank));
 
     return `
       <tr style="border-bottom: 1px solid #e2e8f0; ${idx % 2 === 0 ? 'background:#f8fafc;' : ''}">
-        <td style="text-align:center; font-weight:bold;">${p.standingRank ?? idx + 1}</td>
+        <td style="text-align:center; font-weight:bold;">${rankLabel}</td>
         <td style="text-align:center; color:#64748b;">${p.id}</td>
         <td style="font-weight:600;">${p.title ? `<span style="color:#d97706; font-weight:bold;">${p.title}</span> ` : ''}${p.name}</td>
         <td style="text-align:center;">${p.fed}</td>
         <td style="text-align:right; font-family:monospace;">${p.rating}</td>
-        <td style="text-align:right; font-weight:bold; color:#2563eb; font-size:1.05em;">${p.score.toFixed(1)}</td>
+        <td style="text-align:right; font-weight:bold; color:#2563eb; font-size:1.05em;">${formatScore(p.score)}</td>
         ${tbTds}
       </tr>
     `;

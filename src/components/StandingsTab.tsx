@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Tournament, PlayerRoundState } from '../types';
 import { calculateTournamentStandings, calculateSpecialPrizes, getStandingTieBreakValue } from '../engine/tiebreaks';
+import { formatScore, formatStandingRank, formatTieBreakValue } from '../engine/scoreFormat';
 import { runTieBreakIntegrityCheck } from '../engine/tiebreakChecker';
 import { getFederationFlag } from '../data/initialData';
 import { 
@@ -55,7 +56,9 @@ export const StandingsTab: React.FC<StandingsTabProps> = ({
     return p.name.toLowerCase().includes(q) || p.fed.toLowerCase().includes(q) || p.fideId.includes(q);
   });
 
-  // Calculate Special Prizes
+  // Calculate Special Prizes (aligned 1:1 with tournament start year and configured tie-breaks)
+  const startYearMatch = String(tournament.settings.startDate || '').match(/^(\d{4})/);
+  const tournamentYear = startYearMatch ? Number(startYearMatch[1]) : new Date().getFullYear();
   const specialResults = calculateSpecialPrizes(players, {
     ages: selectedSpecialAges,
     female: femalePrize,
@@ -64,7 +67,7 @@ export const StandingsTab: React.FC<StandingsTabProps> = ({
       { enabled: true, name: "Under 2200", from: "0", to: "2199" },
       { enabled: true, name: "Under 2000", from: "0", to: "1999" }
     ]
-  });
+  }, tournamentYear, tieList);
 
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6 animate-in fade-in duration-200 select-none text-slate-800">
@@ -184,23 +187,39 @@ export const StandingsTab: React.FC<StandingsTabProps> = ({
               <div key={grp.name} className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
                 <div className="font-bold text-slate-800 border-b border-slate-200 pb-1.5 flex items-center justify-between">
                   <span>{grp.name}</span>
-                  <span className="text-[10px] font-mono text-slate-500">{grp.players.length} winners</span>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {grp.cutoffTie ? `${grp.players.length} candidates (tie)` : `${grp.players.length} winners`}
+                  </span>
                 </div>
+                {grp.note && (
+                  <div
+                    role="status"
+                    className="text-[11px] leading-snug bg-amber-50 border border-amber-300 text-amber-900 rounded px-2 py-1.5"
+                  >
+                    {grp.note}
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   {grp.players.length === 0 ? (
                     <span className="text-slate-400 italic block py-2">No eligible competitors.</span>
                   ) : (
-                    grp.players.map((p, idx) => (
-                      <div key={p.id} className="flex items-center justify-between text-slate-700">
-                        <div className="flex items-center gap-2 truncate">
-                          <span className="font-mono font-bold text-amber-500">
-                            {idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}
-                          </span>
-                          <span className="truncate font-semibold text-slate-900">{p.name}</span>
+                    grp.players.map((p, idx) => {
+                      const place = p.specialPrizePlace ?? idx + 1;
+                      const placeLabel = formatStandingRank(place, Boolean(p.specialPrizeTied));
+                      const overallLabel = formatStandingRank(p.standingRank ?? idx + 1, Boolean(p.isTiedRank));
+                      return (
+                        <div key={p.id} className="flex items-center justify-between gap-2 text-slate-700">
+                          <div className="flex items-center gap-2 truncate">
+                            <span className="font-mono font-bold text-amber-600 shrink-0 min-w-[2.2rem]">
+                              {place === 1 && !p.specialPrizeTied ? '🥇 1' : place === 2 && !p.specialPrizeTied ? '🥈 2' : place === 3 && !p.specialPrizeTied ? '🥉 3' : placeLabel}
+                            </span>
+                            <span className="truncate font-semibold text-slate-900">{p.name}</span>
+                            <span className="text-[10px] font-mono text-slate-400 shrink-0">(#{overallLabel})</span>
+                          </div>
+                          <span className="font-mono text-slate-600 font-bold shrink-0">{formatScore(p.score)} pts</span>
                         </div>
-                        <span className="font-mono text-slate-600 font-bold">{p.score.toFixed(1)} pts</span>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -239,11 +258,11 @@ export const StandingsTab: React.FC<StandingsTabProps> = ({
                 {players.map(p => (
                   <tr key={p.id} className="hover:bg-slate-100/70">
                     <td className="py-1.5 px-3 font-sans font-semibold text-slate-900">{p.name}</td>
-                    <td className="py-1.5 px-3 text-right font-bold text-slate-800">{p.score.toFixed(1)}</td>
-                    <td className="py-1.5 px-3 text-right text-indigo-700 font-bold">{p.adjustedScore2026?.toFixed(1) || p.score.toFixed(1)}</td>
-                    <td className="py-1.5 px-3 text-right text-slate-700">{p.buchholz?.toFixed(1) || '0.0'}</td>
-                    <td className="py-1.5 px-3 text-right text-blue-700 font-bold">{p.buchholzCut1?.toFixed(1) || '0.0'}</td>
-                    <td className="py-1.5 px-3 text-right text-emerald-700">{p.sonneborn?.toFixed(2) || '0.00'}</td>
+                    <td className="py-1.5 px-3 text-right font-bold text-slate-800">{formatScore(p.score)}</td>
+                    <td className="py-1.5 px-3 text-right text-indigo-700 font-bold">{formatScore(p.adjustedScore2026 ?? p.score)}</td>
+                    <td className="py-1.5 px-3 text-right text-slate-700">{formatTieBreakValue(p.buchholz ?? 0, 'BH')}</td>
+                    <td className="py-1.5 px-3 text-right text-blue-700 font-bold">{formatTieBreakValue(p.buchholzCut1 ?? 0, 'BH/C1')}</td>
+                    <td className="py-1.5 px-3 text-right text-emerald-700">{formatTieBreakValue(p.sonneborn ?? 0, 'SB')}</td>
                     <td className="py-1.5 px-3 text-right text-slate-600">{p.aro || 0}</td>
                   </tr>
                 ))}
@@ -300,25 +319,30 @@ export const StandingsTab: React.FC<StandingsTabProps> = ({
               ) : (
                 visiblePlayers.map((p, rankIdx) => {
                   const rank = p.standingRank ?? rankIdx + 1;
+                  const isTied = Boolean(p.isTiedRank);
+                  const rankLabel = formatStandingRank(rank, isTied);
                   return (
                     <tr
                       key={p.id}
                       onClick={() => onOpenPlayerHistory(p.id)}
                       className={`hover:bg-slate-50 cursor-pointer transition ${
-                        rank === 1 && isComplete ? 'bg-amber-50/50' : ''
+                        rank === 1 && !isTied && isComplete ? 'bg-amber-50/50' : ''
                       }`}
                       title="Click to view full player game history"
                     >
-                      {/* Rank Medal */}
-                      <td className="py-2.5 px-3 text-center font-mono font-bold">
-                        {rank === 1 ? (
+                      {/* Rank Medal (only solo winners get solo medal icons; tied ranks explicitly show `=`) */}
+                      <td
+                        className="py-2.5 px-3 text-center font-mono font-bold"
+                        title={isTied ? 'Shared rank (exact tie after all configured tie-breaks)' : undefined}
+                      >
+                        {!isTied && rank === 1 ? (
                           <span className="text-amber-500 font-bold">🥇 1</span>
-                        ) : rank === 2 ? (
+                        ) : !isTied && rank === 2 ? (
                           <span className="text-slate-500 font-bold">🥈 2</span>
-                        ) : rank === 3 ? (
+                        ) : !isTied && rank === 3 ? (
                           <span className="text-amber-700 font-bold">🥉 3</span>
                         ) : (
-                          <span className="text-slate-600">{rank}</span>
+                          <span className="text-slate-600">{rankLabel}</span>
                         )}
                       </td>
 
@@ -359,13 +383,12 @@ export const StandingsTab: React.FC<StandingsTabProps> = ({
 
                       {/* Points */}
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-blue-600 text-sm">
-                        {p.score.toFixed(1)}
+                        {formatScore(p.score)}
                       </td>
 
                       {/* Tie-Breaks */}
                       {tieList.map(tb => {
                         const val = getStandingTieBreakValue(p, tb);
-                        const isDecimals2 = tb.includes('Sonneborn') || tb.includes('Average of Opponents');
                         return (
                           <td
                             key={tb}
@@ -376,7 +399,7 @@ export const StandingsTab: React.FC<StandingsTabProps> = ({
                             className="py-2.5 px-3 text-right font-mono text-slate-700 hover:bg-blue-100/70 hover:text-blue-900 transition cursor-pointer"
                             title={`Click to inspect ${p.name}'s ${tb} breakdown`}
                           >
-                            {isDecimals2 ? val.toFixed(2) : val.toFixed(1)}
+                            {formatTieBreakValue(val, tb)}
                           </td>
                         );
                       })}

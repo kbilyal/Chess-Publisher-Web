@@ -103,7 +103,7 @@ export async function runGolden(page, { setup, setRound, standings, recordFailur
       return {
         ranks: standings.players.map(p => p.beta69FinalRank),
         hub: hub.standings.rows.map(row => row.rank),
-        txt: cpBeta69.buildFixedText(standings).split('\n').filter(line => /^1 +TEST ONLY Player/.test(line)).length,
+        txt: cpBeta69.buildFixedText(standings).split('\n').filter(line => /^1=? +TEST ONLY Player/.test(line)).length,
         equal: [...parsed.querySelectorAll('players player')]
           .sort((a, b) => Number(a.getAttribute('rank')) - Number(b.getAttribute('rank')))
           .map(node => node.getAttribute('equal'))
@@ -415,8 +415,8 @@ export async function runGolden(page, { setup, setRound, standings, recordFailur
     });
     const expected = (cells, highlighted) => ({ cells, highlighted, plain: cells.map(n => n + '.'), fixed: cells, calls: 1 });
     assert.deepEqual({ before, after, filtered }, {
-      before: expected(['1', '1', '1', '1'], []),
-      after: expected(['1', '1', '3', '3'], [0, 1]), filtered: '3'
+      before: expected(['1=', '1=', '1=', '1='], []),
+      after: expected(['1=', '1=', '3=', '3='], [0, 1]), filtered: '3='
     });
   });
 

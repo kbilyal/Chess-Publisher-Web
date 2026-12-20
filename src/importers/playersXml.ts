@@ -267,5 +267,5 @@ export function downloadPlayersXml(tournament: Tournament, fileName = 'Players.X
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

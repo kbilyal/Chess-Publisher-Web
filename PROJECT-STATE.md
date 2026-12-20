@@ -1,5 +1,14 @@
 # Chess-Publisher Web — Project State
 
+## Standings half-points, shared ranks, special-prize cutoff ties & Safari PDF export (2026-12-20)
+
+- Normalized all score values to exact half-point numeric precision formatted with ASCII `.` (`6.5`, `5.5`, ..., `0.5`, `6.0`) across UI, CSV, HTML, TXT, and PDF — eliminating Unicode `½` -> `612`/`512` concatenation.
+- Standardized decimal separators across all tie-break columns (`BH/C1`, `BH`, `SB`, etc.) to ASCII `.` (no mixed commas like `30,0` vs `19.5`).
+- Displayed explicit shared-rank markers (`45=`, `1=`) in standings UI, TXT, CSV (`Rank Display` column), and PDF while preserving numeric competition ranks for Hub/TRF/Chess-Results and deterministic tie-break fallback ordering.
+- Updated special prizes to list **all** eligible tied candidates at cutoff ties instead of silently truncating, with exact cutoff-score banner, shared category places (`=`), overall `Rk`, and configured tie-break columns aligned 1:1 with Swiss-Manager standings/ratings/points. Preserved `origin/main` youth cutoff and `allowHigherYouthGroups` options.
+- Hardened Safari (macOS & iOS/iPadOS) PDF export: synchronous `window.print()` inside direct user-gesture handlers, 60s delayed `URL.revokeObjectURL`, isolated Safari popup print with O(1) print-stylesheet fallback (cleanly closing/restoring `<dialog>` around `window.print()`), reused `1x1` measurement canvas, 50-row `<tbody>` chunking for tables >100 rows, re-entrancy double-click guards, inline error UI, and export telemetry.
+- Verification on clean `origin/main` (`a0a811f`, rebased onto `ba8ae53`) release worktree: Freeze Guard (`PASS`), `beta79`/`beta96`/`phantom-conflict`, `npm run lint`, `npm run build` + Companion artifact check, 27 Node/TS & UI suites (`test:standings-export` 6/6, `test:tiebreak`, `test:checker`, `test:transactions`, `test:finalization`, `test:fide`, `test:trf`, Cloud/Chess-Results/UI contracts), generated `/app/` workspace `TRF26-RATING-EXPORT.cjs` + `FIDE-ELIGIBILITY-REGRESSION.js` (16/16), real-Chrome `fide-cache-smoke.mjs`, `pdf-export-smoke.mjs`, `smoke.mjs`, and `AUDIT_MODE=golden` (27/27). Physical macOS/iOS Safari print-dialog manual spot-check remains pending post-deploy.
+
 ## Confirm private Cloud deletion with an optional backup (2026-12-20)
 
 Files → My Cloud Tournaments → Delete opens a review for the selected name, ID and revision. Cancel has initial focus. Delete permanently confirms the irreversible removal of that private tournament and its revision history. The organizer requested removal of the typing and download requirements from 12fda5c. Download backup is optional and saves the latest Cloud revision only. Use Open local file to recover that copy without the deleted Cloud binding.

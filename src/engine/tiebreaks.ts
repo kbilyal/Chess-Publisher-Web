@@ -15,11 +15,13 @@ import {
   PlayerRoundState,
   SpecialPrizeConfig,
   SpecialPrizeGroupResult,
+  SpecialPrizePlayerResult,
   TieBreakRuleSet,
   TournamentTieBreakSnapshot,
   SnapshotPlayer,
   SnapshotRound
 } from '../types';
+import { formatScore, normalizeHalfPointScore } from './scoreFormat';
 
 export { TieBreakRuleSet };
 export type { TournamentTieBreakSnapshot, SnapshotPlayer, SnapshotRound };
@@ -666,37 +668,38 @@ export function resolveDirectEncounter(
 
 export function getStandingTieBreakValue(player: PlayerRoundState, tieName: string): number {
   const text = String(tieName || '').trim();
+  const upper = text.toUpperCase();
 
-  if (text.includes('Buchholz Cut-1')) return Number(player.buchholzCut1 || 0);
-  if (text.includes('Buchholz Cut-2')) return Number(player.buchholzCut2 || 0);
-  if (text.includes('Median Buchholz 2')) return Number(player.buchholzMedian2 || 0);
-  if (text.includes('Median Buchholz')) return Number(player.buchholzMedian1 || 0);
-  if (text.includes('Buchholz Tie-Break')) return Number(player.buchholz || 0);
+  if (text.includes('Buchholz Cut-1') || /^BH(?:[:\s]|$).*C1$/i.test(upper) || upper === 'BH/C1' || upper === 'BH-C1' || upper === 'BH:GP/C1') return Number(player.buchholzCut1 || 0);
+  if (text.includes('Buchholz Cut-2') || upper === 'BH/C2' || upper === 'BH-C2' || upper === 'BH:GP/C2') return Number(player.buchholzCut2 || 0);
+  if (text.includes('Median Buchholz 2') || upper === 'BH/M2' || upper === 'BH-M2' || upper === 'BH:GP/M2') return Number(player.buchholzMedian2 || 0);
+  if (text.includes('Median Buchholz') || upper === 'BH/M1' || upper === 'BH-M1' || upper === 'BH:GP/M1') return Number(player.buchholzMedian1 || 0);
+  if (text.includes('Buchholz Tie-Break') || upper === 'BH' || upper === 'BH:GP') return Number(player.buchholz || 0);
 
-  if (text.includes('Sonneborn-Berger Cut-1')) return Number(player.sonnebornCut1 || 0);
-  if (text.includes('Sonneborn-Berger Cut-2')) return Number(player.sonnebornCut2 || 0);
-  if (text.includes('Sonneborn-Berger')) return Number(player.sonneborn || 0);
+  if (text.includes('Sonneborn-Berger Cut-1') || upper === 'SB/C1' || upper === 'SB-C1' || upper === 'SB:GP/C1') return Number(player.sonnebornCut1 || 0);
+  if (text.includes('Sonneborn-Berger Cut-2') || upper === 'SB/C2' || upper === 'SB-C2' || upper === 'SB:GP/C2') return Number(player.sonnebornCut2 || 0);
+  if (text.includes('Sonneborn-Berger') || upper === 'SB' || upper === 'SB:GP') return Number(player.sonneborn || 0);
 
-  if (/Direct Encounter/i.test(text)) return player.directEncounterByCriterion
+  if (/Direct Encounter/i.test(text) || upper === 'DE' || upper === 'DE/P') return player.directEncounterByCriterion
     ? player.directEncounterByCriterion[text] ?? 0 : player.directEncounter ?? 0;
-  if (text.includes('Average of Opponents\' Buchholz')) return Number(player.averageOpponentsBuchholz || 0);
-  if (/Average Rating of Opponents.*(?:Cut-1|ARO[-/]C1)/i.test(text)) return Number(player.aroCut1 || 0);
-  if (text.includes('Average Rating of Opponents')) return Number(player.aro || 0);
+  if (text.includes('Average of Opponents\' Buchholz') || upper === 'AOB') return Number(player.averageOpponentsBuchholz || 0);
+  if (/Average Rating of Opponents.*(?:Cut-1|ARO[-/]C1)/i.test(text) || upper === 'ARO/C1' || upper === 'ARO-C1') return Number(player.aroCut1 || 0);
+  if (text.includes('Average Rating of Opponents') || upper === 'ARO') return Number(player.aro || 0);
 
-  if (text.includes('victories (WIN)')) return Number(player.wins || 0);
-  if (text.includes('games won (WON)')) return Number(player.gameWins || 0);
-  if (text.includes('played with Black (BPG)')) return Number(player.blackGames || 0);
-  if (text.includes('won with Black (BWG)')) return Number(player.blackWins || 0);
+  if (text.includes('victories (WIN)') || upper === 'WIN' || upper === 'WIN:GP') return Number(player.wins || 0);
+  if (text.includes('games won (WON)') || upper === 'WON' || upper === 'WON:GP') return Number(player.gameWins || 0);
+  if (text.includes('played with Black (BPG)') || upper === 'BPG') return Number(player.blackGames || 0);
+  if (text.includes('won with Black (BWG)') || upper === 'BWG') return Number(player.blackWins || 0);
 
-  if (text.includes('Performance Tie-Break (TPR)')) return Number(player.tpr || 0);
-  if (text.includes('Performance Tie-Break (PTP)')) return Number(player.ptp || 0);
-  if (text.includes('Performance Tie-Break (APRO)')) return Number(player.apro || 0);
-  if (text.includes('Performance Tie-Break (APPO)')) return Number(player.appo || 0);
+  if (text.includes('Performance Tie-Break (TPR)') || upper === 'TPR') return Number(player.tpr || 0);
+  if (text.includes('Performance Tie-Break (PTP)') || upper === 'PTP') return Number(player.ptp || 0);
+  if (text.includes('Performance Tie-Break (APRO)') || upper === 'APRO') return Number(player.apro || 0);
+  if (text.includes('Performance Tie-Break (APPO)') || upper === 'APPO') return Number(player.appo || 0);
 
   if (/Rounds (?:one )?Elected to Play|\bREP\b/i.test(text)) return Number(player.roundsElectedToPlay || 0);
-  if (/Progressive Score.*(?:Cut-1|PS[-/]C1)/i.test(text)) return Number(player.progressiveCut1 || 0);
-  if (text.includes('Progressive Score')) return Number(player.progressive || 0);
-  if (text.includes('Koya System')) return Number(player.koya || 0);
+  if (/Progressive Score.*(?:Cut-1|PS[-/]C1)/i.test(text) || upper === 'PS/C1' || upper === 'PS-C1') return Number(player.progressiveCut1 || 0);
+  if (text.includes('Progressive Score') || upper === 'PS') return Number(player.progressive || 0);
+  if (text.includes('Koya System') || upper === 'KS') return Number(player.koya || 0);
   if (text.includes('Sum of the ratings of the opponents')) return Number(player.opponentRatingSumWithoutOne || 0);
 
   return 0;
@@ -721,7 +724,7 @@ export function sortStandingsWithTieBreaks(
     const tie = tieBreakList[index];
     if (group.length <= 1 || !tie) return [group];
 
-    if (/Direct Encounter/i.test(tie)) {
+    if (/Direct Encounter/i.test(tie) || /^DE(?:\/P)?$/i.test(tie.trim())) {
       const buckets = resolveDirectEncounter(group, {
         swiss: !options.roundRobin,
         countForfeits: options.roundRobin || options.forfeitCriteria?.has(tie) || /DE\/P/i.test(tie)
@@ -754,8 +757,16 @@ export function sortStandingsWithTieBreaks(
   const ordered = [...scoreGroups.entries()].sort(([a], [b]) => b - a);
   let rank = 1;
   return ordered.flatMap(([, group]) => resolve(group, 0).flatMap(bucket => {
-    const presentation = [...bucket].sort((a, b) => a.id - b.id || a.key.localeCompare(b.key));
-    for (const player of presentation) player.standingRank = rank;
+    const presentation = [...bucket].sort((a, b) =>
+      a.id - b.id ||
+      String(a.key || '').localeCompare(String(b.key || '')) ||
+      String(a.name || '').localeCompare(String(b.name || ''))
+    );
+    const isTied = presentation.length > 1;
+    for (const player of presentation) {
+      player.standingRank = rank;
+      player.isTiedRank = isTied;
+    }
     rank += presentation.length;
     return presentation;
   }));
@@ -895,6 +906,12 @@ export function calculateTournamentStandings(tournament: Tournament): FinalStand
     if (completedRounds === r - 1 && boards.length && recordedPlayers) completedRounds = r;
   }
 
+  // Normalize final scores to exact half-point precision before tie-break calculations
+  for (const state of states) {
+    const normalizedScore = normalizeHalfPointScore(state.score);
+    state.score = Number.isFinite(normalizedScore) ? normalizedScore : 0;
+  }
+
   // Calculate tiebreaks
   const drawPoints = tournament.regulations?.pointsForDraw !== undefined
     ? Number(tournament.regulations.pointsForDraw)
@@ -915,82 +932,149 @@ export function calculateTournamentStandings(tournament: Tournament): FinalStand
   };
 }
 
+function extractBirthYear(birth?: string): number {
+  const match = String(birth || '').match(/(18\d{2}|19\d{2}|20\d{2})/);
+  return match ? Number(match[1]) : 0;
+}
+
+function buildSpecialPrizeGroup(
+  name: string,
+  kind: string,
+  eligible: PlayerRoundState[],
+  places: number,
+  tieList: string[]
+): SpecialPrizeGroupResult {
+  let categoryPlace = 0;
+  const ranked: SpecialPrizePlayerResult[] = eligible.map((player, index) => {
+    const prev = index > 0 ? eligible[index - 1] : null;
+    const sameOverallRank =
+      prev !== null &&
+      Number.isFinite(player.standingRank) &&
+      Number.isFinite(prev.standingRank) &&
+      player.standingRank === prev.standingRank;
+    if (!sameOverallRank) {
+      categoryPlace = index + 1;
+    }
+    return {
+      ...player,
+      specialPrizePlace: categoryPlace,
+      specialPrizeTied: false
+    };
+  });
+
+  // Mark every eligible player sharing a category place with at least one other player
+  const placeCounts = new Map<number, number>();
+  for (const player of ranked) {
+    const place = player.specialPrizePlace || 0;
+    placeCounts.set(place, (placeCounts.get(place) || 0) + 1);
+  }
+  for (const player of ranked) {
+    player.specialPrizeTied = (placeCounts.get(player.specialPrizePlace || 0) || 0) > 1;
+  }
+
+  const candidates = ranked.filter(player => (player.specialPrizePlace || 0) <= places);
+  const cutoffTie = candidates.length > places;
+
+  if (cutoffTie && ranked.length >= places) {
+    const cutoffPlayer = ranked[places - 1];
+    const cutoffPlace = cutoffPlayer.specialPrizePlace || places;
+    const cutoffScore = formatScore(cutoffPlayer.score);
+    const tiedAtCutoff = candidates.filter(player => player.specialPrizePlace === cutoffPlace);
+    const remainingSpots = Math.max(1, places - (cutoffPlace - 1));
+    const note =
+      `Unresolved tie at prize cutoff (${cutoffScore} pts): ${tiedAtCutoff.length} candidates tied for ` +
+      `${remainingSpots} remaining ${remainingSpots === 1 ? 'place' : 'places'} ` +
+      `(${candidates.length} eligible candidates for ${places} ${places === 1 ? 'place' : 'places'}). ` +
+      `All ${candidates.length} candidates are listed below. Display order is not an award decision; ` +
+      `resolve according to tournament regulations before awarding prizes.`;
+    return {
+      name,
+      kind,
+      players: candidates,
+      cutoffTie: true,
+      cutoffScore,
+      tiedCutoffCount: tiedAtCutoff.length,
+      remainingSpots,
+      places,
+      note,
+      tieList
+    };
+  }
+
+  return {
+    name,
+    kind,
+    players: ranked.slice(0, places),
+    cutoffTie: false,
+    places,
+    note: '',
+    tieList
+  };
+}
+
 export function calculateSpecialPrizes(
   standings: PlayerRoundState[],
   config: SpecialPrizeConfig,
-  currentYear: number = 2026
+  currentYear: number = 2026,
+  tieList: string[] = []
 ): SpecialPrizeGroupResult[] {
   const results: SpecialPrizeGroupResult[] = [];
-  const places = Math.min(20, Math.max(1, config.places || 3));
+  const places = Math.min(20, Math.max(1, Math.trunc(Number(config.places) || 3)));
+  const allowHigherYouth = config.allowHigherYouthGroups === true;
+  const pickedAges = new Set(config.ages || []);
 
-  // 1. Age Categories (U8, U10, U12, U14, U16, U18, U20, 50+, 65+)
-  const ageLimits = [8, 10, 12, 14, 16, 18, 20];
-  for (const age of ageLimits) {
-    const key = `U${age}`;
-    if (config.ages.includes(key)) {
-      const minBirthYear = currentYear - age;
-      const eligible = standings.filter(p => {
-        const birthYear = parseInt(p.birth?.slice(0, 4) || '0');
-        return birthYear >= minBirthYear;
-      });
-      results.push({
-        name: `Best Junior ${key} (Born ${minBirthYear}+)`,
-        kind: 'age',
-        players: eligible.slice(0, places)
-      });
-    }
+  // 1. Age Categories (U8..U20 mutually exclusive unless allowHigherYouthGroups is enabled)
+  const youthAges = [8, 10, 12, 14, 16, 18, 20].filter(age => pickedAges.has(`U${age}`));
+  let youngerBoundary: number | null = null;
+  for (const age of youthAges) {
+    const minBirthYear = currentYear - age;
+    const maxBirthYear = allowHigherYouth || youngerBoundary === null ? null : youngerBoundary - 1;
+    const eligible = standings.filter(p => {
+      const birthYear = extractBirthYear(p.birth);
+      if (!birthYear || birthYear > currentYear) return false;
+      return birthYear >= minBirthYear && (maxBirthYear === null || birthYear <= maxBirthYear);
+    });
+    const rangeLabel = maxBirthYear === null ? `${minBirthYear}+` : `${minBirthYear}-${maxBirthYear}`;
+    results.push(buildSpecialPrizeGroup(`Best Junior U${age} (Born ${rangeLabel})`, 'age', eligible, places, tieList));
+    youngerBoundary = minBirthYear;
   }
 
-  if (config.ages.includes('50+')) {
-    const maxBirthYear = currentYear - 50;
+  // Senior Categories (65+, 50+ mutually exclusive when both selected)
+  const seniorAges = [65, 50].filter(age => pickedAges.has(`${age}+`));
+  let olderBoundary: number | null = null;
+  for (const age of seniorAges) {
+    const maxBirthYear = currentYear - age;
+    const minBirthYear = olderBoundary === null ? null : olderBoundary + 1;
     const eligible = standings.filter(p => {
-      const birthYear = parseInt(p.birth?.slice(0, 4) || '0');
-      return birthYear > 0 && birthYear <= maxBirthYear;
+      const birthYear = extractBirthYear(p.birth);
+      return birthYear > 0 && birthYear <= maxBirthYear && (minBirthYear === null || birthYear >= minBirthYear);
     });
-    results.push({
-      name: `Best Senior 50+ (Born ≤${maxBirthYear})`,
-      kind: 'age',
-      players: eligible.slice(0, places)
-    });
-  }
-
-  if (config.ages.includes('65+')) {
-    const maxBirthYear = currentYear - 65;
-    const eligible = standings.filter(p => {
-      const birthYear = parseInt(p.birth?.slice(0, 4) || '0');
-      return birthYear > 0 && birthYear <= maxBirthYear;
-    });
-    results.push({
-      name: `Best Veteran 65+ (Born ≤${maxBirthYear})`,
-      kind: 'age',
-      players: eligible.slice(0, places)
-    });
+    const label = age === 65 ? 'Best Veteran 65+' : 'Best Senior 50+';
+    const rangeLabel = minBirthYear === null ? `≤${maxBirthYear}` : `${minBirthYear}-${maxBirthYear}`;
+    results.push(buildSpecialPrizeGroup(`${label} (Born ${rangeLabel})`, 'age', eligible, places, tieList));
+    olderBoundary = maxBirthYear;
   }
 
   // 2. Female category
   if (config.female) {
     const eligible = standings.filter(p => {
-      const g = p.gender ? p.gender.toLowerCase() : '';
+      const g = String(p.gender || '').trim().toLowerCase();
       return g === 'f' || g === 'w' || g === 'female';
     });
-    results.push({
-      name: 'Best Female Player',
-      kind: 'female',
-      players: eligible.slice(0, places)
-    });
+    results.push(buildSpecialPrizeGroup('Best Female Player', 'female', eligible, places, tieList));
   }
 
   // 3. Rating Range categories
   if (config.ratingRanges) {
     config.ratingRanges.filter(r => r.enabled).forEach(range => {
-      const minR = Number(range.from) || 0;
-      const maxR = Number(range.to) || 9999;
-      const eligible = standings.filter(p => p.rating >= minR && p.rating <= maxR);
-      results.push({
-        name: range.name || `Rating ${minR}-${maxR}`,
-        kind: 'rating',
-        players: eligible.slice(0, places)
-      });
+      const fromText = String(range.from ?? '').trim();
+      const toText = String(range.to ?? '').trim();
+      const parsedFrom = Number(fromText);
+      const parsedTo = Number(toText);
+      const minR = fromText === '' || !Number.isFinite(parsedFrom) ? 0 : parsedFrom;
+      const maxR = toText === '' || !Number.isFinite(parsedTo) ? 9999 : parsedTo;
+      const eligible = standings.filter(p => Number(p.rating || 0) >= minR && Number(p.rating || 0) <= maxR);
+      results.push(buildSpecialPrizeGroup(range.name || `Rating ${minR}-${maxR}`, 'rating', eligible, places, tieList));
     });
   }
 

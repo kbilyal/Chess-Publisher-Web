@@ -646,20 +646,24 @@ try {
   assert.equal(await dialog.getByRole('heading', { name: 'Standings', exact: true }).count(), 1);
   assert.equal(await dialog.locator('.cp-pdf-dialog-head p').textContent(), 'Export PDF');
   assert.equal(await standingsReport.locator('tbody tr').count(), 121);
-  // The PDF must reuse the sporting rank, not its row index, and the fixed
-  // pairing number, not a rank or an empty registration-only field.
+  // The PDF must reuse the sporting rank (with explicit `=` for shared ties),
+  // not its row index, and the fixed pairing number. Also verify large-table chunking,
+  // half-point score normalization, and consistent ASCII `.` decimal separators.
   const expectedStandingRows = await page.evaluate(() => {
     const st = refreshFinalStandings();
     const roster = new Map(getCurrentTournament().players.map((p,i) =>
       [playerKey(p,i), Number(p.pairingNumber || p.pairingNo)]));
     return st.players.map(p => ({
-      rank: String(p.beta69FinalRank),
+      rank: p.beta69Tied ? `${p.beta69FinalRank}=` : String(p.beta69FinalRank),
       sno: String(roster.get(p.key)),
     }));
   });
-  assert.ok(expectedStandingRows.some((p,i) => i>0 && p.rank===expectedStandingRows[i-1].rank),
-    'Fixture must exercise an exact shared place');
-  assert.ok(expectedStandingRows.some((p,i) => p.rank!==String(i+1)),
+  assert.ok(expectedStandingRows.some(p => p.rank.endsWith('=')),
+    'Fixture must exercise an exact shared place with explicit = suffix');
+  const bareStandingRanks = expectedStandingRows.filter(p => !p.rank.endsWith('=')).map(p => p.rank);
+  assert.equal(new Set(bareStandingRanks).size, bareStandingRanks.length,
+    'No two distinct players may share a bare rank number without =');
+  assert.ok(expectedStandingRows.some((p,i) => p.rank.replace(/=$/, '')!==String(i+1)),
     'Fixture must distinguish competition rank from the row index');
   assert.deepEqual(expectedStandingRows.map(p=>Number(p.sno)).sort((a,b)=>a-b),
     Array.from({length:121},(_,i)=>i+1),'Every registered pairing number is represented once');
@@ -669,8 +673,18 @@ try {
   assert.deepEqual(actualStandingRows,expectedStandingRows,
     'PDF ranks and starting numbers must match the canonical standings and roster');
 
+  assert.ok((await standingsReport.locator('table > tbody').count()) >= 3,
+    'Large 121-row table must be chunked into multiple tbody segments');
+  const standingPointsCells = await standingsReport.locator('td.x-points').allTextContents();
+  assert.ok(standingPointsCells.includes('0.5'), 'Half-point score must render as 0.5');
+  assert.ok(standingPointsCells.every(text => /^\d+\.\d$/.test(text.trim())),
+    'All standings points must use numeric ASCII dot half-point precision (no ½, commas, or 612)');
+  const standingTbCells = await standingsReport.locator('td.x-center').allTextContents();
+  assert.ok(standingTbCells.every(text => !text.includes(',')),
+    'All tie-break cells must use ASCII dot decimal separators (no mixed commas)');
+
   assert.match(await standingsReport.locator('.cp-exact-report-title').textContent(), /Ranking after Round/);
-  assert.match(await standingsReport.locator('tbody').textContent(), /Александър Иванов <Юноши>/);
+  assert.match(await standingsReport.locator('table').textContent(), /Александър Иванов <Юноши>/);
   const pdfAgeTick=dialog.getByRole('checkbox',{name:'Age category',exact:true});
   assert.equal(await pdfAgeTick.isChecked(),false);
   assert.equal(await standingsReport.locator('.x-age-category').count(),0);
@@ -720,9 +734,9 @@ try {
     renderSpecialPrizeSettings();
   });
   const specialRows=page.locator('#specialPrizeResults tbody tr');
-  assert.equal(await specialRows.count(),1);
-  assert.deepEqual(await specialRows.locator('.final-place').allTextContents(),Array(1).fill('1'));
-  assert.deepEqual(await specialRows.locator('.final-points').allTextContents(),Array(1).fill('0.5'));
+  assert.equal(await specialRows.count(),8,'All 8 tied candidates must be listed (never silently truncated)');
+  assert.deepEqual(await specialRows.locator('.final-place').allTextContents(),Array(8).fill('1='));
+  assert.deepEqual(await specialRows.locator('.final-points').allTextContents(),Array(8).fill('0.5'));
   assert.doesNotMatch(await page.locator('#specialPrizeResults').textContent(),/undefined|STALE PRIZE PLAYER|99\.0/);
   // A corrected result must refresh the visible candidates without Generate.
   await page.evaluate(()=>{
@@ -735,29 +749,29 @@ try {
     getCurrentTournament().pairings.liveBoards[1][0].result='½ - ½';
     refreshFinalStandings();
   });
-  assert.equal(await specialRows.count(),1);
+  assert.equal(await specialRows.count(),8);
   // Reproduce the reported issue: every competitor tied, but the row cap
-  // is five. The warning retains the complete candidate count.
+  // is five. All 8 tied candidates must be listed with an explicit cutoff warning.
   await page.evaluate(()=>{
     getCurrentTournament().specialPrizeConfig.places=5;
     renderSpecialPrizeSettings();
     generateSpecialPrizes();
   });
-  assert.equal(await specialRows.count(),5);
-  assert.match(await page.locator('#specialPrizeResults').textContent(),/8 eligible candidates for 5 places/);
-  assert.match(await page.locator('#specialPrizeResults').textContent(),/3 tied candidates are not shown/);
+  assert.equal(await specialRows.count(),8);
+  assert.match(await page.locator('#specialPrizeResults').textContent(),/8 candidates tied for 5 remaining places/);
+  assert.match(await page.locator('#specialPrizeResults').textContent(),/All 8 candidates are listed below/);
   await page.evaluate(()=>{
     getCurrentTournament().specialPrizeConfig.places=1;
     renderSpecialPrizeSettings();
     generateSpecialPrizes();
   });
-  assert.equal(await specialRows.count(),1);
+  assert.equal(await specialRows.count(),8);
   const prizesPdf=page.locator('#standings button[onclick*="printSpecialPrizesPdf"]');
   await prizesPdf.click();
   await dialog.waitFor();
-  assert.equal(await preview.locator('tbody tr').count(),1);
-  assert.deepEqual(await preview.locator('tbody .cp-pdf-sno').allTextContents(),Array(1).fill('1'));
-  assert.match(await preview.locator('.cp-pdf-prize-note').textContent(),/Unresolved tie at prize cutoff/);
+  assert.equal(await preview.locator('tbody tr').count(),8);
+  assert.deepEqual(await preview.locator('tbody .cp-pdf-sno').allTextContents(),Array(8).fill('1='));
+  assert.match(await preview.locator('.cp-pdf-prize-note').textContent(),/Unresolved tie at prize cutoff \(0\.5 pts\)/);
   assert.equal(await dialog.getByRole('button',{name:'Print / Save PDF'}).isEnabled(),true);
   await verifyPrint('special-prizes-tied.pdf', /Sofia Open - Special prizes/,{singlePage:true});
   await page.keyboard.press('Escape');
@@ -766,8 +780,8 @@ try {
   await prizesTxt.click();
   await dialog.waitFor();
   const prizeText=await txtPreview.textContent();
-  assert.match(prizeText,/Unresolved tie at prize cutoff/);
-  assert.equal((prizeText.match(/^1\. /gm)||[]).length,1);
+  assert.match(prizeText,/Unresolved tie at prize cutoff \(0\.5 pts\)/);
+  assert.equal((prizeText.match(/^1=\. /gm)||[]).length,8);
   const [prizeDownload]=await Promise.all([
     page.waitForEvent('download'),
     dialog.getByRole('button',{name:'Export TXT',exact:true}).click()
@@ -808,7 +822,7 @@ try {
     assert.equal(await specialRows.count(),count);
     assert.deepEqual(await specialRows.locator('.final-place').allTextContents(),
       Array.from({length:count},(_,i)=>String(i+1)));
-    assert.deepEqual(await specialRows.locator('td:nth-child(2)').allTextContents(),
+    assert.deepEqual(await specialRows.locator('td:nth-child(3)').allTextContents(),
       expectedPrizeRows.slice(0,count));
     assert.deepEqual(await specialRows.locator('.final-points').allTextContents(),
       ['3.0','2.0','1.0','0.0'].slice(0,count));
@@ -916,6 +930,78 @@ try {
   assert.match(await txtPreview.textContent(),/X{500}/);
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
+
+  // Verify Safari/WebKit fallback (popup blocked), re-entrancy guard, error UI, and telemetry
+  await page.locator('#tabStandings').click();
+  await standingsPdfButton.click();
+  await dialog.waitFor();
+  const safariFallbackCheck = await page.evaluate(() => {
+    const origOpen = window.open;
+    const origPrint = window.print;
+    const origForce = window.__cpForceSafariPrintMode;
+    let printCalls = 0;
+    let dialogWasClosedDuringPrint = false;
+    window.__cpForceSafariPrintMode = true;
+    window.__cpExportTelemetry = [];
+    window.open = () => null;
+    const dlg = document.getElementById('cpPdfDialog');
+    window.print = () => {
+      printCalls++;
+      dialogWasClosedDuringPrint = dlg ? !dlg.open : false;
+    };
+    const printBtn = dlg.querySelector('[data-print]');
+    printBtn.click();
+    const disabledWhilePrinting = printBtn.disabled;
+    printBtn.click(); // blocked by disabled state
+    // Also exercise JS re-entrancy guard directly in case a browser races click before disabled paint
+    printBtn.disabled = false;
+    printBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    printBtn.disabled = true;
+    const callsAfterDouble = printCalls;
+    window.dispatchEvent(new Event('afterprint'));
+    const reopenedAfterPrint = dlg ? dlg.open : false;
+    const reenabledAfterPrint = !printBtn.disabled;
+    const hasBlockedTelemetry = window.__cpExportTelemetry.some(e => e.status === 'blocked-reentrant');
+    const hasFallbackTelemetry = window.__cpExportTelemetry.some(e => e.status === 'fallback');
+
+    // Also test explicit print error UI + telemetry
+    window.print = () => { throw new Error('Simulated Safari print failure'); };
+    printBtn.click();
+    const errorBox = dlg.querySelector('[data-export-error]');
+    const errorShown = Boolean(errorBox && !errorBox.hidden && /Simulated Safari print failure/.test(errorBox.textContent));
+    const hasErrorTelemetry = window.__cpExportTelemetry.some(e => e.status === 'error');
+    const reenabledAfterError = !printBtn.disabled;
+
+    window.open = origOpen;
+    window.print = origPrint;
+    window.__cpForceSafariPrintMode = origForce;
+    return {
+      dialogWasClosedDuringPrint,
+      disabledWhilePrinting,
+      callsAfterDouble,
+      reopenedAfterPrint,
+      reenabledAfterPrint,
+      hasBlockedTelemetry,
+      hasFallbackTelemetry,
+      errorShown,
+      hasErrorTelemetry,
+      reenabledAfterError,
+    };
+  });
+  assert.deepEqual(safariFallbackCheck, {
+    dialogWasClosedDuringPrint: true,
+    disabledWhilePrinting: true,
+    callsAfterDouble: 1,
+    reopenedAfterPrint: true,
+    reenabledAfterPrint: true,
+    hasBlockedTelemetry: true,
+    hasFallbackTelemetry: true,
+    errorShown: true,
+    hasErrorTelemetry: true,
+    reenabledAfterError: true,
+  });
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
   // Karlovo-style youth prizes. The youngest player leads all three
   // categories only when the organizer opts in. Each keeps its own limit.
   await page.evaluate(() => {
@@ -928,7 +1014,7 @@ try {
   const higher = page.getByRole('checkbox', {name:'Allow younger players to compete in higher age groups', exact:true});
   assert.equal(await higher.count(), 1);
   assert.equal(await higher.isChecked(), false);
-  const prizeNames = () => specialRows.locator('td:nth-child(2)').allTextContents();
+  const prizeNames = () => specialRows.locator('td:nth-child(3)').allTextContents();
   const exclusive = expectedPrizeRows.slice(0,3);
   const inclusive = [exclusive[0], ...exclusive.slice(0,2), ...exclusive.slice(0,2)];
   assert.deepEqual(await prizeNames(), exclusive);

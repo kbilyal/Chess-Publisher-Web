@@ -2,6 +2,7 @@ import { organizerTournamentStorageKey } from '../cloud/organizerTournamentStora
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, Printer, X } from 'lucide-react';
 import { Player, Tournament } from '../types';
+import { recordExportTelemetry } from '../utils/safePrint';
 
 const TOURNAMENT_STORAGE_KEY = 'fide_tournament_manager_v2';
 
@@ -78,13 +79,42 @@ export const OrganizerPairingsReadOnly: React.FC<{ cloud: any }> = ({ cloud }) =
   const playerByKey = new Map<string, Player>();
   tournament.players.forEach(player => playerByKey.set(player.localKey, player));
 
+  const printingRef = useRef(false);
   const handlePrint = () => {
+    if (printingRef.current) {
+      recordExportTelemetry({ action: 'print', status: 'blocked-reentrant', label: 'organizer-pairings' });
+      return;
+    }
+    printingRef.current = true;
     const className = 'cp-organizer-pairings-printing';
-    const cleanup = () => document.body.classList.remove(className);
+    let cleaned = false;
+    let timer = 0;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('afterprint', cleanup);
+      document.body.classList.remove(className);
+      printingRef.current = false;
+    };
     document.body.classList.add(className);
+    void document.body.offsetHeight;
     window.addEventListener('afterprint', cleanup, { once: true });
-    window.setTimeout(cleanup, 30000);
-    window.requestAnimationFrame(() => window.print());
+    timer = window.setTimeout(cleanup, 30000);
+    try {
+      recordExportTelemetry({ action: 'print', status: 'started', label: 'organizer-pairings' });
+      // Synchronous call inside the user-gesture handler for Safari/WebKit compatibility.
+      window.print();
+      recordExportTelemetry({ action: 'print', status: 'completed', label: 'organizer-pairings' });
+    } catch (err) {
+      cleanup();
+      recordExportTelemetry({
+        action: 'print',
+        status: 'error',
+        label: 'organizer-pairings',
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   };
 
   return (

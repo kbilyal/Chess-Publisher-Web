@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Tournament, Player } from '../types';
-import { calculateTournamentStandings, calculateSpecialPrizes, getStandingTieBreakValue } from '../engine/tiebreaks';
+import { calculateTournamentStandings, getStandingTieBreakValue } from '../engine/tiebreaks';
+import { formatScore, formatStandingRank, formatTieBreakValue } from '../engine/scoreFormat';
+import { triggerSafePrint } from '../utils/safePrint';
 import { getFederationFlag } from '../data/initialData';
 import { 
   Printer, X, FileText, CheckCircle2, ChevronRight, 
@@ -35,6 +37,8 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
 
   const [docType, setDocType] = useState<PrintDocType>(initialDocType);
   const [selectedRound, setSelectedRound] = useState<number>(defaultRound);
+  const [isPrinting, setIsPrinting] = useState<boolean>(false);
+  const [printError, setPrintError] = useState<string | null>(null);
 
   const standings = calculateTournamentStandings(tournament);
   const { players, tieList, completed } = standings;
@@ -44,9 +48,15 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
   const currentBoards = liveBoards[String(selectedRound)] || [];
   const announcedRounds = parseInt(tournament.settings.rounds) || 7;
 
-  // Handle standard print trigger
+  // Synchronous Safari/WebKit-safe print trigger inside direct user gesture
   const handlePrint = () => {
-    window.print();
+    setPrintError(null);
+    triggerSafePrint({
+      label: docType,
+      beforePrint: () => setIsPrinting(true),
+      afterPrint: () => setIsPrinting(false),
+      onError: message => setPrintError(message),
+    });
   };
 
   const documentOptions: { id: PrintDocType; title: string; subtitle: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -103,10 +113,11 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
 
             <button
               onClick={handlePrint}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5 transition"
+              disabled={isPrinting}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5 transition"
             >
               <Printer className="w-4 h-4" />
-              <span>Print Document (Ctrl+P)</span>
+              <span>{isPrinting ? 'Opening Print…' : 'Print Document (Ctrl+P)'}</span>
             </button>
 
             <button
@@ -118,6 +129,13 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Print error banner (Hidden in Print) */}
+        {printError && (
+          <div role="alert" className="px-4 py-2 bg-red-50 border-b border-red-200 text-red-800 text-xs font-medium no-print">
+            {printError}
+          </div>
+        )}
 
         {/* Document Type Selector Tabs (Hidden in Print) */}
         <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs no-print">
@@ -432,7 +450,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
                     {players.map((p, idx) => (
                       <tr key={p.id} className={idx < 3 ? 'bg-amber-50/40 font-semibold' : ''}>
                         <td className="p-2 text-center font-mono font-bold border-r border-slate-300">
-                          {p.standingRank ?? idx + 1}
+                          {formatStandingRank(p.standingRank ?? idx + 1, Boolean(p.isTiedRank))}
                         </td>
                         <td className="p-2 text-center font-mono text-slate-500 border-r border-slate-300">{p.id}</td>
                         <td className="p-2 border-r border-slate-300 font-semibold">
@@ -444,14 +462,13 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
                         <td className="p-2 text-center font-mono text-slate-600 border-r border-slate-300">{p.fed}</td>
                         <td className="p-2 text-right font-mono border-r border-slate-300">{p.rating}</td>
                         <td className="p-2 text-right font-mono font-bold text-blue-700 border-r border-slate-300 bg-slate-100/60">
-                          {p.score.toFixed(1)}
+                          {formatScore(p.score)}
                         </td>
                         {tieList.map(tb => {
                           const val = getStandingTieBreakValue(p, tb);
-                          const is2Dec = tb.includes('Sonneborn') || tb.includes('Average of Opponents');
                           return (
                             <td key={tb} className="p-2 text-right font-mono border-r border-slate-300">
-                              {is2Dec ? val.toFixed(2) : val.toFixed(1)}
+                              {formatTieBreakValue(val, tb)}
                             </td>
                           );
                         })}
@@ -651,7 +668,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
 
                         return (
                           <tr key={p.id}>
-                            <td className="p-2 text-center font-bold border-r border-slate-300">{idx + 1}</td>
+                            <td className="p-2 text-center font-bold border-r border-slate-300">{formatStandingRank(p.standingRank ?? idx + 1, Boolean(p.isTiedRank))}</td>
                             <td className="p-2 text-center text-slate-500 border-r border-slate-300">{p.id}</td>
                             <td className="p-2 font-sans font-semibold border-r border-slate-300 truncate max-w-[160px]">{p.name}</td>
                             <td className="p-2 text-right border-r border-slate-300">{p.rating}</td>
@@ -665,13 +682,13 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
                               </td>
                             ))}
                             <td className="p-2 text-right font-bold text-blue-700 border-r border-slate-300 bg-slate-100/60">
-                              {p.score.toFixed(1)}
+                              {formatScore(p.score)}
                             </td>
                             <td className="p-2 text-right text-slate-700 border-r border-slate-300">
-                              {p.buchholzCut1?.toFixed(1) || '0.0'}
+                              {formatTieBreakValue(p.buchholzCut1 ?? 0, 'BH/C1')}
                             </td>
                             <td className="p-2 text-right text-slate-700">
-                              {p.sonneborn?.toFixed(2) || '0.00'}
+                              {formatTieBreakValue(p.sonneborn ?? 0, 'SB')}
                             </td>
                           </tr>
                         );
@@ -700,10 +717,11 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={handlePrint}
-              className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm flex items-center gap-1.5 transition"
+              disabled={isPrinting}
+              className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-lg font-bold shadow-sm flex items-center gap-1.5 transition"
             >
               <Printer className="w-4 h-4" />
-              <span>Print Document</span>
+              <span>{isPrinting ? 'Opening Print…' : 'Print Document'}</span>
             </button>
             <button
               onClick={onClose}

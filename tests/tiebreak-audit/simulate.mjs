@@ -237,7 +237,7 @@ async function verifyOutput(expected, label) {
       ranks: st.players.map(p => [p.id, p.beta69FinalRank]),
       hub: hub.standings.rows.map(row => row.rank),
       txt: text.split('\n').flatMap(line => {
-        const match = line.match(/^\s*(\d+)\s+TEST ONLY Player\s+(\d+)/);
+        const match = line.match(/^\s*(\d+)=?\s+TEST ONLY Player\s+(\d+)/);
         return match ? [[Number(match[2]), Number(match[1])]] : [];
       })
     };
@@ -467,11 +467,12 @@ async function auditSpecialPrizes(label) {
       // whose overall sporting rank is strictly better.
       const ranked=groups[i].map(p=>({...p,place:1+groups[i].filter(q=>q.rank<p.rank).length}));
       const candidates=ranked.filter(p=>p.place<=test.config.places);
-      const expected=ranked.slice(0,test.config.places);
+      const cutoffTie=candidates.length>test.config.places;
+      const expected=cutoffTie?candidates:ranked.slice(0,test.config.places);
       const actual=test.groups[i];
       assert.deepEqual(ids(actual.players),ids(expected),label+' '+actual.name);
       assert.deepEqual(actual.players.map(p=>p.place),expected.map(p=>p.place),label+' category places');
-      assert.equal(actual.cutoffTie,candidates.length>test.config.places,label+' cutoff warning');
+      assert.equal(actual.cutoffTie,cutoffTie,label+' cutoff warning');
       assert.equal(Boolean(actual.note),actual.cutoffTie);
       stats.prizeChecks=(stats.prizeChecks||0)+1;
       if(actual.cutoffTie){
@@ -491,7 +492,8 @@ async function auditSpecialPrizes(label) {
       }
       for(const player of group.players){
         const name=first.rank.find(p=>p.id===player.id).name;
-        assert.ok(snapshot.text.includes(player.place+'. '+name),label+' TXT candidate rank');
+        const placeLabel=group.players.filter(x=>x.place===player.place).length>1?`${player.place}=`:String(player.place);
+        assert.ok(snapshot.text.includes(placeLabel+'. '+name),label+' TXT candidate rank');
         assert.ok(snapshot.html.includes(name),label+' PDF candidate');
       }
     }
@@ -530,7 +532,8 @@ async function auditPrizeBoundaries() {
   assert.ok(shared.length>0,'Expected exact sporting ties in prize boundary fixture');
   for(let i=0;i<result.all.length;i++){
     const all=result.all[i], one=result.one[i];
-    assert.deepEqual(one.ids,all.ids.slice(0,1),'The configured row limit applies even to exact ties');
+    const tiedAtFirst=all.ids.filter((_,idx)=>all.places[idx]<=1);
+    assert.deepEqual(one.ids,tiedAtFirst,'All exact-tied candidates at cutoff must be listed (no silent truncation)');
     assert.ok(one.places.every(place=>place===1),'All exact-tied candidates share category first');
     assert.equal(one.cutoffTie,all.ids.length>1);
     assert.equal(Boolean(one.note),one.cutoffTie);
