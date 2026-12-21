@@ -10,11 +10,18 @@ opponents - Two-dimentional array of size [0..P+1][0..P+1] of opponent objects
 
 """
 
-from decimal import Decimal
-from crosstable import crosstable, flt
-from tiebreak import tiebreak
 from itertools import combinations  
 from enum import Enum
+from decimal import Decimal
+
+if __name__[:7] == "gacrux." or __package__ is not None and __package__ == "gacrux":
+    from gacrux.crosstable import crosstable, flt
+    from gacrux.tiebreak import tiebreak
+    from gacrux.gacruxexeptions import GacruxInvariantError
+else:
+    from crosstable import crosstable, flt
+    from tiebreak import tiebreak
+    from gacruxexeptions import GacruxInvariantError
 
 
 class qdefs(Enum):
@@ -124,23 +131,89 @@ class crosstable_dutch(crosstable):
     def maxquality(self):
         return qdefs.IW.value
 
-    def color_preference(self, cod, csq):
-        # Implementation for determining color preference
-        #print(cod, csq)
-        if cod <= -2 or cod <= 0 and csq[-2:] == "bb":
-             return "w2"
-        elif cod >= 2 or cod >= 0 and csq[-2:] == "ww":
-             return "b2"
-        elif cod == -1:
-             return "w1"
-        elif cod == 1:
-             return "b1"
-        elif csq[-1:] == "b":
-             return "w0"
-        elif csq[-1:] == "w":
-             return "b0"
-        return "nc"
+    """
+    color_preference - C.04.3 art. 1.7
 
+    The definition, the strengths it returns and the decision about which article wins
+    when several fit are in colourpreference.py, which the tie-break listing (the COP
+    column of tiebreak.compute_score) reads too, so that the engine and the listing
+    cannot disagree about the same player. This is the engine's handle on it.
+
+    The return is the colour, then the strength:
+    "w2" / "b2" - an absolute colour preference, art. 1.7.1
+    "w1" / "b1" - a strong colour preference, art. 1.7.2
+    "w0" / "b0" - a mild colour preference, art. 1.7.3
+    "nc"        - no colour preference, art. 1.7.4
+
+    The colour difference (cod) is C.04.3 art. 1.6, games played with White minus games played
+    with Black; the colour sequence (csq) is the colours of the games played, in order. Only
+    played games count in either (C.04.2 art. 3.4), and that is the caller's business: both
+    callers build cod and csq from played games with an opponent before asking.
+
+    The definitions of art. 1.7 are not mutually exclusive and the article does not say which
+    one wins when more than one fits. A player who has played Black, Black, White, White has a
+    colour difference of zero and had White in the two latest rounds, so
+
+        1.7.1  an absolute preference "when a player's colour difference is greater than +1
+            or less than -1, or when a player had the same colour in the two latest rounds
+            they played"
+        1.7.3  a mild preference "when a player's colour difference is zero, the preference
+            being to alternate the colour with respect to the previous game they played"
+
+    both apply. They agree on the colour - Black - and disagree on its strength, and the
+    strength is what allocates the game: art. 5.2.2 is "grant the stronger colour preference".
+    Pair that player, a topscorer so that [C3] does not keep the two apart, against one whose
+    sequence is a bye, White, Black, White - colour difference +1, a strong preference for
+    Black by art. 1.7.2 - and the two readings of 1.7 hand Black to different players.
+
+    This module takes a player's colour preference to be the first definition in art. 1.7
+    that fits them, so the Black-Black-White-White player has an absolute preference and
+    takes Black.
+
+    The article carries the reading itself. It defines the three strengths in a fixed order
+    and gives no rule for choosing between them, which leaves the order they are written in as
+    the only ranking the text supplies; and art. 1.7.2 reads as though the case art. 1.7.1
+    already took is meant to be out of it, since a player with the same colour twice running
+    is not a player whose colour is merely leaning one way. Read that way the conflict is a
+    drafting accident - art. 1.7.2 would say what it means if it read "A strong colour
+    preference occurs when a player does not have an absolute colour preference and their
+    colour difference is +1 (preference for Black) or -1 (preference for White)". If the
+    Dutch rules are redrafted to rank the definitions the other way, this is the chain to
+    change.
+
+    The chain below is that order, and it is the order the engine has always used - the art.
+    1.7.1 tests come before the art. 1.7.2 ones, which come before art. 1.7.3. C.04.6 has the
+    same shape of conflict in its own art. 1.7.2 and the same order settles it, but the team
+    strengths differ, so crosstable_fideteam keeps a colour preference of its own.
+
+    """
+
+    def color_preference(self, cod, csq):
+        """The colour preference of a player with colour difference *cod* and history *csq*."""
+        # C.04.3 art. 1.7.1: "The preference is for White when the colour difference is less
+        # than -1 OR when the last two games were played with Black." The second clause is
+        # unconditional on the colour difference. Gating it at cod <= 0 (resp. cod >= 0) drops
+        # the |cod| == 1 cases, which then fall through to art. 1.7.2 and come back as a STRONG
+        # preference for the OPPOSITE colour -- e.g. a player with the colour history wwwbb
+        # (cod = +1, last two Black) has an absolute preference for White by 1.7.1, but was
+        # returned "b1". Widening to cod <= 1 / cod >= -1 covers them.
+        #
+        # cod >= +2 with the last two games Black (and its mirror) is left resolving by the
+        # colour difference, as before: there art. 1.7.1 asserts BOTH preferences, and the
+        # article does not say which wins.
+        if cod <= -2 or cod <= 1 and csq[-2:] == "bb":
+            return "w2"
+        elif cod >= 2 or cod >= -1 and csq[-2:] == "ww":
+            return "b2"
+        elif cod == -1:
+            return "w1"
+        elif cod == 1:
+            return "b1"
+        elif csq[-1:] == "b":
+            return "w0"
+        elif csq[-1:] == "w":
+            return "b0"
+        return "nc"
 
 
     """
@@ -158,7 +231,13 @@ class crosstable_dutch(crosstable):
         if update_maxpsd:
             maxpsd = max([node["scorelevel"] for node in nodes]) - scorelevel
             self.maxpsd = nodes[0]["scorelevel"] - scorelevel
-            if maxpsd != self.maxpsd: breakpoint()
+            if maxpsd != self.maxpsd:
+                raise GacruxInvariantError(
+                    "score bracket " + str(scorelevel) + ": the competitors are not ordered by score."
+                    + " The highest score difference in the bracket is " + str(maxpsd) + ", but the first"
+                    + " competitor has " + str(self.maxpsd) + ". mdp and the C-weights are indexed on the"
+                    + " assumption that the first competitor is the highest one"
+                )
             self.mdp = [0] * self.maxpsd
             for node in nodes:
                 psd = node["scorelevel"] - scorelevel
@@ -176,15 +255,24 @@ class crosstable_dutch(crosstable):
         ca = a["cid"]
         cb = b["cid"]
         if self.checkonly:
-            hb = b.get("hst", {}).get("val", "")
-            canmeet = hb != "" and int(hb[0:-1]) == a["cid"]
+            hb = b.get("hst", {}).get("val", "N")
+            canmeet = hb not in ["", "N"] and int(hb[0:-1]) == a["cid"]
         else:    
             canmeet = played < self.maxmeets and ca != cb and a["rfp"] and b["rfp"] or ca < self.BLOB and cb == self.BLOB
             for col in ["w", "b"]:
                 col2 = col + "2"
+                # C.04.3 art. 2.1.3 [C3]: two players holding an ABSOLUTE
+                # same-colour preference (art. 1.7.1, cop == col2) may not be
+                # paired together. A merely STRONG preference (art. 1.7.2)
+                # does not carry this restriction, however large the other
+                # player's own colour difference is -- there used to be a
+                # second test here, "a['cod'] * b['cod'] >= 4", that forbade
+                # a pairing whenever one side's |cod| was 4 or worse even if
+                # the other side's preference was only strong. That treated a
+                # strong preference as if it were absolute and had no article
+                # behind it; it could delete the one legal edge a bracket
+                # needed; see tests/test_strong_preference_may_meet_absolute.py.
                 if a["cop"] == col2 and b["cop"] == col2 and (not a["top"]) and (not b["top"]):
-                    canmeet = False
-                if a["cod"] * b["cod"] >= 4 and (not a["top"]) and (not b["top"]):
                     canmeet = False
         # score diff
         return canmeet
@@ -250,8 +338,21 @@ class crosstable_dutch(crosstable):
                     # bsq = b["csq"][-2:] + ("w" if b["cid"] == c["w"] else "b")
                     acop = a["cop"]
                     bcop = b["cop"]
-                    opp = {"w": "bb", "b":"ww", " ":"nc"}[acop[0]]
 
+                    # `opp` used to be computed here as well, from a table with no entry for a
+                    # competitor who has NO colour preference:
+                    #
+                    #     opp = {"w": "bb", "b": "ww", " ": "nc"}[acop[0]]
+                    #
+                    # color_preference() returns "nc" for exactly that competitor -- one with no
+                    # played games at all, which a small field with byes or forfeits reaches by
+                    # the third round -- so acop[0] is "n", the table has no "n", and the pairing
+                    # died with KeyError: 'n'.
+                    #
+                    # The value was never used. It is read only inside the branch below, which
+                    # cannot be entered unless acop[0] is "w" or "b", and which recomputes it from
+                    # a two-entry table anyway. So the line computed a value it did not need, and
+                    # crashed the engine doing it, on a legal tournament.
                     if acop[0] == bcop[0] == "w" or acop[0] == bcop[0] == "b":
                         opp = {"w": "bb", "b":"ww"}[acop[0]]
                         anp = int(acop[1])
@@ -471,7 +572,10 @@ class crosstable_dutch(crosstable):
                 for eval in range(len(weight[nval])-1, -1, -1):
                     (w, weight[nval][eval], depth[nval][eval]) = (w*depth[nval][eval], w, len(str(weight[nval][eval])))
             else:
-                raise
+                raise GacruxInvariantError(
+                    "criterion " + str(nval) + " has a depth of type " + type(depth[nval]).__name__
+                    + ", but a weight can only be cascaded over an int or a list of int"
+                )
         # print("Weights", let[start], self.weight[acc[start]], self.weight[start:stop+1])
         return w
 
@@ -618,7 +722,7 @@ class crosstable_dutch(crosstable):
         elif mode == "BI":
                 weight = c["qcweight"] * self.weight[B0] + c["biweight"]
         else:
-            breakpoint()
+            raise GacruxInvariantError("unknown weight mode " + str(mode))
         c["mode"] = mode
         c["levels"] = category
         c["weight"] = weight

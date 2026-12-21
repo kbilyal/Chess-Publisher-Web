@@ -15,9 +15,13 @@ Before changing code read:
 7. `NEXT-TASK.md`
 
 ## Current status
-Authoritative Gacrux 1.9.57 + BBP 6.0.0 pairing/checking, transaction safety, FIDE rating database, Results Integrity lifecycle, and Online & Cloud beta.4 safe synchronization are integrated. Full production acceptance is still gated by live environment tests.
+Authoritative Gacrux 1.12.66 + BBP 6.0.0 pairing/checking, transaction safety, FIDE rating database, Results Integrity lifecycle, and Online & Cloud beta.4 safe synchronization are integrated. Full production acceptance is still gated by live environment tests.
 
 `HANDOFF_READY = false` until every required gate in `INTEGRATION-GATE.md` passes.
+
+## Gacrux runtime
+
+The server runs the pinned Python source in `engine/gacrux`. Use a Python environment with `python3 -m pip install -r engine/gacrux/requirements.txt` before starting the server. The browser build checks the same upstream revision and packages NetworkX, python-dateutil and six for offline use. The browser standings checker retains its isolated CP-TB-2026-01 correction. The individual pairing route remains Dutch-only.
 
 ## Core regression commands
 ```bash

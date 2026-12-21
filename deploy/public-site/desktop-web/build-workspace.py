@@ -13,6 +13,12 @@ def replace_once(text, before, after):
     return text.replace(before, after, 1)
 
 
+# Keep the desktop snapshot intact and stamp the Web TRF and checker labels
+# with the same version the browser worker verifies at startup.
+engine_version = re.search(r"^export const version = '([0-9.]+)';", (output / "pairing-format.mjs").read_text())[1]
+html = html.replace("1.9.57", engine_version)
+
+
 def asset_version(filename):
     asset = output / filename
     if not asset.is_file():

@@ -1,4 +1,4 @@
-"""Serverless runtime wrapper for the protected upstream Gacrux 1.9.57 source.
+"""Serverless runtime wrapper for the protected upstream Gacrux 1.12.66 source.
 
 The upstream files are copied from engine/gacrux into this worker bundle at CI/deploy
 time. They are never modified here. The wrapper calls the Python entry-point classes
@@ -16,8 +16,12 @@ import sys
 import tempfile
 from typing import Any, Iterable
 
-GACRUX_VERSION = "1.9.57"
-PAIRING_RULES = "FIDE Dutch System — Gacrux 1.9.57 weighted"
+from version import __version__ as GACRUX_VERSION
+
+if GACRUX_VERSION != "1.12.66":
+    raise RuntimeError(f"Unexpected Gacrux version: {GACRUX_VERSION}")
+
+PAIRING_RULES = f"FIDE Dutch System — Gacrux {GACRUX_VERSION} weighted"
 TIEBREAK_RULES = "2026-03-01"
 MAX_REQUEST_BYTES = 25 * 1024 * 1024
 PAIRING_METHOD_RECORD = "192 FIDE_DUTCH_2025"
@@ -267,7 +271,7 @@ def run_pairing(trf: str, pairing_round: int, announced_rounds: int, top_color: 
                 argv.extend(["-u", *[str(x) for x in unpaired_numbers]])
             code, stdout, stderr = _run_common_main("pairingchecker", argv, output_path)
             raw = output_path.read_text(encoding="latin-1", errors="replace")
-            pairs = read_pairing_text(raw, "Gacrux 1.9.57")
+            pairs = read_pairing_text(raw, f"Gacrux {GACRUX_VERSION}")
             if code != 0:
                 details = (stderr + "\n" + stdout).strip()
                 raise EngineRuntimeError(f"Gacrux pairing failed (exit={code}). {details}".strip())

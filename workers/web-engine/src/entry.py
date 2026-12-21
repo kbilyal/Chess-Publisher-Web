@@ -154,7 +154,7 @@ class Default(WorkerEntrypoint):
                 "verified": True,
                 "checker": "Gacrux Tie-Break Checker",
                 "version": GACRUX_VERSION,
-                "message": "Protected Gacrux 1.9.57 Python source is active in the Web engine Worker.",
+                "message": f"Protected Gacrux {GACRUX_VERSION} Python source is active in the Web engine Worker.",
             }, 200, origin, allowed_origin)
 
         if method != "POST":

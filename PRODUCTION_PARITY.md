@@ -1,5 +1,11 @@
 # Production Parity Matrix
 
+## Gacrux 1.12.66 release baseline (2026-12-21)
+
+Public Web main was `b42f8e7` and Web Full was `f7206796`. Eight live workspace assets matched main byte for byte. The deployed browser archive contained 1.11.65. Both the custom and direct Worker health endpoints reported 1.9.57. Companion reported `5c83f55` and its index matched the published SHA-256 `12e482231d34db0b6e658cb38d089967016fd833c47a04ad7f63a24998580c2f`.
+
+Only merge the reviewed candidate after all PR checks pass. Verify the running app with a disposable fixture, compare the released archive members with the tested build and require version 1.12.66 from both Worker endpoints. If the rollout regresses, revert the release commit and verify the preceding runtime versions. No database migration is involved.
+
 ## Safari/WebKit strengthening, printing restoration & dialog footer fix (2026-12-20)
 
 - Release candidate is isolated directly on public Web `origin/main` `25f74be` (live baseline verified byte-for-byte across all 8 checked `/app/` assets matching `25f74be`, and `https://web.chess-publisher.org/companion-build-info.json` reporting `03260c90c61ff7613ec8891ec70d0f530cbcadc8`). Web Full `main` remains `f720679652a429a343a4663c5efd06b55c9b6ec4`. Dirty `codex/gacrux-1-12-66` changes are excluded.
@@ -15,6 +21,13 @@
   - `deploy/public-site/desktop-web/build-workspace.py`: `8c0cf279654db825d86f484a6f2392ea09d10f4eaf58ba13171a3269f728f368`
 - Local gates passed: active beta.96 r4 SYNC Freeze Guard (`PASS`), `beta79`/`beta96`/`phantom-conflict` contracts, `npm run lint`, `npm run build` + Companion artifact checks, 27 Node/TS & UI suites including `test:standings-export` (6/6), generated `/app/` workspace `TRF26-RATING-EXPORT.cjs` + `FIDE-ELIGIBILITY-REGRESSION.js` (16/16), real-Chrome `fide-cache-smoke.mjs`, `pdf-export-smoke.mjs`, `smoke.mjs`, and `AUDIT_MODE=golden` (27/27).
 - Chromium/Firefox/WebKit browser audit runs in CI (`Standings and FIDE tie-break audit`). Physical macOS/iOS Safari print-dialog manual spot-check remains a post-deploy check.
+
+## Gacrux 1.12.66 local candidate (2026-12-17)
+
+Public Web main was `5ff2fc5` and Web Full main was `f7206796`. The [public deployment](https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/48938386599) and [Companion metadata](https://web.chess-publisher.org/companion-build-info.json) identified `463bbf6`. The live Companion index matched SHA-256 `0f2a6d36242f85d92fdc7e308312eee61c553630dac1fb2cd0f4211c4c0bf2a2`. Web host.js, login.mjs, login.css, workspace.css, autosave.js, engine-adapter.js and pairing-format.mjs matched their release blobs. The live browser adapter used 1.11.65 and [Worker health](https://engine.chess-publisher.org/api/engine/health) reported 1.9.57.
+
+The [local checks](PROJECT-STATE.md) cover browser pairing and standings, Node, BBP, the Worker dry run and local HTTP 200, 401 and 403 boundaries. The SYNC Freeze Guard passed. The Companion pull-request guard disallows changes to the protected engine and TRF paths outside its existing PR-specific exception. It was left intact. Protected-core review and post-deployment checks remain open. No push or deployment was performed.
+
 
 ## Web menu icon release check (2026-12-06)
 

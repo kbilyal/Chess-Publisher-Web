@@ -1,5 +1,5 @@
 import { loadPyodide } from './runtime/pyodide.mjs';
-import { PairingError, parsePairingOutput, preparePairing, version } from './pairing-format.mjs';
+import { PairingError, parsePairingOutput, preparePairing, version } from './pairing-format.mjs?v=1.12.66';
 
 let runtime;
 function toLatin1Bytes(text) {
@@ -19,7 +19,7 @@ async function loadRuntime() {
   const archiveSignal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
     ? AbortSignal.timeout(30_000) : undefined;
   const archiveData = Promise.all(archives.map(async ([asset, path]) => {
-    const response = await fetch(new URL(`./runtime/${asset}`, import.meta.url), archiveSignal ? { signal: archiveSignal } : undefined);
+    const response = await fetch(new URL(`./runtime/${asset}?v=${version}`, import.meta.url), archiveSignal ? { signal: archiveSignal } : undefined);
     if (!response.ok) throw new Error('Runtime asset is missing.');
     return [path, new Uint8Array(await response.arrayBuffer())];
   }));

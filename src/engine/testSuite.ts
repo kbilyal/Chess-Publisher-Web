@@ -638,9 +638,9 @@ export const TEST_SUITE: TestCase[] = [
 
       const metadata = {
         engine: {
-          id: 'gacrux-1.9.57',
+          id: 'gacrux-1.12.66',
           name: 'Gacrux FIDE Swiss Dutch Engine',
-          version: '1.9.57',
+          version: '1.12.66',
           authoritative: true,
           engineType: 'authoritative_gacrux' as const
         },
@@ -660,7 +660,7 @@ export const TEST_SUITE: TestCase[] = [
       const passed = 
         session.status === 'committed' &&
         committed.pairings.liveBoards['1']?.length === 1 &&
-        (committed.pairings as any).roundMetadata?.['1']?.engine.id === 'gacrux-1.9.57';
+        (committed.pairings as any).roundMetadata?.['1']?.engine.id === 'gacrux-1.12.66';
 
       const benchmarkMs = performance.now() - start;
       return {

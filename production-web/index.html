@@ -3358,7 +3358,7 @@ button[onclick*="fileExportTournamentTunx"]{display:none!important;visibility:hi
           <button onclick="editPabPoints()" title="Set the PAB score once for this tournament">Edit PAB Points</button>
           <span id="independentCheckerBadge" class="badge" title="Always-on independent Dutch 2026 verification with bbpPairings">Independent · Checking…</span>
           <button id="independentCheckerPrepareBtn" type="button" onclick="prepareIndependentPairingChecker()" title="Prepare or repair the independent checker">Prepare</button>
-          <span id="tieBreakCheckerBadge" class="badge" title="Always-on official Gacrux/FIDE tie-break checker 1.9.57">Tie-break · Checking…</span>
+          <span id="tieBreakCheckerBadge" class="badge" title="Always-on official Gacrux/FIDE tie-break checker 1.12.66">Tie-break · Checking…</span>
           <button id="tieBreakCheckerActionBtn" type="button" onclick="tieBreakCheckerAction()" title="Run or repair the tie-break checker">Check</button>
         </div>
 
@@ -19554,7 +19554,7 @@ function buildTRF26(range={},prevalidated=null){
     lines.push("162  W 1.0    D 0.5    L 0.0    A 0.0    P "+pabPoints.toFixed(1));
   }
   const cpVersion=document.documentElement.dataset.chesspublisherVersion||"1.93";
-  lines.push(`182 Chess-Publisher v${cpVersion} / Gacrux 1.9.57`);
+  lines.push(`182 Chess-Publisher v${cpVersion} / Gacrux 1.12.66`);
   lines.push("192 "+trf26PairingTypeCode());
   if(check.encodedTC) lines.push("222 "+check.encodedTC);
 
@@ -21186,7 +21186,7 @@ function updateGacruxPanel(){
 }
 
 // v1.03.96 SECURITY: the production pairing path is the bundled LocalEngine +
-// pinned Gacrux 1.9.57 binary. The old, unused browser/Pyodide downloader from
+// pinned Gacrux 1.12.66 binary. The old, unused browser/Pyodide downloader from
 // an unpinned upstream main branch has been removed to eliminate dormant
 // supply-chain exposure.
 async function initializeGacrux(){
@@ -22397,7 +22397,7 @@ function makeOwnTieBreakElements2026(player, byId, totalRounds, options={}){
       continue;
     }
 
-    // Gacrux 1.9.57 parses TRF U / PAB as played=true, rated=false, but the
+    // Gacrux 1.12.66 parses TRF U / PAB as played=true, rated=false, but the
     // record has no opponent.  In BH/SB it therefore follows the same dummy
     // opponent branch as an unplayed no-opponent round (FIDE 16.4.2), while
     // remaining a non-VUR category-1 PAB.  Do not drop this round merely
@@ -22422,7 +22422,7 @@ function makeOwnTieBreakElements2026(player, byId, totalRounds, options={}){
         continue;
       }
 
-      // Gacrux 1.9.57 compute_buchholz_sonneborn_berger_ver() uses the
+      // Gacrux 1.12.66 compute_buchholz_sonneborn_berger_ver() uses the
       // participant's RAW score (points_val / ownscore) for a dummy opponent.
       // Opponents use adjustedScore2026 (ABH); the participant's own dummy does
       // not. This distinction matters for trailing H/Z VURs and must remain
@@ -24457,7 +24457,7 @@ function showTab(id,button){
     // only when Generate Pairings is pressed.
     if(gacruxRuntime?.state==="idle"){
       const st=document.getElementById("gacruxStatus");
-      if(st) st.innerHTML='<span class="gacrux-ok">✅ Local Gacrux 1.9.57 engine.</span>';
+      if(st) st.innerHTML='<span class="gacrux-ok">✅ Local Gacrux 1.12.66 engine.</span>';
     }
   },0);
   if(id==="dgt") dgtOnTabEnter();
@@ -28463,7 +28463,7 @@ function buildPairingEngineTRF(initialColor="w"){
       // Match the TRF semantic classes used by the independent checker.
       // U=PAB and F=full-point bye remain distinct. A blank/Z slot is a VUR.
       if(code==="U"){
-        // Gacrux 1.9.57 parses TRF U (pairing-allocated bye) as played=true,
+        // Gacrux 1.12.66 parses TRF U (pairing-allocated bye) as played=true,
         // rated=false. Keep the verifier snapshot byte/semantic-equivalent to
         // the independent checker; this does NOT affect the pairing-engine path.
         rd.played=true; rd.kind="pairing-bye";
@@ -32981,7 +32981,7 @@ body .window .cp-date-control>button.cp-date-trigger svg{width:15px;height:15px;
 <script id="cpTieBreakCheckerIntegration">
 (function(){
   "use strict";
-  const VERSION="1.9.57";
+  const VERSION="1.12.66";
   const runtime=window.tieBreakCheckerRuntime={state:"unknown",version:VERSION,message:"",busy:false,autoTimer:0};
 
   function escHtml(value){
@@ -32999,7 +32999,7 @@ body .window .cp-date-control>button.cp-date-trigger svg{width:15px;height:15px;
     }catch(_){}
     return "";
   }
-  // Gacrux 1.9.57 upstream capability matrix.
+  // Gacrux 1.12.66 upstream capability matrix.
   // IMPORTANT: unrated substitution is NOT part of the rank-order descriptor.
   // It is supplied separately through tiebreakchecker.exe -u/--unrated.
   function isOfficialDescriptor(value){
@@ -33034,7 +33034,7 @@ body .window .cp-date-control>button.cp-date-trigger svg{width:15px;height:15px;
     }
 
     if(base==="ARO"){
-      // Exact individual variants exercised by upstream Gacrux 1.9.57 tests.
+      // Exact individual variants exercised by upstream Gacrux 1.12.66 tests.
       return mods.length===0 ||
         (mods.length===1 && /^(?:C1|C2|M1|M2)$/.test(mods[0]));
     }
@@ -33080,7 +33080,7 @@ body .window .cp-date-control>button.cp-date-trigger svg{width:15px;height:15px;
     if(value<=0){
       return {
         needed:true,value:null,source:"exclude",
-        error:"Chess-Publisher is configured to exclude unrated opponents for this rating-based criterion; Gacrux 1.9.57 can independently reproduce a positive substitute rating through -u, but not this exclusion policy."
+        error:"Chess-Publisher is configured to exclude unrated opponents for this rating-based criterion; Gacrux 1.12.66 can independently reproduce a positive substitute rating through -u, but not this exclusion policy."
       };
     }
     return {needed:true,value,source:"configured"};
@@ -33210,7 +33210,7 @@ body .window .cp-date-control>button.cp-date-trigger svg{width:15px;height:15px;
           if(sub.error) unsupported.push({tie:String(tie),descriptor:String(descriptor),reason:sub.error});
           else if(sub.needed) ratingRequests.push({tie:String(tie),descriptor:String(descriptor),value:sub.value});
         }
-      }else unsupported.push({tie:String(tie),descriptor:String(descriptor||""),reason:"No exact Gacrux 1.9.57 mapping is available."});
+      }else unsupported.push({tie:String(tie),descriptor:String(descriptor||""),reason:"No exact Gacrux 1.12.66 mapping is available."});
     }
 
     const distinct=[...new Set(ratingRequests.map(x=>Number(x.value)).filter(Number.isFinite))];
@@ -33219,7 +33219,7 @@ body .window .cp-date-control>button.cp-date-trigger svg{width:15px;height:15px;
       for(const req of ratingRequests){
         unsupported.push({
           tie:req.tie,descriptor:req.descriptor,
-          reason:`Selected rating-based criteria use different substitute ratings (${distinct.join(", ")}), while Gacrux 1.9.57 exposes one global -u/--unrated value per checker run.`
+          reason:`Selected rating-based criteria use different substitute ratings (${distinct.join(", ")}), while Gacrux 1.12.66 exposes one global -u/--unrated value per checker run.`
         });
       }
     }else if(distinct.length===1){
@@ -33313,13 +33313,13 @@ body .window .cp-date-control>button.cp-date-trigger svg{width:15px;height:15px;
 
   async function prepare(silent=false){
     if(runtime.busy)return;
-    runtime.busy=true;runtime.message="Downloading and SHA256-verifying the official Gacrux/FIDE Tie-Break Checker 1.9.57…";renderStatus();
+    runtime.busy=true;runtime.message="Downloading and SHA256-verifying the official Gacrux/FIDE Tie-Break Checker 1.12.66…";renderStatus();
     try{
       const response=await fetchLocalEngine("/tiebreak-checker/install",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},0);
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.ok||!payload.ready)throw new Error(payload.error||payload.message||`Tie-break checker install HTTP ${response.status}`);
       runtime.state="ready";runtime.version=String(payload.version||VERSION);runtime.message="Verified official upstream release is ready.";
-      if(!silent) try{await appAlert("Official Gacrux/FIDE Tie-Break Checker 1.9.57 is prepared and SHA256-verified.","Tie-Break Checker","success");}catch(_){}
+      if(!silent) try{await appAlert("Official Gacrux/FIDE Tie-Break Checker 1.12.66 is prepared and SHA256-verified.","Tie-Break Checker","success");}catch(_){}
       scheduleAutoCheck(200);
     }catch(err){runtime.state="error";runtime.message=err?.message||String(err);if(!silent)try{await appAlert(`Tie-Break Checker could not be prepared.\n\n${runtime.message}`,"Tie-Break Checker","error");}catch(_){}}
     finally{runtime.busy=false;renderStatus();}
@@ -33521,7 +33521,7 @@ body .window .cp-date-control>button.cp-date-trigger svg{width:15px;height:15px;
     const completed=Math.max(1,Number(round)||0);
     const plan=checkerTieBreakPlan();
     if(plan.unsupported.length){
-      return {unsupported:plan.unsupported.map(x=>x.tie),message:`Selected tie-break chain contains criterion(s) that Gacrux 1.9.57 cannot independently reproduce: ${plan.unsupported.map(x=>x.tie).join(", ")}.`};
+      return {unsupported:plan.unsupported.map(x=>x.tie),message:`Selected tie-break chain contains criterion(s) that Gacrux 1.12.66 cannot independently reproduce: ${plan.unsupported.map(x=>x.tie).join(", ")}.`};
     }
     const text=String(trf||"");
     if(!text.trim()) throw new Error("TRF26 exchange checker received an empty file.");
@@ -33611,7 +33611,7 @@ body .window .cp-date-control>button.cp-date-trigger svg{width:15px;height:15px;
         const details=req.incomplete.details.join("; ");
         const message=
           `Tie-Break verification incomplete\n\n`+
-          `The supported tie-breaks were verified successfully, but the complete selected tie-break chain cannot be independently verified because Gacrux 1.9.57 does not support the following criterion: ${details}.\n\n`+
+          `The supported tie-breaks were verified successfully, but the complete selected tie-break chain cannot be independently verified because Gacrux 1.12.66 does not support the following criterion: ${details}.\n\n`+
           `This does not indicate that the tournament standings are incorrect. A full PASS cannot be issued because the complete tie-break chain was not independently reproduced.`;
         payload={
           ...payload,

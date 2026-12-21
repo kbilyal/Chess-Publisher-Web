@@ -10,10 +10,18 @@ opponents - Two-dimentional array of size [0..P+1][0..P+1] of opponent objects
 
 """
 
-from decimal import Decimal
-from tiebreak import tiebreak
 from itertools import combinations  
 from enum import Enum
+from decimal import Decimal
+
+if __name__[:7] == "gacrux." or __package__ is not None and __package__ == "gacrux":
+    from gacrux.chessjson import chessjson
+    from gacrux.tiebreak import tiebreak
+    from gacrux.gacruxexeptions import GacruxInvariantError
+else:
+    from chessjson import chessjson
+    from tiebreak import tiebreak
+    from gacruxexeptions import GacruxInvariantError
 
 # Keywords from tiebreaks
 PTS = 0
@@ -26,6 +34,7 @@ COD = 6
 CSQ = 7
 FLT = 8
 TOP = 9
+PTX = 10
 
 class flt(Enum):
     DF1 = 1
@@ -58,13 +67,14 @@ class crosstable:
         self.checkonly = checkonly
         self.experimental = {
         }
+        self.chj = chessevent = chessjson()    
 
     def init_engine(self, tournament, rnd, maxmeets, topcolor, rank):
         self.rnd = rnd
         self.maxmeets = maxmeets
         self.topcolor = topcolor
         self.rank = rank
-        self.numrounds = tournament["numRounds"]
+        self.numrounds = self.chj.get_numrounds(tournament) 
         cmps = self.compute_tiebreak(tournament, rnd)
         prohibited = tournament.get("prohibited", [])
         (competitors, opponents) = self.list_edges(cmps, maxmeets, topcolor, prohibited)
@@ -86,12 +96,17 @@ class crosstable:
 
     def compute_tiebreak(self, tournament, rnd):
         tb = tiebreak(tournament, rnd - 1, None)
-        if tournament["teamTournament"] and "primary" in tournament["scoreSystem"]:
-            tb.set_primaryscore(tournament["scoreSystem"]["primary"])
-        tblist = ["PTS", "ACC", "ACC/X", "RFP", "NUM", "RIP", "COD", "CSQ", self.floatrule(), "TOP"]
+        teamtournament = self.chj.get_parameter(tournament, "teamTournament", default=False)
+        scoresystem = self.chj.get_parameter(tournament, "scoreSystem", default={})
+        if teamtournament and "primary" in scoresystem:
+            tb.set_primaryscore(scoresystem["primary"])
+        tblist = ["PTS", "ACC", "ACC/X", "RFP", "NUM", "RIP", "COD", "CSQ", self.floatrule(), "TOP", "PTS/X"]
         for pos in range(0, len(tblist)):
             mytb = tb.parse_tiebreak(pos + 1, tblist[pos])
             tb.compute_single_tiebreak(mytb)
+        # 'present' says who is available for the next round to be paired. When an
+        # earlier round is re-paired, the games in the file decide who took part.
+        self.usepresent = rnd > tb.lastplayedround
         return tb.cmps
 
     def list_edges(self, cmps, maxmeets, topcolor, prohibited):
@@ -112,10 +127,16 @@ class crosstable:
             competitors[i] = {
                 "cid": i,
                 "rnk": cmps[i]["orgrank"] if i in cmps else i,
+                # pts / ptx - the standings scores: the primary score, and the other one
+                # ("/X" exchanges the two, so ptx is game points when match points are
+                # primary and the other way round). acc / acx - the same two scores plus
+                # the virtual points of an acceleration, which is the pairing score of
+                # C.04.7 art. 1.5.
                 "pts": tbval[PTS]["val"] if tbval else Decimal("0.0"),
+                "ptx": tbval[PTX]["val"] if tbval else Decimal("-1.0"),
                 "acc": tbval[ACC]["val"] if tbval else Decimal("-1.0"),
                 "acx": tbval[ACX]["val"] if tbval else Decimal("-1.0"),
-                "rfp": tbval[RFP]["val"] != "" if tbval else False,
+                "rfp": tbval[RFP]["val"] not in ["", "N"] if tbval else False,
                 "hst": tbval[RFP] if tbval else {},
                 "num": tbval[NUM] if tbval else {},
                 "rip": tbval[RIP]["val"] if tbval else 0,
@@ -125,14 +146,14 @@ class crosstable:
                 "top": tbval[TOP]["val"] if tbval else False,
                 "cop": self.color_preference(tbval[COD]["val"], tbval[CSQ]["val"]) if tbval else "  ",
             }
-            if i in cmps and not cmps[i]["present"] and not self.checkonly:
+            if i in cmps and not cmps[i]["present"] and not self.checkonly and getattr(self, "usepresent", True):
                 competitors[i]["rfp"] = False
             opponents[i] = [None] * (size + 1)
 
             competitors[0]["rfp"] ^= competitors[i]["rfp"]
+        competitors[0]["acc"] = min(min([c["acc"] for c in competitors if c["rfp"]]) - Decimal("1.0"), competitors[0]["acc"])
         self.level2score = acc = sorted(set([c["acc"] for c in competitors if c["rfp"] or c["cid"] == 0]))
         self.score2level = score2level = {acc[i]: i for i in range(len(acc))}
-
 
         # update scorelevel
         competitors[0]["scorelevel"] = 0
@@ -140,13 +161,7 @@ class crosstable:
             competitors[i]["scorelevel"] = score2level[competitors[i]["acc"]] if competitors[i]["rfp"] else 0
         competitors[size]["scorelevel"] = -1
 
-        # update tpn, give tps to players that have been paired at least once.
-        tpn = 0
-        rr = sorted(competitors, key=lambda s: (s[self.rank]))
-        for i in range(1, size):
-            if rr[i]["rfp"] or rr[i]["rip"]:
-                tpn += 1
-                rr[i]["tpn"] = tpn
+        self.assign_tpn(competitors, size)
 
 
 
@@ -159,8 +174,12 @@ class crosstable:
                 opponents[j][i] = opponents[i][j] = self.create_edge(a, b, bhasmet)
 
         for elem in prohibited:
-            if  elem["firstRound"] <= self.rnd <= elem["lastRound"]:
-                for c1, c2 in list(combinations(elem["competitors"], 2)):
+            rfirst = elem["rounds"].get("first", self.numrounds+1)
+            rlast = elem["rounds"].get("last", self.numrounds)
+            rlist = elem["rounds"].get("list", [])
+            if  rfirst <= self.rnd <= rlast or self.rnd in rlist:
+                clist = elem["competitors"].get("list", [])
+                for c1, c2 in list(combinations(clist, 2)):
                     opponent = opponents[c1][c2]
                     opponent["canmeet"] = opponent["qc"] = False
                     
@@ -215,16 +234,37 @@ class crosstable:
 
     def update_crosstable(self, scorelevel, nodes, edges, pablevel, update_maxpsd=True):
         pass
-            
+
+    """
+    assign_tpn - the tournament pairing number of every competitor
+
+    A TPN is given only to the competitors that have registered to play a round: those
+    ready to be paired this round, and those that have been paired in an earlier round.
+    It is a running count over them in the initial order, so a competitor who has never
+    yet registered for a round holds no number and does not push the ones behind it
+    down, while a competitor who has played and is now absent or withdrawn keeps its
+    number.
+
+    The rule is the same for individual and team tournaments; crosstable_fideteam uses
+    it as it stands.
+    """
+
+    def assign_tpn(self, competitors, size):
+        tpn = 0
+        rr = sorted(competitors, key=lambda s: (s[self.rank]))
+        for i in range(1, size):
+            if rr[i]["rfp"] or rr[i]["rip"]:
+                tpn += 1
+                rr[i]["tpn"] = tpn
+
     def update_canmeet(self, edge, a, b, bhasmet):
         played = bhasmet.count(a["cid"]) if bhasmet is not None else 0
         ca = a["cid"]
         cb = b["cid"]
         if self.checkonly:
             hb = b.get("hst", {}).get("val", "")
-            if hb == "":
-                hb = "0w"
-            canmeet = hb != "" and int(hb[0:-1]) == a["cid"]
+            # RFP may be Y for a future round, which declares no opponent.
+            canmeet = hb[:-1].isdigit() and int(hb[:-1]) == a["cid"]
         else:    
            canmeet = played < self.maxmeets and ca != cb and a["rfp"] and b["rfp"] or ca < self.BLOB and cb == self.BLOB
         return canmeet
@@ -247,7 +287,10 @@ class crosstable:
     
         index = [i for i, c in enumerate(f) if c == "0"]
         if len(wres) != len(index):
-            raise
+            raise GacruxInvariantError(
+                "weight format string '" + str(f) + "' has " + str(len(index)) + " digit position(s),"
+                + " but " + str(len(wres)) + " weight component(s) were unpacked from the weight"
+            )
         ptr = list(f)
         for i, c in enumerate(wres):
             ptr[index[i]] = str(c)

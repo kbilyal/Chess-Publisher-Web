@@ -48,7 +48,7 @@ assert(entry.includes('run_pairing') && entry.includes('run_tiebreak'), 'Worker 
 assert(entry.includes('HUB_SERVICE') && entry.includes('/api/v1/organizer/me'), 'Worker validates Organizer Token through the bound Hub organizer identity route');
 assert(entry.includes('hub_service.fetch'), 'Worker uses the Hub service binding before any public fallback');
 assert(entry.includes('if status in (401, 403)'), 'invalid Organizer Token is distinguished from Hub transport failure');
-assert(runtime.includes('GACRUX_VERSION = "1.9.57"'), 'Worker is pinned to Gacrux 1.9.57');
+assert(runtime.includes('from version import __version__ as GACRUX_VERSION') && runtime.includes('if GACRUX_VERSION != "1.12.66":'), 'Worker is pinned to Gacrux 1.12.66');
 assert(runtime.includes('"-x", "weighted"'), 'Worker uses the desktop weighted Dutch Gacrux mode');
 assert(runtime.includes('assert_pairing_trf_history_width'), 'Worker preserves desktop TRF history-width safety');
 assert(runtime.includes('sync_pairing_trf_scores'), 'Worker preserves desktop TRF score reconciliation');

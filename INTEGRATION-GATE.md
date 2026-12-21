@@ -10,7 +10,7 @@ Use the 104-feature desktop audit as baseline. Final state must have:
 - no unresolved CRITICAL/HIGH gaps
 
 ## B. Pairing core
-- Gacrux 1.9.57 pinned and authoritative.
+- Gacrux 1.12.66 pinned and authoritative.
 - BBP Pairings 6.0.0 independent checker.
 - no prototype fallback.
 - desktop/web parity fixtures PASS.

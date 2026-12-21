@@ -6,8 +6,16 @@ Created on Fri Aug  11 11:43:23 2023
 import math
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime
-import chessjson as chessjson
-import rating as rating
+
+if __name__[:7] == "gacrux." or __package__ is not None and __package__ == "gacrux":
+    from gacrux import chessjson 
+    from gacrux import rating
+    from gacrux.gacruxexeptions import GacruxInputError
+else:
+    import chessjson 
+    import rating
+    from gacruxexeptions import GacruxInputError
+
 
 """
 Structure
@@ -75,13 +83,17 @@ class tiebreak:
         2 : "2026-03-01",   # Approved by FIDE Council on 02/02/2026
         } 
 
+    # The format TIEBREAK_RULES states its dates in, and the one a tournament's start
+    # date is read in, so that find_tmversion() compares two dates and not two strings.
+    ISO_DATE = "%Y-%m-%d"
+
     # constructor function
-    def __init__(self, tournament, currentround, params):
+    def __init__(self, tournament, currentround, params, profiles=None):
         self.tiebreaklist = {
             "NUL":   {"name": "NUL",   "func": self.get_nul,                             "rev": False, "flag": ""   ,"desc": "Null"},
-            "PTS":   {"name": "POINTS","func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "Points (default)"},
-            "MPTS":  {"name": "POINTS","func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "Match Points"},
-            "GPTS":  {"name": "POINTS","func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "Game Points"},
+            "PTS":   {"name": "PTS",   "func": self.compute_pts,                         "rev": True , "flag": ""   ,"desc": "Points (default)"},
+            "MPTS":  {"name": "PTS",   "func": self.compute_pts,                         "rev": True , "flag": ""   ,"desc": "Match Points"},
+            "GPTS":  {"name": "PTS",   "func": self.compute_pts,                         "rev": True , "flag": ""   ,"desc": "Game Points"},
             "SNO":   {"name": "SNO",   "func": self.get_builtin,                         "rev": False, "flag": ""   ,"desc": "Start number"},
             "TPN":   {"name": "SNO",   "func": self.get_builtin,                         "rev": False, "flag": ""   ,"desc": "Start number"},
             "RANK":  {"name": "RANK",  "func": self.get_builtin,                         "rev": False, "flag": ""   ,"desc": "Original rank in tournament file"},
@@ -94,7 +106,7 @@ class tiebreak:
             "RIP":   {"name": "RIP",   "func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "number of rounds paired (for TPN assignment)"},
             "VUR":   {"name": "VUR",   "func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "Voluntary unplayed rounds"},
             "NUM":   {"name": "NUM",   "func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "Number of played games"},
-            "COP":   {"name": "COP",   "func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "Color preference"},
+            "xxCOP": {"name": "COP",   "func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "Color preference"}, # depricated, moved to crosstable
             "COD":   {"name": "COD",   "func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "Color difference"},
             "CSQ":   {"name": "CSQ",   "func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "Color sequence"},
             "RTG":   {"name": "RTG",   "func": self.get_builtin,                         "rev": True , "flag": ""   ,"desc": "Start rating"},
@@ -131,7 +143,7 @@ class tiebreak:
             "BBE":   {"name": "BBE",   "func": self.compute_top_bottom_board,            "rev": False, "flag": ""   ,"desc": "Board count"},
             "SSSC":  {"name": "SSSC",  "func": self.compute_score_strength_combination,  "rev": True , "flag": "PKF","desc": "Score strength combination"},
             "STD":   {"name": "STD",   "func": self.compute_std,                         "rev": True , "flag": ""   ,"desc": "Stanard score system"},
-            "ACC":   {"name": "ACC",   "func": self.compute_acc,                         "rev": True , "flag": ""   ,"desc": "Points + accellerated points"},
+            "ACC":   {"name": "ACC",   "func": self.compute_acc,                         "rev": True , "flag": ""   ,"desc": "Points + accelerated points"},
             "FLT":   {"name": "FLT",   "func": self.compute_flt_dutch,                   "rev": True , "flag": ""   ,"desc": "Float (8=df 4=uf in prev round, 2=df 1=uf in 2 rounds before)"},
             "FLTD":  {"name": "FLT",   "func": self.compute_flt_dutch,                   "rev": True , "flag": ""   ,"desc": "Float (8=df 4=uf in prev round, 2=df 1=uf in 2 rounds before)"},
             "FLTFT": {"name": "FLT",   "func": self.compute_flt_team,                    "rev": True , "flag": ""   ,"desc": "Float (2=df 1=uf in 2 rounds before)"},
@@ -140,11 +152,16 @@ class tiebreak:
             "RND":   {"name": "RND",   "func": self.compute_random,                      "rev": False, "flag": ""   ,"desc": "Unique random number"},
             }
 
-        chessevent = chessjson.chessjson()    
+        self.chj = chessevent = chessjson.chessjson()    
         self.tournament = tournament
         self.tiebreaks = []
         if tournament is None:
             return
+        # With the profiles the rating-based tie-breaks use format.ratingUsed.tiebreak;
+        # without them (pairing) the tournament rating of the competitor.
+        self.profiles = profiles
+        ratingused = self.chj.get_parameter(tournament, "ratingUsed")
+        self.tbrule = ratingused.get("tiebreak") if isinstance(ratingused, dict) and profiles is not None else None
         # Set pre-determined or swiss
         if params is not None:
             params["is_rr"] = None
@@ -153,21 +170,29 @@ class tiebreak:
             if params.get("swiss", False):
                 params["is_rr"] = False
 
-        self.isteam = self.isteam = tournament["teamTournament"] if "teamTournament" in tournament else False
-        self.teamsize = tournament["teamSize"] if "teamSize" in tournament else 1
+        self.isteam = self.chj.get_parameter(tournament, "teamTournament", default=False)
+        self.teamsize = self.chj.get_parameter(tournament, "teamSize", default=1)
         chessevent.update_tournament_random(tournament, self.isteam)
-        self.rounds = tournament["numRounds"]
+        self.rounds = self.chj.get_numrounds(tournament)
         self.currentround = currentround if currentround >= 0 else self.rounds
         self.maxboard = 0
         self.lastplayedround = 0
+        self.scoresystem = scoresystem = self.chj.get_parameter(tournament, "scoreSystem", default={})
         self.primaryscore = None  # use default
+        declared_primary = self.scoresystem.get("primary") if self.isteam else None
+        if declared_primary is not None:
+            self.set_primaryscore(declared_primary)
         self.accelerated = tournament["accelerated"] if "accelerated" in tournament else None
-        self.rating = {"W": Decimal("1.0"), "D": Decimal("0.5"), "L": "Z", "Z": Decimal("0.0"), "A": "Z", "U": "Z"}
+        # Every result a game can carry has to resolve to a number here: get_score
+        # returns a letter it cannot look up, and the caller subtracts it. The
+        # unplayed results all score as Z, which is what A and U already did --
+        # F, H and P are the three record 299 can write that were missing.
+        self.rating = {"W": Decimal("1.0"), "D": Decimal("0.5"), "L": "Z", "Z": Decimal("0.0"),
+                       "A": "Z", "U": "Z", "F": "Z", "H": "Z", "P": "Z"}
 
         if self.isteam:
-            self.scoresystem = tournament["scoreSystem"]
-            self.matchscore = tournament["scoreSystem"]["match"]
-            self.gamescore = tournament["scoreSystem"]["game"]
+            self.matchscore = scoresystem["match"]
+            self.gamescore = scoresystem["game"]
             [self.cplayers, self.cteam] = chessevent.build_tournament_teamcompetitors(tournament)
             self.allgames = chessevent.build_all_games(tournament, self.cteam, False)
             self.cgames = chessevent.build_games_from_id(tournament)
@@ -175,8 +200,8 @@ class tiebreak:
             self.compute_score(self.teams, "match", "mpoints", self.matchscore, self.currentround)
             self.compute_score(self.teams, "game", "gpoints", self.gamescore, self.currentround)
         else:
-            self.matchscore = tournament["scoreSystem"]["game"]
-            self.gamescore = tournament["scoreSystem"]["game"]
+            self.matchscore = scoresystem["game"]
+            self.gamescore = scoresystem["game"]
             self.players = self.prepare_competitors(tournament, "game")
             self.compute_score(self.players, "game", "points", self.gamescore, self.currentround)
         self.cmps = self.teams if self.isteam else self.players
@@ -184,7 +209,7 @@ class tiebreak:
         self.rankorder = list(self.cmps.values())
 
         # find tournament type
-        tt = tournament["tournamentType"].upper()
+        tt = self.chj.get_parameter(tournament, "tournamentType", default="").upper()
         self.rr = params["is_rr"] if params is not None and "is_rr" in params else False
         if self.rr is None:
             if tt.find("SWISS") >= 0:
@@ -198,13 +223,54 @@ class tiebreak:
         self.unrated = int(params["unrated"]) if params is not None and "unrated" in params and params["unrated"] is not None else None
         self. rulesversion = max(self.TIEBREAK_RULES.keys())
 
+    def get_startdate(self, tm):
+        """The tournament's start date as a date, or None when the file gives no usable one.
+
+        The date is read, not measured. The leading ten characters are parsed as an ISO
+        "YYYY-MM-DD" and whatever follows them is discarded - the field padding of a
+        fixed-width TRF, a time of day, the rest of a timestamp - because none of it
+        changes the day the tournament started. Returning a date rather than the string it
+        was written as is what stops a longer spelling of the same day from choosing a
+        different rule set than the short one.
+
+        None is returned for an absent record, for a JSON null (len() raised TypeError on
+        it) and for anything that is not an ISO date, because a date the engine cannot
+        read is one it must not guess at.
+        """
+        startdate = self.chj.get_parameter(tm, "startDate")
+        if not isinstance(startdate, str):
+            return None
+        try:
+            return datetime.strptime(startdate[0:10], self.ISO_DATE).date()
+        except ValueError:
+            return None
+
     def find_tmversion(self, tm):
-        startdate = tm.get("tournamentInfo", {}).get("startDate", "")
-        if len(startdate) != 10:
-            startdate = str(datetime.now())[0:10]
-        if startdate < self.TIEBREAK_RULES[2]:
-            self.rulesversion = 1
-        
+        """Select the tie-break rules that apply to this tournament, by its start date.
+
+        A rule set applies from the day it came into force, so a tournament that started
+        before the 2026 rules did is scored under the previous set. Both sides of the
+        comparison are dates, so no spelling of a date can decide it.
+        """
+        startdate = self.get_startdate(tm)
+        if startdate is None:
+            # No usable start date: the tournament cannot be placed on either side of the
+            # cut-off, so it takes the newest rule set - the rules in force - as a stated
+            # and deterministic fallback.
+            #
+            # It does not fall back on today's date, which is what used to happen. That
+            # was datetime.now(), the local clock, so an undated file scored its
+            # tie-breaks one way before local midnight and another way after it, and two
+            # machines in different time zones disagreed about the same file.
+            #
+            # Refusing an undated file was considered instead and rejected: such files are
+            # ordinary and score correctly, so refusing them would reject working input to
+            # fix a defect they do not have.
+            self.rulesversion = max(self.TIEBREAK_RULES.keys())
+            return
+        cutoff = datetime.strptime(self.TIEBREAK_RULES[2], self.ISO_DATE).date()
+        self.rulesversion = 1 if startdate < cutoff else max(self.TIEBREAK_RULES.keys())
+
     def zero(self, scorename):
         return self.matchscore["Z"] if scorename == "match" else self.gamescore["Z"]
 
@@ -222,12 +288,26 @@ class tiebreak:
         else:
             self.primaryscore = "points"
 
-    def get_score(self, slist, result, color):
-        if color[0] + "Result" in result:
-            res = result[color[0] + "Result"]
-        elif result["black"] > 0:
-            res = self.reverse[result[color[0] + "Result"]]
-        else:
+    def get_scorex(self, slist, result, color):
+        res = self.get_scorex(slist, result, color)
+        #print("getscore:", slist)
+        #print(result)
+        #print(color)
+        #print(res)
+        #print()
+        return res
+
+    def get_score(self, slist, result, color):    
+        if color not in result:
+            return Decimal("0.0")
+        if "score" in result[color]:
+            return result[color]["score"]
+
+        res = self.chj.get_result_res(result, color, default=None)
+        if res is None and self.chj.get_result_cid(result, color) > 0:
+            ores = {"white": "black", "black": "white"}[color]
+            res = self.chj.reverse.get(self.chj.get_result_res(result, ores, default=None))
+        if res is None:
             # print("get_score" ,  slist, result, color, "Null")
             return Decimal("0.0")
         while res in slist:
@@ -240,13 +320,13 @@ class tiebreak:
     def is_vur(self, result, color):  #
         if result["played"]:
             return False
-
-        if color[0] + "Result" in result:
-            res = result[color[0] + "Result"]
-        elif result["black"] > 0:
-            res = self.reverse[result[color[0] + "Result"]]
-        else:
-            return Decimal("0.0")
+        res = self.chj.get_result_res(result, color, default=None)
+        if res is None and self.chj.get_result_cid(result, color) > 0:
+            ores = {"white": "black", "black": "white"}[color]
+            res = self.chj.reverse.get(self.chj.get_result_res(result, ores, default=None))
+        if res is None:
+            # print("get_score" ,  slist, result, color, "Null")
+            return True
         # if res == 'W' and result['black'] > 0:  // Full point bye is not vur
         if res == "W":
             return False
@@ -261,20 +341,17 @@ class tiebreak:
 
     def compute_tiebreaks(self, tournament, params):
         # run tiebreak
-        tm = tournament
-        self.find_tmversion(tm)
+        self.find_tmversion(tournament)
         tblist = params["tiebreak"]
-        if len(tblist) == 0 and "rankOrder" in tm:
-            tblist = tm["rankOrder"]
+        if len(tblist) == 0 and (tblist := self.chj.get_parameter(tournament, "rankOrder")) is not None:
             params["tiebreak"] = tblist
         for pos in range(0, len(tblist)):
             mytb = self.parse_tiebreak(pos + 1, tblist[pos])
             self.compute_single_tiebreak(mytb)
-        
-        tm["rankOrder"] = self.tiebreaks
+        self.chj.put_parameter(tournament, "rankOrder", tblist)
         correct = True
         competitors = []
-        for cmp in tm["competitors"]:
+        for cmp in tournament["competitors"]:
             startno = cmp["cid"]
             rank = cmp["rank"] = self.cmps[startno]["rank"]
             tbs = cmp["tiebreakScore"] = self.cmps[startno]["tiebreakScore"]
@@ -327,6 +404,11 @@ class tiebreak:
                 self.rankorder[i]["rank"] = self.rankorder[i - 1]["rank"]
 
 
+    def tiebreak_rating(self, competitor):
+        if self.tbrule is None or "profileId" not in competitor:
+            return competitor.get("rating")
+        return self.chj.select_rating(self.profiles.get(competitor["profileId"], {}), self.tbrule)
+
     def prepare_competitors(self, tournament, scorename):
         rounds = self.currentround
         ptype = "mpoints" if self.isteam else "points"
@@ -338,11 +420,12 @@ class tiebreak:
                 "rsts": {},
                 "orgrank": competitor["rank"] if "rank" in competitor else 0,
                 "rank": 1,
-                "rating": (competitor["rating"] if "rating" in competitor else 0),
+                "rating": self.tiebreak_rating(competitor),
                 "present": competitor["present"] if "present" in competitor else True,
                 "tiebreakScore": [],
                 "tiebreakDetails": [],
                 "rnd": rnd,
+                "adjust": competitor["adjust"] if "adjust" in competitor else [],
                 "tbval": {},
             }
             # Be sure that missing results are replaced by zero
@@ -376,31 +459,32 @@ class tiebreak:
         if isinstance(points, Decimal):
             return points
         if len(points) == 2 and points[1] == "*":
-            return self.solve_score(tournament, score, "game", points[0]) * tournament["teamSize"]
+            teamsize = self.chj.get_parameter(tournament, "teamSize", default=1)
+            return self.solve_score(tournament, score, "game", points[0]) * teamsize
         return self.solve_score(tournament, score, scorename, points)
 
     def prepare_result(self, cmps, rst, scoresystem):
         ptype = "mpoints" if self.isteam else "points"
         scoresystem = self.matchscore if self.isteam else self.gamescore
         rnd = rst["round"]
-        white = rst["white"]
+        white = self.chj.get_result_cid(rst, "white")
         wPoints = self.get_score(scoresystem, rst, "white")
         wrPoints = self.get_score(self.rating, rst, "white")
+        if ptype in rst:
+            wPoints = rst[ptype]
         wVur = self.is_vur(rst, "white")
         wrating = None
         brating = None
         expscore = None
-        if "black" in rst:
-            black = rst["black"]
-        else:
-            black = 0
+        black = self.chj.get_result_cid(rst, "black")
         if black > 0:
-            if "bResult" not in rst:
-                err = "No result for black in round " +  str(rst.get("round", 0)) + ", white=" +  str(rst.get("white", 0)) + ", black=" +  str(rst.get("black", 0))
-                self.chessevent.put_status(451, err)
-                raise
+            if "result" not in rst["black"]:
+                err = "No result for black in round " +  str(rst.get("round", 0)) + ", white=" +  str(white) + ", black=" +  str(black)
+                raise GacruxInputError(err)
             bPoints = self.get_score(scoresystem, rst, "black")
             brPoints = self.get_score(self.rating, rst, "black")
+            if ptype in rst:
+                bPoints = rst[ptype]
             bVur = self.is_vur(rst, "black")
             if rst["played"]:
                 if cmps.get(white, {}).get("rating", None) is not None:
@@ -413,7 +497,7 @@ class tiebreak:
             cmps[white]["rsts"][rnd] = {
                 ptype: wPoints,
                 "rpoints": wrPoints,
-                "res": rst["wResult"],
+                "res": self.chj.get_result_res(rst, "white"),
                 "color": "w",
                 "played": rst["played"],
                 "vur": wVur,
@@ -429,7 +513,7 @@ class tiebreak:
             cmps[black]["rsts"][rnd] = {
                 ptype: bPoints,
                 "rpoints": brPoints,
-                "res": rst["bResult"],
+                "res": self.chj.get_result_res(rst, "black"),
                 "color": "b",
                 "played": rst["played"],
                 "vur": bVur,
@@ -444,18 +528,18 @@ class tiebreak:
 
     def prepare_teamgames(self, cmps, rst, score):
         maxboard = 0
+        chj = self.chj
         rnd = rst["round"]
         for col in ["white", "black"]:
-            if col in rst and rst[col] > 0:
-                gpoints = 0
-                competitor = rst[col]
+            if col in rst and (competitor := chj.get_result_cid(rst, col)) > 0:
+                gpoints = Decimal("0")
                 games = []
                 tmatch = cmps[competitor]["rsts"][rnd]
  
-                if len(tmatch["games"]) > 0 and rst["black"] > 0:
+                if len(tmatch["games"]) > 0 and chj.get_result_cid(rst, "black") > 0:
                     for game in [self.cgames[game] for game in tmatch["games"]]:
-                        white = game["white"]
-                        black = game["black"] if "black" in game else 0
+                        white = chj.get_result_cid(game, "white")
+                        black = chj.get_result_cid(game, "black")
                         board = game["board"] if "board" in game else 0
                         maxboard = max(maxboard, board)
                         wVur = self.is_vur(game, "white")
@@ -493,6 +577,8 @@ class tiebreak:
                                 }
                             )
                     tmatch["gpoints"] = gpoints
+                    if rst[col] is not None and "gpoints" in rst[col]:
+                        tmatch["gpoints"] = rst[col]["gpoints"]
                     tmatch["games"] = games
                 else:
                     if tmatch["opponent"] == 0 and tmatch["played"]:
@@ -535,14 +621,15 @@ class tiebreak:
             tbscore[prefix + "rep"] = {"val": 0}  # number of rounds elected to play (same as GE)
             tbscore[prefix + "rip"] = {"val": 0}  # number of rounds paired (for TPN assignment)
             tbscore[prefix + "vur"] = {"val": 0}  # number of vurs (check algorithm)
-            tbscore[prefix + "cop"] = {"val": "  "}  # color preference (for pairing)
+            # tbscore[prefix + "cop"] = {"val": "nc"}  # color preference (for pairing)
             tbscore[prefix + "cod"] = {"val": 0}  # color difference (for pairing)
             tbscore[prefix + "csq"] = {"val": ""}  # color sequence (for pairing)
             tbscore[prefix + "num"] = {"val": 0}  # number of games played (for pairing)
             tbscore[prefix + "lmp"] = 0  # last round met for pairing
             tbscore[prefix + "lna"] = 0  # last round without absent (vur)
-            tbscore[prefix + "pfp"] = 0  # points from played games
-            tbscore[prefix + "lg"] = 0  # Result of last game
+            tbscore[prefix + "lfa"] = 0  # last round without absent (vur) in fore calculations
+            tbscore[prefix + "pfp"] = Decimal("0")  # points from played games
+            tbscore[prefix + "lg"] = Decimal("0")  # Result of last game
             tbscore[prefix + "bp"] = {}  # Boardpoints
             # cmpr = sorted(cmp, key=lambda p: (p['rank'], p['tbval'][prefix + name]['val'], p['cid']))
             pcol = " "  # Previous color
@@ -642,16 +729,12 @@ class tiebreak:
                             self.addtbval(tbscore[prefix + "cod"], rnd, pf)
                             self.addtbval(tbscore[prefix + "cod"], "val", pf)
                             pf = tbscore[prefix + "cod"]["val"]
-                            ncol = (other[ocol] + "bbbbwwww")[pf]
-                            ncol += str(abs(pf)) if ocol != pcol else "2"
-    
                             csq += ocol
-                            pcol = ocol
                             self.addtbval(tbscore[prefix + "csq"], rnd, ocol)
                             self.addtbval(tbscore[prefix + "csq"], "val", ocol)
     
-                            self.addtbval(tbscore[prefix + "cop"], rnd, ncol)
-                            tbscore[prefix + "cop"]["val"] = ncol
+                            # self.addtbval(tbscore[prefix + "cop"], rnd, ncol)
+                            # tbscore[prefix + "cop"]["val"] = ncol
                             #cpa = "N"
                             #if pf < -1   osv
                             #tbscore[prefix + "cop"]["val"] = ncol
@@ -666,6 +749,13 @@ class tiebreak:
                                 tbscore[prefix + "lmp"] = rnd
                         elif "points" in comp and comp["points"] == scoretype["W"]:
                             self.addtbval(tbscore[prefix + "num"], rnd, 0)
+            adjtype = prefix[:-1]
+            adj = sum(adjust[adjtype] for adjust in cmp["adjust"] if adjust["round"] <= norounds and adjust["pairing"])
+            top = sum(adjust[adjtype] for adjust in cmp["adjust"] if not adjust["pairing"])
+            tbscore[prefix + "points"]["adj"] = adj
+            tbscore[prefix + "points"]["top"] = top
+            tbscore[prefix + "points"]["val"] += adj
+
 
 
 
@@ -688,6 +778,8 @@ class tiebreak:
             player["tbval"]["moreloops"] = True  # As long as True we have more to check
         # part 1, run recursive until no more are tied
         loopcount = 0
+        # print("Reciftied",  [s["cid"] for s in cmps.values()], "rounds", rounds)
+
         moretodo = compute_singlerun(tb, cmps, rounds, ro, loopcount)
 
         # part 2, Run loop until no more are tied
@@ -716,6 +808,7 @@ class tiebreak:
             moreloops = compute_singlerun(tb, cmps, rounds, [], loopcount)
             moretodo = moretodo or moreloops
             ro = sorted(ro, key=lambda p: (p["rank"], p["tbval"][prefix + name]["val"], p["cid"]))
+            # print([(s['rank'], s["tbval"][prefix + name]["val"], s["cid"]) for s in ro])
 
         # part 2, Reorder rank
         start = 0
@@ -749,7 +842,7 @@ class tiebreak:
         return self.compute_recursive_if_tied(tb, cmps, rounds, func)
 
     # -----------------
-    # Compute Basic Direct encounter
+    # Compute compute_singlerun_ext_direct_encounter
     #
     # The core in DE, EDE and also  EDEBT, EDEBB, EDET, EDEB, 
     # We compute the average score against all opponents on the same rank. 
@@ -765,125 +858,19 @@ class tiebreak:
     #   prefix - prefix for score, mpoints_, gpoints_ or points_ 
     # Output:
     #   changes - number of changes in rank, if 0 we have finished
+    #
+    # EDE - Primary Score - Secondary score
+    # EDEC - Primary Score - Secondary score - BC
+    # EDET - Primary Score - Secondary score - TBR
+    # EDEB - Primary Score - Secondary score - BBE
+    # EDEBT - Primary Score - Secondary score - BC -TBR
+    # EDEBB - Primary Score - Secondary score - BC - BBE
+    # Does work ...
 
-
-    def compute_basic_direct_encounter(self, tb, cmps, rounds, subro, loopcount, points, scorename, scoretype, prefix):
-        name = tb["name"].lower()
-        (_, _, _, prefix) = self.get_scoreinfo(tb, True)
-        # changes keep track of number of changes in rank, if 0 we have finished
-        changes = 0
-        rpos = loopcount - tb["ede"]["swap"]  # Report pos
-        postfix = "_" + scorename[0] if tb["name"][0:3] == "EDE" else "" # _g or _m for EDE, EDEBT, EDEBB, EDET, EDEB
-        currentrank = subro[0]["tbval"][prefix + name]["val"]  # All players in subro have same rank
-        metall = True  # Met all opponents on same range
-        metmax = len(subro) - 1  # Max number of opponents
-        # For all plyers in subro compute average score against all opponents on the same rank. 
-        # If not all opponents have met we compute the maximum possible score against all opponents on the same rank.
-        for player in range(0, len(subro)):
-            de = subro[player]["tbval"]
-            de["denum"] = 0  # number of opponens
-            de["deval"] = 0  # sum score against of opponens
-            de["demax"] = 0  # sum score against of opponens, unplayed = win
-            de["delist"] = {}  # list of results numgames, score, maxscore
-            for rnd, rst in subro[player]["rsts"].items():
-                if rnd <= rounds:
-                    opponent = rst["opponent"]
-                    if opponent > 0:
-                        played = True if tb["modifiers"].get("predetermined", False) else rst["played"]
-                        if played and cmps[opponent]["tbval"][prefix + name]["val"] == currentrank:
-                            # 6.1.2 compute average score
-                            if opponent in de["delist"]:
-                                score = de["delist"][opponent]["score"]
-                                num = de["delist"][opponent]["cnt"]
-                                sumscore = score * num
-                                de["deval"] -= score
-                                num += 1
-                                sumscore += rst[points]
-                                score = sumscore / num
-                                de["denum"] = 1
-                                de["deval"] += score
-                                de["delist"][opponent]["cnt"] = 1
-                                de["delist"][opponent]["score"] = score
-                            else:
-                                de["denum"] += 1
-                                de["deval"] += rst[points]
-                                de["delist"][opponent] = {"cnt": 1, "score": rst[points]}
-            # if not tb['modifiers']['predetermined'] and de['denum'] < metmax:
-            # if (not tb['modifiers']['predetermined'] and de['denum'] < metmax) or tb['modifiers']['swiss']:
-            if (not self.rr and de["denum"] < metmax) or tb["modifiers"].get("swiss", False):
-                metall = False
-                de["demax"] = de["deval"] + (metmax - de["denum"]) * scoretype["W"] * (self.teamsize if points == "gpoints" else 1)
-            else:
-                de["demax"] = de["deval"]
-            # print("Player", subro[player]["cid"], "denum", de["denum"], "deval", de["deval"], "demax", de["demax"])
-        
-        # 6.2 If all players have met we compute the average score against all opponents on the same rank.
-        if metall:  # 6.2 All players have met
-            # print("T")
-            subro = sorted(subro, key=lambda p: (-p["tbval"]["deval"], p["cid"]))
-            crank = rank = subro[0]["tbval"][prefix + name]["val"] 
-            # This is still currentrank, but we will change it if we find a different score
-            val = subro[0]["tbval"]["deval"]
-            sprefix = "\t" if rpos in subro[0]["tbval"][prefix + name] else ""
-            self.addtbval(subro[0]["tbval"][prefix + name], rpos, sprefix + str(val) + postfix)
-            for i in range(1, len(subro)):
-                rank += 1
-                de = subro[i]["tbval"]
-                if val != de["deval"]:
-                    crank = de[prefix + name]["val"] = rank
-                    val = de["deval"]
-                    changes += 1
-                else:
-                    de[prefix + name]["val"] = crank
-                sprefix = "\t" if rpos in de[prefix + name] else ""
-                self.addtbval(de[prefix + name], rpos, sprefix + str(val) + postfix)
-        else:  # 6.2 swiss tournament. Not all players have met. We compute the maximum possible score against all opponents on the same rank.
-            # print("F")
-            subro = sorted(subro, key=lambda p: (-p["tbval"]["deval"], -p["tbval"]["demax"], p["cid"]))
-            crank = rank = subro[0]["tbval"][prefix + name]["val"]
-            # This is still currentrank, but we will change it if we find a different score
-            val = subro[0]["tbval"]["deval"]
-            maxval = subro[0]["tbval"]["demax"]
-            sprefix = "\t" if rpos in subro[0]["tbval"][prefix + name] else ""
-            self.addtbval(subro[0]["tbval"][prefix + name], rpos, sprefix + str(val) + "/" + str(maxval) + postfix)
-            unique = True
-            # continue as long as we have unique maximum score, 
-            # if not we will assign the same rank to all players with the same maximum score
-            for i in range(1, len(subro)):
-                rank += 1
-                tbmax = max(subro[i:], key=lambda tbval: tbval["tbval"]["demax"])
-                de = subro[i]["tbval"]
-                if unique and val > tbmax["tbval"]["demax"]:
-                    crank = de[prefix + name]["val"] = rank
-                    val = de["deval"]
-                    maxval = de["demax"]
-                    changes += 1
-                else:
-                    val = de["deval"]
-                    maxval = de["demax"]
-                    de[prefix + name]["val"] = crank
-                    unique = False
-                sprefix = "\t" if rpos in de[prefix + name] else ""
-                self.addtbval(de[prefix + name], rpos, sprefix + str(val) + "/" + str(maxval) + postfix)
-                # self.addtbval(de[prefix + name], rpos,  str(val) + '/' + str(maxval) + postfix)
-        return changes
-
-
-    """
-    EDE - Primary Score - Secondary score
-    EDEC - Primary Score - Secondary score - BC
-    EDET - Primary Score - Secondary score - TBR
-    EDEB - Primary Score - Secondary score - BBE
-    EDEBT - Primary Score - Secondary score - BC -TBR
-    EDEBB - Primary Score - Secondary score - BC - BBE
-    Does work ...
-
-    """
 
     def compute_singlerun_ext_direct_encounter(self, tb, cmps, rounds, subro, loopcount):
         (scorename, points, scoretype, prefix) = self.get_scoreinfo(tb, True)
         # name = tb["name"].lower()
-        # print("compute_singlerun_ext_direct_encounter", loopcount, points, scoretype, prefix, subro[0]['rank'] if len(subro) > 0 else 0, len(subro))
         # The loops is controlled by:
         # tb["ede"]["loopcount"] = The current loopcount, for example 0 = initial run, 1 = first run, etc
         # tb["ede"]["functions"] - The functions to run in order, for example "PSCT" (primary, secondary, count, topboard)
@@ -892,6 +879,7 @@ class tiebreak:
         # tb["ede"]["num"] - Number of times a function has been run, used for BC, TBR and BBE.
         # tb["ede"]["changes"] - The number of changes in the current function,
 
+        # print("Singlerun_Ext", loopcount, [s["cid"] for s in subro])
         changes = 0  # Changes for this subrange
         # Initialize functions to run in loopcount 0, for example EDEBT = "PSCT" (primary, secondary, count, topboard)
         if loopcount == 0:
@@ -940,14 +928,17 @@ class tiebreak:
         #breakpoint()
         if func == "P" or func == "S":
             (scorename, points, scoretype, prefix) = self.get_scoreinfo(tb, func == "P")
-            changes += self.compute_basic_direct_encounter(tb, cmps, rounds, subro, loopcount, points, scorename, scoretype, prefix)
+            changes += self.compute_basic_direct_encounter(tb, func, cmps, rounds, subro, loopcount, points, scorename, scoretype, prefix)
         elif func == "C" or func == "T" or func == "B":
             if len(subro) == 2:  # 13.3.2,  If exactly two teams are still tied in both MP and GP
                 (scorename, points, scoretype, prefix) = self.get_scoreinfo(tb, False)
                 substr = tb["ede"]["functions"][0:swap]
                 pos = swap - (len(substr) - substr.count(func))
                 if func == "C":
-                    weights = [i for i in range(1, self.teamsize + 1)]
+                    # Board Count is the exceptional lower-is-better board criterion.
+                    # The direct-encounter helper ranks larger scores first, so compare
+                    # the negated weighted total here.
+                    weights = [-i for i in range(1, self.teamsize + 1)]
                 elif func == "T":
                     weights = [1 if i == pos else 0 for i in range(self.teamsize )]
                 elif func == "B":
@@ -961,12 +952,126 @@ class tiebreak:
                             tscore += weights[game["board"]-1] * game["points"]
                         rst["tpoints"] = tscore
                 # breakpoint()
-                self.compute_basic_direct_encounter(tb, cmps, rounds, subro, loopcount, "tpoints", scorename, scoretype, prefix)
+                changes += self.compute_basic_direct_encounter(
+                    tb, func, cmps, rounds, subro, loopcount, "tpoints", scorename, scoretype, prefix
+                )
 
         
         tb["ede"]["changes"] += changes
         # print("EDE", loopcount, func, changes, tb["ede"]["edechanges"], tb["ede"]["swap"], tb["ede"]["changes"]  )
         return changes and loopcount < 30
+
+
+    # -----------------
+    # Compute Basic Direct encounter
+    #
+
+    def compute_basic_direct_encounter(self, tb, func, cmps, rounds, subro, loopcount, points, scorename, scoretype, prefix):
+        name = tb["name"].lower()
+        (_, _, _, prefix) = self.get_scoreinfo(tb, True)
+        # changes keep track of number of changes in rank, if 0 we have finished
+        changes = 0
+        sign = -1  # Board Count is already negated; all other scores prefer larger values.
+        # print("Basic", func, sign, loopcount, [s["cid"] for s in subro])
+        rpos = loopcount - tb["ede"]["swap"]  # Report pos
+        postfix = "_" + scorename[0] if tb["name"][0:3] == "EDE" else "" # _g or _m for EDE, EDEBT, EDEBB, EDET, EDEB
+        currentrank = subro[0]["tbval"][prefix + name]["val"]  # All players in subro have same rank
+        metall = True  # Met all opponents on same range
+        metmax = len(subro) - 1  # Max number of opponents
+        # print("Compute Basic Direct encounter", postfix, loopcount, [s["cid"] for s in subro], currentrank, metmax)
+        # For all plyers in subro compute average score against all opponents on the same rank. 
+        # If not all opponents have met we compute the maximum possible score against all opponents on the same rank.
+        for player in range(0, len(subro)):
+            de = subro[player]["tbval"]
+            de["denum"] = 0  # number of unique opponens
+            de["deval"] = Decimal("0")  # sum score against of opponens
+            de["demax"] = Decimal("0")  # sum score against of opponens, unplayed = win
+            de["delist"] = {}  # list of results numgames, score, maxscore
+            for rnd, rst in subro[player]["rsts"].items():
+                if rnd <= rounds:
+                    opponent = rst["opponent"]
+                    if opponent > 0:
+                        played = True if tb["modifiers"].get("predetermined", False) else rst["played"]
+                        if played and cmps[opponent]["tbval"][prefix + name]["val"] == currentrank:
+                            # 6.1.2 compute average score
+                            if opponent in de["delist"]:
+                                score = de["delist"][opponent]["score"]
+                                num = de["delist"][opponent]["cnt"]
+                                sumscore = score * num
+                                de["deval"] -= score
+                                num += 1
+                                sumscore += rst[points]
+                                score = sumscore / num
+                                #de["denum"] = 1
+                                de["deval"] += score
+                                de["delist"][opponent]["cnt"] += 1
+                                de["delist"][opponent]["score"] = score
+                            else:
+                                de["denum"] += 1
+                                de["deval"] += rst[points]
+                                de["delist"][opponent] = {"cnt": 1, "score": rst[points]}
+            # if not tb['modifiers']['predetermined'] and de['denum'] < metmax:
+            # if (not tb['modifiers']['predetermined'] and de['denum'] < metmax) or tb['modifiers']['swiss']:
+             
+            if (not self.rr and de["denum"] < metmax) or tb["modifiers"].get("swiss", False):
+                metall = False
+                de["demax"] = de["deval"] + (metmax - de["denum"]) * scoretype["W"] * (self.teamsize if points == "gpoints" else 1)
+            else:
+                de["demax"] = de["deval"]
+            # print("Player", metall, metmax, subro[player]["cid"], "denum", de["denum"], "deval", de["deval"], "demax", de["demax"])
+        
+        # 6.2 If all players have met we compute the average score against all opponents on the same rank.
+        if metall:  # 6.2 All players have met
+            # print("T")
+            subro = sorted(subro, key=lambda p: (sign * p["tbval"]["deval"], p["cid"]))
+            crank = rank = subro[0]["tbval"][prefix + name]["val"] 
+            # This is still currentrank, but we will change it if we find a different score
+            val = subro[0]["tbval"]["deval"]
+            sprefix = "\t" if rpos in subro[0]["tbval"][prefix + name] else ""
+            self.addtbval(subro[0]["tbval"][prefix + name], rpos, sprefix + str(val) + postfix)
+            for i in range(1, len(subro)):
+                rank += 1
+                de = subro[i]["tbval"]
+                if val != de["deval"]:
+                    crank = de[prefix + name]["val"] = rank
+                    val = de["deval"]
+                    changes += 1
+                else:
+                    de[prefix + name]["val"] = crank
+                sprefix = "\t" if rpos in de[prefix + name] else ""
+                self.addtbval(de[prefix + name], rpos, sprefix + str(val) + postfix)
+        else:  # 6.2 swiss tournament. Not all players have met. We compute the maximum possible score against all opponents on the same rank.
+            # print("F")
+            subro = sorted(subro, key=lambda p: (sign * p["tbval"]["deval"], -p["tbval"]["demax"], p["cid"]))
+            crank = rank = subro[0]["tbval"][prefix + name]["val"]
+            # This is still currentrank, but we will change it if we find a different score
+            val = subro[0]["tbval"]["deval"]
+            maxval = subro[0]["tbval"]["demax"]
+            sprefix = "\t" if rpos in subro[0]["tbval"][prefix + name] else ""
+            self.addtbval(subro[0]["tbval"][prefix + name], rpos, sprefix + str(val) + "/" + str(maxval) + postfix)
+            unique = True
+            # continue as long as we have unique maximum score, 
+            # if not we will assign the same rank to all players with the same maximum score
+            for i in range(1, len(subro)):
+                rank += 1
+                tbmax = max(subro[i:], key=lambda tbval: tbval["tbval"]["demax"])
+                de = subro[i]["tbval"]
+                if unique and val > tbmax["tbval"]["demax"]:
+                    crank = de[prefix + name]["val"] = rank
+                    val = de["deval"]
+                    maxval = de["demax"]
+                    changes += 1
+                else:
+                    val = de["deval"]
+                    maxval = de["demax"]
+                    de[prefix + name]["val"] = crank
+                    unique = False
+                sprefix = "\t" if rpos in de[prefix + name] else ""
+                self.addtbval(de[prefix + name], rpos, sprefix + str(val) + "/" + str(maxval) + postfix)
+                # self.addtbval(de[prefix + name], rpos,  str(val) + '/' + str(maxval) + postfix)
+            # print(unique)
+        return changes
+
 
 
     def compute_progressive_score(self, tb, cmps, rounds):
@@ -1061,20 +1166,25 @@ class tiebreak:
             tbscore[oprefix + "abh"] = {"val": 0}  # Adjusted score for BH (check algorithm)
             # 16.3.2    Unplayed rounds of category 16.2.5 are evaluated as draws.
             if isfb and tbscore[vprefix + "lmp"] == self.rounds:
-                tbscore[vprefix + "lna"] = tbscore[vprefix + "lmp"] 
+                tbscore[vprefix + "lfa"] = tbscore[vprefix + "lmp"] 
+                tbscore[oprefix + "lfa"] = tbscore[oprefix + "lmp"]
+            else:
+                tbscore[vprefix + "lfa"] = tbscore[vprefix + "lna"]
+                tbscore[oprefix + "lfa"] = tbscore[oprefix + "lna"]
             isfore = isfb and tbscore[vprefix + "lmp"] == self.rounds  # do we need to adjust for Fore
             adjustfore = False
             for rnd, rst in cmp["rsts"].items():
                 if rnd <= rounds:
                     points_no_opp = self.zero(oscorename) if self.rr else opointsfordraw
-                    hasopponent = rnd <= tbscore[oprefix + "lna"] or rst["opponent"] > 0
+                    hasopponent = rnd <= tbscore[oprefix + "lfa"] or rst["opponent"] > 0
                     adjustfore = adjustfore or (isfore and rnd == rounds and rst["opponent"] > 0)
                     tbval = rst[opoints] if hasopponent else points_no_opp
                     tbscore[oprefix + "abh"][rnd] = tbval
                     tbscore[oprefix + "abh"]["val"] += tbval
+            # tbscore[oprefix + "abh"]["val"] += tbscore[oprefix + "points"]["adj"]
             fbscore = tbscore[oprefix + "points"]["val"]
             if adjustfore:
-                adjust = opointsfordraw - tbscore[oprefix + "points"][rnd]
+                adjust = opointsfordraw - tbscore[oprefix + "points"][rounds]
                 tbscore[oprefix + "abh"][self.rounds] += adjust
                 tbscore[oprefix + "abh"]["val"] += adjust
                 fbscore += adjust
@@ -1102,10 +1212,17 @@ class tiebreak:
                             if opponent > 0:  # 16.4.1
                                 score = min(score, cmps[opponent]["tbval"][oprefix + "abh"]["val"])
                             else:             # 16.4.2
+                                # "number of rounds in the tournament": 
+                                # for intermediate rounds, the number of rounds played so far, for the last round, the total number of rounds in the tournament
                                 score = min(score, opointsfordraw * rounds)
                     else:
-                        score = 0
+                        score = Decimal("0")
                     if tb["modifiers"].get("urd", False) and not self.rr:
+                        sres = spointsfordraw
+                    elif isfb and is_sb and rnd == self.rounds and opponent > 0:
+                        # Fore SB, as Fore Buchholz (art. 8.3): the participant's own result in the
+                        # final round counts as a draw when paired against an opponent, played or
+                        # not. A pairing-allocated bye or a requested bye keeps its result.
                         sres = spointsfordraw
                     else:
                         sres = rst[spoints] if spoints in rst else self.zero(sscorename)
@@ -1124,19 +1241,18 @@ class tiebreak:
             high = tb["modifiers"].get("cuthigh", 0)
             if low + high > rounds:
                 high = rounds - low
-            vun = tb["modifiers"].get("vun", False)
-            while low > 0:
+            vun = tb["modifiers"].get("vun", False) # unpublished proposal by Roberto
+            while low > 0 and len(bhvalue) > 0:
                 sortall = sorted(bhvalue, key=lambda game: (game["score"], game["tbvalue"]))
-                sortexp = sorted(bhvalue, key=lambda game: (-game["vur"], game["score"], game["tbvalue"]))
-                if vun or sortall[0]["tbvalue"] > sortexp[0]["tbvalue"]:
+                sortexp = sorted(bhvalue, key=lambda game: (-game["vur"], game["tbvalue"], game["score"]))
+                if (not sortexp[0]["vur"]) or (sortall[0]["tbvalue"] > sortexp[0]["tbvalue"]) or vun:
                     bhvalue = sortall[1:]
                     tbscore[oprefix + name]["cut"].append(sortall[0]["rnd"])
                 else:
                     bhvalue = sortexp[1:]
                     tbscore[oprefix + name]["cut"].append(sortexp[0]["rnd"])
                 low -= 1
-
-            while high > 0:
+            while high > 0 and len(bhvalue) > 0:
                 sortall = sorted(bhvalue, key=lambda game: (-game["score"], -game["tbvalue"]))
                 # sortexp = sorted(bhvalue, key=lambda game: (-game['vur'], -game['score'], -game['tbvalue'])) // No
                 # exception on high
@@ -1231,7 +1347,7 @@ class tiebreak:
                     ratingopp = newopp[:-1]
                 trounds -= 1
                 high -= 1
-            rscore = 0
+            rscore = Decimal("0")
             ratings = []
             for p in ratingopp:
                 rscore += p["rpoints"]
@@ -1290,31 +1406,40 @@ class tiebreak:
             dividend = cmp["tbval"][prefix + "sssc"]["val"]
             divisor = 1
             key = points[0]
+            # C.07 13.4: the divisor is the highest primary score achievable in the
+            # tournament (all rounds, not the rounds played so far) divided by the
+            # highest secondary score achievable in a single match, rounded down.
+            # teamSize gives the boards of a match; maxboard (boards seen in the
+            # games) is only the fallback, as it is 0 before the first round.
+            boards = self.teamsize if self.teamsize > 1 else max(self.maxboard, 1)
             if key == "m":
                 score = cmp["tbval"]["gpoints_" + "points"]["val"]
-                divisor = math.floor(scoretype["W"] * currentround / self.gamescore["W"] / self.maxboard)
+                divisor = math.floor(scoretype["W"] * self.rounds / (self.gamescore["W"] * boards))
             elif key == "g":
                 score = cmp["tbval"]["mpoints_" + "points"]["val"]
-                divisor = math.floor(scoretype["W"] * currentround * self.maxboard / self.matchscore["W"])
+                divisor = math.floor(scoretype["W"] * self.rounds * boards / self.matchscore["W"])
             nlim = tb["modifiers"].get("nlim", Decimal("0.0"))
             if nlim > 0:
                 divisor = nlim
+            divisor = max(divisor, 1)
             val = (score + dividend / divisor).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
             cmp["tbval"][prefix + "sssc"] = {"val": val}
         return "sssc"
 
-    def get_accelerated(self, prefix, rnd, startno):
+    def get_accelerated(self, prefix, rnd, startno, rounds):
         acc = Decimal("0.0")
         if self.accelerated is None:
             return acc
-        for val in self.accelerated["values"]:
+        for val in self.accelerated:
             if (
-                rnd >= val["firstRound"]
-                and rnd <= val["lastRound"]
-                and startno >= val["firstCompetitor"]
-                and startno <= val["lastCompetitor"]
+                rnd >= val["rounds"].get("first", rounds+1)
+                and rnd <= val["rounds"].get("last", 0)
+                and startno >= val["competitors"].get("first")
+                and startno <= val["competitors"].get("last")
             ):
-                acc = val["gamePoints"] if prefix == "points_" else val["matchPoints"]
+                # game points for an individual score and for a team's game-point
+                # score, which ACC/X reaches as gpoints_ when match points are primary
+                acc = val["gamePoints"] if prefix in ("points_", "gpoints_") else val["matchPoints"]
         return acc
 
     # STD: 1.0/ 0.5 /0.0 point system
@@ -1362,6 +1487,18 @@ class tiebreak:
                 #breakpoint()
         return "std"
 
+    def compute_pts(self, tb, cmps, rounds):
+        (scorename, points, scoretype, prefix) = self.get_scoreinfo(tb, True)
+        if prefix + "pts" in cmps[1]["tbval"]:
+            return "pts"
+
+        for startno, cmp in cmps.items():
+            tbscore = cmp["tbval"]
+            tbscore[prefix + "pts"] = tbscore[prefix + "points"].copy()
+            tbscore[prefix + "pts"]["val"] += tbscore[prefix + "pts"]["top"]
+        return "pts"
+
+
     def compute_acc(self, tb, cmps, rounds):
         (scorename, points, scoretype, prefix) = self.get_scoreinfo(tb, True)
         if prefix + "acc" in cmps[1]["tbval"]:
@@ -1369,17 +1506,17 @@ class tiebreak:
 
         for startno, cmp in cmps.items():
             tbscore = cmp["tbval"]
-            acc = self.get_accelerated(prefix, 1, startno)
+            acc = self.get_accelerated(prefix, 1, startno, rounds)
             val = acc # scoretype[acc]
             tbscore[prefix + "acc"] = {"val": acc, 0: acc}
-            spoints = 0  # Points so far
+            spoints = Decimal("0")  # Points so far
             for rnd in range(1, rounds + 1):
                 p = cmp["rsts"][rnd][points] if rnd in cmp["rsts"] and points in cmp["rsts"][rnd] else self.zero(scorename)
                 spoints += p
-                acc = self.get_accelerated(prefix, rnd + 1, startno)  # Round 0 shall have the value of 1 and so on
+                acc = self.get_accelerated(prefix, rnd + 1, startno, rounds)  # Round 0 shall have the value of 1 and so on
                 val = spoints + acc
                 tbscore[prefix + "acc"][rnd] = val
-            tbscore[prefix + "acc"]["val"] = val
+            tbscore[prefix + "acc"]["val"] = val + tbscore[prefix + "points"]["adj"]
         return "acc"
 
     def compute_flt(self, tb, cmps, rounds, rules):
@@ -1394,8 +1531,8 @@ class tiebreak:
                 nfloat *= 4
                 pts = cmp["rsts"][rnd][points] if rnd in cmp["rsts"] and points in cmp["rsts"][rnd] else self.zero(scorename)
                 opp = cmp["rsts"][rnd]["opponent"] if rnd in cmp["rsts"] and "opponent" in cmp["rsts"][rnd] else 0
-                # ownacc = own points + accellerated
-                # oppacc = opponent points + accellerated
+                # ownacc = own points + accelerated
+                # oppacc = opponent points + accelerated
                 if opp > 0 and cmp["rsts"][rnd]["played"]:
                     ownacc = cmp["tbval"][prefix + "acc"][rnd - 1]
                     oppacc = cmps[opp]["tbval"][prefix + "acc"][rnd - 1]
@@ -1448,20 +1585,31 @@ class tiebreak:
                     val = (
                         str(cmp["rsts"][rnd]["opponent"]) + clr
                         if cmp["rsts"][rnd]["played"] or (cmp["rsts"][rnd]["opponent"] > 0)
-                        else ""
+                        else "N"
                     )
                 elif rnd > self.lastplayedround:
-                    val = "Y" if cmp["present"] else ""
+                    val = "Y" if cmp["present"] else "N"
                 else:
-                    val = ""
+                    val = "N"
                 if rnd <= rounds:
                     val = "pab" if val == "0w" else val
                     if not cmp["rsts"][rnd]["played"]:
                         res = cmp["rsts"][rnd]["res"]
+                        # .get(res, res), not a bare subscript: res is a scoreSystem result
+                        # letter (W, D, L, F, H, Z, P, A, U -- see scoresystem.py's
+                        # default_score, and record 299 can write F/H directly onto a game,
+                        # per TRF-2026's Abnormal Assignment section), and these two tables
+                        # only ever enumerated a subset of it. A letter neither table names
+                        # is already in its final display form, exactly the fallback
+                        # compute_score takes a few lines above for the same "translate a
+                        # result letter, or leave it alone" job (the `trans` dict there).
+                        # Un-enumerated letters used to raise KeyError out of the middle of
+                        # a tie-break computation on an ordinary, valid TRF file -- e.g. any
+                        # tournament recording a half-point bye ("H") directly on a game.
                         if cmp["rsts"][rnd]["opponent"]:
-                            val = {"W": "+", "D": "=", "L": "-", "P": "pab", "A": "=", "U": "-", "Z": "-"}[res]
+                            val = {"W": "+", "D": "=", "L": "-", "P": "pab", "A": "=", "U": "-", "Z": "-"}.get(res, res)
                         else:
-                            val = {"W": "F", "D": "H", "L": "Z", "P": "pab", "A": "=", "U": "-", "Z": "Z"}[res]
+                            val = {"W": "F", "D": "H", "L": "Z", "P": "pab", "A": "=", "U": "-", "Z": "Z"}.get(res, res)
                     tbscore[prefix + "rfp"][rnd] = val
             tbscore[prefix + "rfp"]["val"] = val
         return "rfp"
@@ -1528,6 +1676,10 @@ class tiebreak:
         nameyear.append("24")
         name = nameyear[0]
         year = int(nameyear[1])
+        if (self.tbrule is not None and self.tbrule.get("select") == "none" and name in self.tiebreaklist
+                and ("U" in self.tiebreaklist[name]["flag"] or self.tiebreaklist[name]["name"] == "RTG")):
+            raise GacruxInputError(name + " is a rating-based tie-break, and the tournament has no rating"
+                                   + " for tie-breaks (ratingUsed.tiebreak select none, record 172 OTHER)")
         pt = ""
         if self.primaryscore is not None:
             pointtype = self.primaryscore
@@ -1659,8 +1811,16 @@ class tiebreak:
     # Average
     
     def compute_average_of_buchholz(self, tb, cmps, rounds):
+        if rounds < 9:
+            norm = "0.01"  # 2 decimals holds for 8 rounds
+        elif rounds < 27:
+            norm = "0.001"  # 3 decimals holds for 26 rounds    
+        elif rounds < 73:
+            norm = "0.0001"  # 4 decimals holds for 73 rounds    
+        else:
+            norm = "0.00001"  # 5 decimals holds for dont know how many rounds       
         tbname = self.compute_buchholz_sonneborn_berger(tb, cmps, rounds)
-        tbname = self.compute_average(tb, "bh", cmps, rounds, False, "0.01")  # 0.01 => two decimals
+        tbname = self.compute_average(tb, "bh", cmps, rounds, False, norm)  # 0.001 => 3 decimals holds for 26 rounds
         return tbname
 
     def compute_average_rating_performance(self, tb, cmps, rounds):
@@ -1715,4 +1875,3 @@ class tiebreak:
                 return ["match", "mpoints", self.matchscore, "mpoints_"]
         else:
                 return ["game", "points", self.gamescore, "points_"]
-

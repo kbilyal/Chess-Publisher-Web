@@ -17,16 +17,16 @@ export async function runAllPhase4ParityTests(): Promise<ParityTestResult[]> {
   const gacrux = new GacruxAdapter();
   const bbp = new IndependentPairingCheckerAdapter();
 
-  // Test 1: Real Gacrux 1.9.57 and BBP 6.0.0 Availability and Version Confirmation
+  // Test 1: Real Gacrux 1.12.66 and BBP 6.0.0 Availability and Version Confirmation
   {
     const start = performance.now();
     const gacruxAvail = await gacrux.isAvailable();
     const bbpAvail = await bbp.isAvailable();
     const gacruxDiag = await gacrux.getDiagnostic();
-    const passed = gacruxAvail && bbpAvail && gacrux.version === '1.9.57' && bbp.version === '6.0.0';
+    const passed = gacruxAvail && bbpAvail && gacrux.version === '1.12.66' && bbp.version === '6.0.0';
     results.push({
       id: 'p4-test-1-engine-availability',
-      name: '1. Upstream Gacrux 1.9.57 & BBP 6.0.0 Binaries Present and Online',
+      name: '1. Upstream Gacrux 1.12.66 & BBP 6.0.0 Binaries Present and Online',
       passed,
       message: passed
         ? `PASS: Gacrux ${gacrux.version} and BBP ${bbp.version} discovered and verified.`
@@ -210,7 +210,7 @@ export async function runAllPhase4ParityTests(): Promise<ParityTestResult[]> {
       const lastRecord = records[0];
 
       const repoOk = lastRecord?.upstreamRepository === 'OttoMilvang/TieBreakServer';
-      const commitOk = lastRecord?.upstreamCommit === '14a34a2c2f36509b110e4f25d6247f31fc4bf2f5';
+      const commitOk = lastRecord?.upstreamCommit === 'c9b15c1bf0417c620fc4cbaa4d52082327319e55';
       const cmdOk = typeof lastRecord?.invokedCommandLine === 'string' && lastRecord.invokedCommandLine.includes('pairingchecker.py');
       const formatOk = lastRecord?.inputFormat === 'TRF';
       const hashOk = typeof lastRecord?.inputDigest === 'string' && lastRecord.inputDigest.length === 64;

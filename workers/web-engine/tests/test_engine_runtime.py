@@ -126,7 +126,7 @@ def assert_worker_matches_desktop(trf: str, round_no: int, announced_rounds: int
     worker = run_pairing(trf, round_no, announced_rounds, "W", [])
     actual = read_pairing_text(worker["output"], "Worker Gacrux")
     assert actual == expected, f"Worker/Desktop mismatch: {actual} != {expected}"
-    assert worker["engine"] == "Gacrux 1.9.57"
+    assert worker["engine"] == "Gacrux 1.12.66"
     assert worker["checker"]["state"] == "pass"
     assert worker["independentChecker"]["state"] == "unavailable"
 
@@ -187,7 +187,7 @@ def assert_pairing_method_canonicalization() -> None:
 def assert_gacrux_error_diagnostics() -> None:
     raw = "### Error 510\n\rMethod 'FIDE_DUBOV' not implemented\r\n"
     try:
-        read_pairing_text(raw, "Gacrux 1.9.57")
+        read_pairing_text(raw, "Gacrux 1.12.66")
     except EngineRuntimeError as exc:
         message = str(exc)
         assert "Error 510" in message
@@ -233,12 +233,37 @@ def assert_pairing_phase_exception_diagnostics() -> None:
         pairingchecker_module.pairingchecker.do_checker = original_do_checker
 
 
+def assert_team_trf_generation() -> None:
+    # Exercise the new upstream format without exposing team pairing on the Dutch route.
+    with tempfile.TemporaryDirectory() as temp:
+        subprocess.run([
+            sys.executable, "-m", "gacrux.tournamentgenerator", "-g", "1", "-n", "3",
+            "-p", "6", "-m", "fideteam-typeb", "-T", "4", "6", "-S", "0", "0", "0",
+            "-o", str(Path(temp) / "team%d.trf"),
+        ], cwd=GACRUX.parents[1], check=True, timeout=30)
+        trf = (Path(temp) / "team0000.trf").read_text()
+        lines = trf.splitlines()
+        assert "082 6" in lines and "192 FIDE_TEAM_TYPEB_MP_GP" in lines
+        assert sum(line.startswith("001 ") for line in lines) == 36
+        assert sum(line.startswith("310 ") for line in lines) == 6
+        try:
+            normalize_pairing_trf_method(trf)
+        except EngineRuntimeError as exc:
+            assert "supports FIDE Dutch System only" in str(exc)
+        else:
+            raise AssertionError("Team TRF accepted by the individual Dutch route")
+
+
 def main() -> None:
-    assert GACRUX_VERSION == "1.9.57"
+    assert GACRUX_VERSION == "1.12.66"
     assert GACRUX.exists(), GACRUX
     version_text = (GACRUX.parent / "version.py").read_text(encoding="utf-8")
-    assert '"version": "1.9.57"' in version_text
+    assert '__version__ = "1.12.66"' in version_text
+    reported = subprocess.check_output([sys.executable, str(GACRUX), "-V"], text=True).strip()
+    assert reported == f"pairingchecker ver. {GACRUX_VERSION}", reported
 
+    assert_team_trf_generation()
+    print("PASS: Gacrux team TRF generation and individual Dutch boundary")
     assert_pairing_trf_history_width(FIXTURE_R4, 4)
     synced, repairs = sync_pairing_trf_scores(FIXTURE_R4)
     assert synced.endswith("\r\n")

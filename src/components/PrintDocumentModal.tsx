@@ -732,7 +732,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
 
             {/* Document Footer (Common) */}
             <div className="mt-8 pt-4 border-t border-slate-300 flex justify-between items-center text-[10px] text-slate-400 font-mono">
-              <span>Official FIDE Tournament Protocol Engine &bull; Gacrux 1.9.57</span>
+              <span>Official FIDE Tournament Protocol Engine &bull; Gacrux 1.12.66</span>
               <span>Page 1 / 1 &bull; FIDE Regulations C.04 Compliant</span>
             </div>
 

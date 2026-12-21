@@ -19,7 +19,7 @@ async function main() {
       if (!r.passed) allPassed = false;
     });
 
-    console.log('\n--- SUITE 2: UPSTREAM GACRUX 1.9.57 & BBP 6.0.0 DESKTOP PARITY ---');
+    console.log('\n--- SUITE 2: UPSTREAM GACRUX 1.12.66 & BBP 6.0.0 DESKTOP PARITY ---');
     const parityResults = await runAllPhase4ParityTests();
 
     parityResults.forEach((r) => {

@@ -5,7 +5,13 @@ Created on Tue Oct 31 13:57:55 2023
 """
 
 from decimal import Decimal
-import helpers
+
+if __name__[:7] == "gacrux." or __package__ is not None and __package__ == "gacrux":
+    from gacrux.gacruxexeptions import GacruxInputError
+    from gacrux import helpers
+else:
+    from gacruxexeptions import GacruxInputError
+    import helpers
 
 # ==============================
 #
@@ -24,12 +30,13 @@ class scoresystem:
     #                "A": {},
     #                "U": {},
 
-    def __init__(self):
+    def __init__(self, chj):
         self.name = ""
         self.score = {  # used to calculate scoresystem
             "game": {},
             "match": {},
         }
+        self.chj = chj
 
         self.default_score = {
             "game": {
@@ -82,7 +89,7 @@ class scoresystem:
             if competitor > 0:
                 gameResults = []
                 totalPoints = gamePoints
-                gamesleft = tournament["teamSize"]
+                gamesleft =  self.chj.get_parameter(tournament, "teamSize")
                 for i in range(gamesleft, 0, -1):
                     if totalPoints > i * self.gamescore["D"]:
                         gameResult = "W"
@@ -139,7 +146,7 @@ class scoresystem:
                         # if loss != 0.0 or draw != 0.5 or win != 1.0 or unknown != 'D':
                         #    continue
                         for result in equations:
-                            tsum = 0
+                            tsum = Decimal("0.0")
                             tsum += result["W"] * win
                             tsum += result["D"] * draw
                             tsum += result["L"] * loss
@@ -147,7 +154,7 @@ class scoresystem:
                             res["U"] = unknown
                             res["Z"] = Decimal("0.0")
                             for key, value in result.items():
-                                if key != "pab" and key != "pres":
+                                if key not in ["cid", "pab", "pres"]:
                                     score[key] += value
                             pok = False
                             if result["P"] > 0:
@@ -164,7 +171,7 @@ class scoresystem:
                             ok = ok and pok
 
                         if ok:
-                            ret = {key: value for key, value in res.items() if score[key] != 0}
+                            ret = {key: value for key, value in res.items() if score[key] != Decimal("0")}
                             for key in ["X", "U"]:
                                 if key in ret and res[key] in ["W", "D", "L", "Z"] and ret[key] not in ret:
                                     ret[res[key]] = res[res[key]]
@@ -184,6 +191,14 @@ class scoresystem:
         # return None
 
     def solve_scoresystem(self, equations):
+        """Return the score system that satisfies every equation, or nothing if none does.
+
+        Each solve_scoresystem_p() call searches a different set of values the
+        pairing-allocated bye may take, and returns nothing when no win/draw/loss triple
+        in its search space adds the reported results up to the reported totals. When all
+        six searches come back empty so does this, and the caller has to read that as
+        "the file does not describe a score system", not as a score system.
+        """
         res = False
         res = res or self.solve_scoresystem_p(equations, ["W"])
         res = res or self.solve_scoresystem_p(equations, ["D"])
@@ -216,16 +231,46 @@ class scoresystem:
         for result in ["W", "D", "L", "Z"]:
             trans[score[result]] = result
         for result in ["F", "H", "P", "A", "U"]:
-            if isinstance(score[result], Decimal):
+            # An unplayed game is worth what a win, a draw, a loss or a zero-point-bye is
+            # worth, and is then held as that result rather than as a number -- so that
+            # everything which resolves a result to points, and everything which asks what
+            # class of result an unplayed game is, agrees. Record 162 states the points,
+            # not the result, so the points are read back into a result here.
+            #
+            # Points that are not the points of any result cannot be read back, and are
+            # kept as points. A pairing-allocated bye worth half a point in a 3/1/0 score
+            # system is the ordinary case: the scoring points system is a decision of the
+            # organiser, and the value of the PAB is another, and TRF-2026 lets record 162
+            # state both. The score system is resolved by get_score(), which walks
+            # score[result] until it reaches a number, so a result that already is a number
+            # is where that walk ends.
+            if isinstance(score[result], Decimal) and score[result] in trans:
                 score[result] = trans[score[result]]
         self.score["game"] = score
         eqok = False
+        badplayers = []
         for version in ["TRF25", "TRF16"]:
             # print("+EQOK", eqok, version, "162" in self.all_lines,  not eqok and ("162" not in self.all_lines or version == "TRF25"))
             if not eqok and (not istrf25 or version == "TRF25"):
                 eqok = True
+                badplayers = []
                 score = self.fill_default_scoresystem("game") if version == "TRF25" else self.solve_scoresystem(equations)
                 # print(version, score)
+                if not score:
+                    # No score system fits the reported points at all. That is the case
+                    # the GacruxInputError at the end of this function was written for, so
+                    # hand it there rather than carry the empty answer into the check loop
+                    # below - where "if elem in score" turned it into "TypeError: argument
+                    # of type 'NoneType' is not iterable", raised from inside the reader
+                    # and telling the user nothing they can act on. Since no score system
+                    # was found, no player's total is accounted for: every player who
+                    # reports a non-zero total is named, on the same terms as the
+                    # per-player check below, which skips a total of zero because any
+                    # system explains it.
+                    eqok = False
+                    badplayers = [str(eq["cid"]) for eq in equations
+                                  if eq["sum"] != Decimal("0.0")]
+                    continue
                 for lineno, eq in enumerate(equations):
                     if eq["sum"] == Decimal("0.0"):
                         continue
@@ -242,12 +287,16 @@ class scoresystem:
                             checksum += num * val
                     # print(eq)
                     if eq["sum"] != checksum:
-                        msg = "Incorrect score for player " + str(lineno+1)
+                        msg = "Incorrect score for player " + str(eq["cid"])
                         chessjson["status"]["error"].append(msg)
+                        badplayers.append(str(eq["cid"]))
                         eqok = False
                 # print("-EQOK", eqok, version, "162" in self.all_lines)
         if not eqok:
-            raise
+            raise GacruxInputError(
+                "no score system adds the results of player(s) " + ", ".join(badplayers)
+                + " up to the points they report. Add a 162 record to declare the score system"
+            )
         if "Z" not in score:
             score["Z"] = Decimal("0.0")
         self.score["game"] = score
@@ -267,21 +316,21 @@ class scoresystem:
         if isinstance(points, Decimal):
             pass
         elif len(points) == 2 and points[1] == "*":
-            points = self.get_score(tournament, "game", points[0]) * tournament["teamSize"]
+            points = self.get_score(tournament, "game", points[0]) * self.chj.get_parameter(tournament, "teamSize")
         else:
             points = self.get_score(tournament, scorename, points)
         # print(scorename, scoretype, points)
         return points
 
     def get_result(self, tournament, scoresystem, points):
-        score = tournament.get("scoresystem", {}).get(scoresystem, {})
+        score = self.fill_default_scoresystem(scoresystem)
 
-        if points == score.get("W", helpers.parse_float("1.0")):
+        if points == score["W"]:
             return "W"
-        if points == score.get("D", helpers.parse_float("0.5")):
+        if points == score["D"]:
             return "D"
-        if points == score.get("Z", helpers.parse_float("0.0")):
+        if points == score["Z"]:
             return "Z"
-        if points == score.get("L", helpers.parse_float("0.0")):
+        if points == score["L"]:
             return "L"
         return "Z"

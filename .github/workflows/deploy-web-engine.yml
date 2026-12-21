@@ -35,7 +35,7 @@ env:
 
 jobs:
   validate:
-    name: Gacrux 1.9.57 Web engine parity and Worker runtime
+    name: Gacrux 1.12.66 Web engine parity and Worker runtime
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -65,7 +65,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q '"version": "1.9.57"' engine/gacrux/version.py
+          grep -Fxq '__version__ = "1.12.66"' engine/gacrux/version.py
           node --check production-web/web/linux-native-engine-adapter.js
           python -m py_compile workers/web-engine/src/engine_runtime.py workers/web-engine/src/entry.py
 
@@ -76,13 +76,13 @@ jobs:
           cp engine/gacrux/*.py workers/web-engine/src/
           test -f workers/web-engine/src/pairingchecker.py
           test -f workers/web-engine/src/tiebreakchecker.py
-          grep -q '"version": "1.9.57"' workers/web-engine/src/version.py
+          grep -Fxq '__version__ = "1.12.66"' workers/web-engine/src/version.py
 
       - name: Desktop versus Worker Gacrux fixture parity
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check 'networkx>=3.6,<4'
+          python -m pip install --disable-pip-version-check -r engine/gacrux/requirements.txt 'networkx>=3.6,<4'
           PYTHONPATH=workers/web-engine/src python workers/web-engine/tests/test_engine_runtime.py
 
       - name: Install uv
@@ -109,7 +109,7 @@ jobs:
 
           ready=0
           for attempt in {1..40}; do
-            if curl --fail --silent http://127.0.0.1:8790/api/engine/health | grep -q '1.9.57'; then
+            if curl --fail --silent http://127.0.0.1:8790/api/engine/health | python -c 'import json,sys; assert json.load(sys.stdin)["version"] == "1.12.66"'; then
               ready=1
               break
             fi
@@ -137,7 +137,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error "$WEB_ENGINE_PUBLIC_BASE/api/engine/health" | grep -q '1.9.57'
+          # This runs before rollout. The live service can still be on the previous pin.
+          curl --fail --silent --show-error "$WEB_ENGINE_PUBLIC_BASE/api/engine/health" |
+            python -c 'import json,sys; h=json.load(sys.stdin); assert h["ok"] and h["engine"] == "Gacrux" and h["version"] in ("1.9.57", "1.12.66")'
 
           headers="$RUNNER_TEMP/direct-engine-headers.txt"
           body="$RUNNER_TEMP/direct-engine-unauth.json"
@@ -197,7 +199,7 @@ jobs:
         run: |
           set -euo pipefail
           cp engine/gacrux/*.py workers/web-engine/src/
-          grep -q '"version": "1.9.57"' workers/web-engine/src/version.py
+          grep -Fxq '__version__ = "1.12.66"' workers/web-engine/src/version.py
 
       - name: Install uv
         if: steps.cf.outputs.configured == 'true'
@@ -219,7 +221,7 @@ jobs:
           for base in "$WEB_ENGINE_CUSTOM_BASE" "$WEB_ENGINE_PUBLIC_BASE"; do
             ready=0
             for attempt in {1..30}; do
-              if curl --fail --silent --show-error "$base/api/engine/health" | grep -q '1.9.57'; then
+              if curl --fail --silent --show-error "$base/api/engine/health" | python -c 'import json,sys; assert json.load(sys.stdin)["version"] == "1.12.66"'; then
                 ready=1
                 break
               fi

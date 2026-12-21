@@ -1,11 +1,11 @@
 (() => {
-  const engineVersion = '1.11.65';
+  const engineVersion = '1.12.66';
   const fatalWorkerErrorPattern = /Runtime asset|Pyodide|WebAssembly|out of memory|memory access|Aborted|unreachable|Unexpected Gacrux/i;
   let worker;
   let busy = false;
 
   function getWorker() {
-    worker ||= new Worker(new URL('./pairing-worker.mjs', location.href), { type: 'module' });
+    worker ||= new Worker(new URL(`./pairing-worker.mjs?v=${engineVersion}`, location.href), { type: 'module' });
     return worker;
   }
 
@@ -48,6 +48,7 @@
       function message({ data }) {
         if (!data || data.phase) return;
         if (data.error) finish(new Error(data.error), undefined, fatalWorkerErrorPattern.test(String(data.error)));
+        else if (data.result?.version !== engineVersion) finish(new Error('Unexpected Gacrux version.'), undefined, true);
         else finish(null, data.result);
       }
       function failed() { finish(new Error('Gacrux could not load in this browser.'), undefined, true); }

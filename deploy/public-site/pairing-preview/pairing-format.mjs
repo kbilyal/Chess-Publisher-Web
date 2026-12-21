@@ -1,4 +1,4 @@
-export const version = '1.11.65';
+export const version = '1.12.66';
 export const maxTrfBytes = 512 * 1024;
 const dutch = '192 FIDE_DUTCH_2025';
 const dutchBaku = '192 FIDE_DUTCH_2025_BAKU';

@@ -75,7 +75,7 @@ try {
     await page.getByRole('button', { name: 'Изчисли жребий' }).click();
     await page.getByRole('heading', { name: 'Двойки за преглед' }).waitFor();
     assert.deepEqual(await page.locator('tbody tr').allTextContents(), ['151', '226', '373', '448']);
-    assert.match(await page.locator('#details').textContent(), /Gacrux 1\.11\.65/);
+    assert.match(await page.locator('#details').textContent(), /Gacrux 1\.12\.66/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(uploads, []);
     await page.getByRole('button', { name: 'Изход' }).click();

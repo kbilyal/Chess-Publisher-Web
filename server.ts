@@ -188,7 +188,7 @@ app.post('/api/pairings/generate', async (req, res) => {
       res.status(503).json({
         success: false,
         code: 'ENGINE_UNAVAILABLE',
-        message: 'Authoritative Gacrux pairing engine binary (v1.9.57) is not installed or configured on this system.',
+        message: 'Authoritative Gacrux pairing engine binary (v1.12.66) is not installed or configured on this system.',
         engine: {
           id: 'gacrux',
           name: 'Gacrux',
@@ -322,7 +322,7 @@ app.post('/api/pairings/validate-dual', async (req, res) => {
       res.status(503).json({
         success: false,
         code: 'ENGINE_UNAVAILABLE',
-        message: 'Authoritative Gacrux pairing engine (v1.9.57) is unavailable.'
+        message: 'Authoritative Gacrux pairing engine (v1.12.66) is unavailable.'
       });
       return;
     }

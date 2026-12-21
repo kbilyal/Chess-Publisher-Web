@@ -8,12 +8,23 @@ import base64
 import datetime
 import io
 import json
+import os
+import subprocess
 import sys
+import shutil
 
-import helpers
-from chessjson import chessjson
-from trf2json import trf2json
-from ts2json import ts2json
+if __name__[:7] == "gacrux." or __package__ is not None and __package__ == "gacrux":
+    from gacrux.gacruxexeptions import GacruxInputError, GacruxNoLegalPairing
+    from gacrux import helpers
+    from gacrux.chessjson import chessjson
+    from gacrux.trf2json import trf2json
+    from gacrux.ts2json import ts2json
+else:
+    from gacruxexeptions import GacruxInputError, GacruxNoLegalPairing
+    import helpers
+    from chessjson import chessjson
+    from trf2json import trf2json
+    from ts2json import ts2json
 
 # ==============================
 
@@ -22,7 +33,7 @@ class commonmain:
 
     # constructor function
     def __init__(self):
-        self.parser = argparse.ArgumentParser()
+        self.parser = argparse.ArgumentParser(epilog="Manual: https://www.gacrux.no/doc/GacruxSoftware.pdf")
         self.params = None
         self.filetype = "resultjson"
         self.resulttype = "chessjsonResult"
@@ -121,6 +132,10 @@ class commonmain:
         else:
             self.params = params = vars(parser.parse_known_args())
         # print(params)
+        # JCH (Json Chess file) is the documented name of the JSON event format
+        for key in ["input_format", "output_format"]:
+            if isinstance(params.get(key), str) and params[key].upper() in ["JCH", "JSON"]:
+                params[key] = "JSON"
         self.resultjson["options"] = self.params
 
 
@@ -150,6 +165,8 @@ class commonmain:
                     charset = "utf-8"
             elif fileformat == "TRF":
                     chessfile = trf2json()
+                    if "experimental" in self.params and "strict" in self.params["experimental"]:
+                        chessfile.strict = True
                     charset = "latin1"
 
             elif fileformat == "TS":
@@ -159,7 +176,7 @@ class commonmain:
                     chessfile = chessjson()
                     chessfile.put_status(403, "Error in file format: " + self.params["input_format"])
 
-            self.chessfile = chessfile
+            self.chj = chessfile
             if len(self.params["encoding"]) > 0:
                 charset = self.params["encoding"]
 
@@ -200,11 +217,11 @@ class commonmain:
         fileopen = False
         try:
             params = self.params
-            chessfile = self.chessfile
+            chj = self.chj
             status = self.resultjson["status"]
             code = status["code"] if "code" in status else 501
-            if code <= 2 and hasattr(chessfile, "result"):
-                result = chessfile.result
+            if code <= 2 and hasattr(chj, "result"):
+                result = chj.result
             else:
                 result = None
 
@@ -236,8 +253,7 @@ class commonmain:
                         self.write_text_file(f, result, delimiter, decimal_point)
                 else:
                     if fileformat == "TRF":
-                            trf = trf2json()
-                            data = trf.output_file(result, self.tournamentno, self.params["verbose"])
+                            data = self.write_trf_file(result, self.tournamentno, params["verbose"])
                             f.write(data)
                     elif fileformat == "JSON":
                             helpers.json_output(f, resultjson)
@@ -245,10 +261,10 @@ class commonmain:
                 fileformat = params["output_format"]
                 if fileformat == "TRF":
                         trf = trf2json()
-                        data = trf.output_file(chessfile.chessjson["event"], max(1, self.tournamentno), self.params["verbose"])
+                        data = trf.output_file(chj.chessjson["event"], max(1, self.tournamentno), self.params["verbose"])
                         f.write(data)
                 elif fileformat == "JSON":
-                        helpers.json_output(f, chessfile.chessjson)
+                        helpers.json_output(f, chj.chessjson)
             if not params["output_file"] == "-":
                 fileopen = False
                 f.close()
@@ -256,12 +272,17 @@ class commonmain:
             if fileopen:
                 f.close()
             raise
-        return chessfile.chessjson["status"]["code"]
+        return chj.chessjson["status"]["code"]
+
+    def write_trf_file(self, result, tournamentno, verbose):
+        trf = trf2json()
+        data = trf.output_file(result, tournamentno, verbose)
+        return data
 
     def write_error_file(self):
         fileopen = False
         params = self.params if self.params is not None else []
-        chessfile = self.chessfile
+        chessfile = self.chj
         try:
             status = chessfile.chessjson["status"]
             if params["output_file"] == "-":
@@ -298,61 +319,165 @@ class commonmain:
         if "tournament_number" not in self.params:
                 raise
         self.tournamentno = helpers.parse_int(self.params["tournament_number"])
-        if self.tournamentno < 0 or self.tournamentno > len(self.chessfile.chessjson["event"]["tournaments"]):
+        if self.tournamentno < 0 or self.tournamentno > len(self.chj.chessjson["event"]["tournaments"]):
                 raise
         for score in ["game", "match"]:
             if score + "_score" in params and params[score + "_score"] is not None:
                 for arg in params[score + "_score"]:
-                    self.chessfile.parse_score_system(score, arg)
+                    self.chj.parse_score_system(score, arg)
 
         if self.tournamentno > 0:
-            tournament = self.chessfile.get_tournament(self.tournamentno)
+            tournament = self.chj.get_tournament(self.tournamentno)
             methodlist = params["methodlist"] = [item for sublist in [ s.lower().split("-") for s in params.get("method", [""])] for item in sublist]
             if len(methodlist) > 0:
-                tournament["pairingSystem"] = methodlist
-            if "pairingSystem" not in tournament:
-                tournament["pairingSystem"] = ["dutch"]
-            methodlist = tournament["pairingSystem"]
+                self.chj.put_parameter(tournament, "pairingSystem", methodlist)
+            if self.chj.get_parameter(tournament, "pairingSystem") is None:
+                teamtournament = self.chj.get_parameter(tournament, "teamTournament", default=False)
+                self.chj.put_parameter(tournament, "pairingSystem", ["fideteam"] if teamtournament else ["dutch"])
+            methodlist = self.chj.get_parameter(tournament, "pairingSystem")
+            if params["verbose"] > 0 and len(methodlist) > 0 and methodlist[0] != "":
+                print("Pairing system: " + "-".join(methodlist))
 
             primary = [arg for arg in methodlist if arg in ["mp", "gp", "match", "game"]]
             if len(primary) > 0:
-                tournament["scoreSystem"]["primary"] = primary[0]
+                self.chj.get_parameter(tournament, "scoreSystem", default={})["primary"] = primary[0]
 
-            tournament["maxMeets"] = max(1, int(self.params.get("maxmeets", "1")), tournament.get("maxMeets", 1))
+            self.chj.put_parameter(tournament, "maxMeets", 
+                                   max(1, int(self.params.get("maxmeets", "1")), 
+                                       self.chj.get_parameter(tournament, "maxMeets", default=1)))
             if "double" in methodlist:
-                tournament["maxMeets"] = max(2, tournament["maxMeets"])
+                self.chj.put_parameter(tournament, "maxMeets", 
+                                       max(2, self.chj.get_parameter(tournament, "maxMeets", default=1)))
 
             if params.get("number_of_rounds", 0) > 0:
-                tournament["numRounds"] = params["number_of_rounds"]
+                self.chj.put_parameter(tournament, "numRounds", params["number_of_rounds"])
+                # A command-line round count is an explicit schedule, just like
+                # record 142, so the rules that need to know which round is the last one may read it.
             if "berger" in methodlist:
                 numrounds = ((len(tournament["competitors"]) + 1) // 2 ) * 2 - 1
                 if "double" in methodlist:
                     numrounds = numrounds * 2
-                tournament["numRounds"] = max(tournament["numRounds"], numrounds) 
+                self.chj.put_parameter(tournament, "numRounds",  max(self.chj.get_numrounds(tournament), numrounds))
+
+    def report_fault(self, code, txt):
+        """Record one status for a fault, on both the chess file and the result object.
+
+        common_main returns the chess file's status code, while a caller over HTTP reads
+        the one on the result object. A fault written to only one of them is answered two
+        different ways by the same run, so both are written here.
+        """
+        self.chj.put_status(code, txt)
+        self.error(code, txt)
 
     def do_command(self, func, errcode, errtxt):
+        """Run one stage of common_main and give a failure the status it deserves.
+
+        Every command-line entry point drives its stages through here, so this mapping is
+        the contract they all report by. gacruxexeptions.py sets out three conditions that
+        are not variations of one another, and each one gets its own outcome:
+
+        GacruxNoLegalPairing -> 505. This round of this tournament has no admissible
+            pairing. That is a state of the tournament and not a defect of the engine: the
+            rules do not guarantee that a field can be paired, and both C.04.3 art. 1.9.3
+            and C.04.6 art. 3.3.3 leave the decision of what to do about it to the arbiter.
+            505 stands beside 504, the other status meaning the round asked for cannot be
+            paired. The exception names which bracket ran out, so its message is carried.
+
+        GacruxInputError -> the status the reader already recorded for the malformation if
+            there is one, and 401 otherwise -- the code trf2json itself records beside the
+            GacruxInputError it raises, so one code carries one meaning wherever the fault
+            is found. The exception carries a message written for the user (which article
+            the file breaks, say), and that message is what is reported.
+
+        GacruxInvariantError, and any exception nobody foresaw -> 510 "Program error",
+            which is precisely what those are: an invariant violation is a bug in the
+            engine, and an unclassified exception may be one.
+
+        Two paths bypass the mapping. errcode 500 is read_command_line, which runs before
+        there is a chess file to record a status on, so it re-raises; and --verbose
+        re-raises everything, so that a developer gets the traceback instead of a code.
+        """
         if self.exit:
             return
         params = self.params
         try:
             func()
-        except:
+        except GacruxNoLegalPairing as fault:
+            if errcode == 500 or params["verbose"] > 0:
+                raise
+            self.report_fault(505, "This round cannot be paired: " + str(fault))
+        except GacruxInputError as fault:
+            if errcode == 500 or params["verbose"] > 0:
+                raise
+            # gacruxexeptions.py: "The reader will normally have recorded a status code
+            # for it as well". Where it has, that status names the malformation more
+            # precisely than the class of the exception can, and it comes with the
+            # reader's own list of what was wrong with the file, so it is preferred.
+            recorded = self.chj.chessjson["status"]
+            if recorded["code"] > 0:
+                self.error(recorded["code"], recorded["error"])
+            else:
+                # 401 wherever the malformation is found, and not the stage's own errcode:
+                # GacruxInputError means the file is wrong, and a caller testing for that
+                # should not have to know which stage noticed. See the reasoning in
+                # tests/test_cli_fault_reporting.py.
+                self.report_fault(401, str(fault))
+        except Exception:
+            # Exception, and not a bare except: KeyboardInterrupt and SystemExit are not
+            # "an exception nobody foresaw" in a stage of the run, they are the user or
+            # the interpreter stopping it, and they have to get out.
             if errcode == 500 or params["verbose"] > 0:
                 raise
             if errcode < 500:
-                self.chessfile.put_status(errcode, errtxt)
+                self.chj.put_status(errcode, errtxt)
                 self.error(510, "Program error")
             else:    
-                stat = self.chessfile.chessjson["status"]
+                stat = self.chj.chessjson["status"]
                 if stat["code"] > 0:
                     self.error(stat["code"], stat["error"])
                 self.error(errcode, errtxt)
 
 
 
+    def log_command_line(self):
+        # If GACRUX_LOGFILE is set, append "<ISO date-time> <command line>" to that file.
+        # Logging must never stop the program, so any error here is ignored.
+        logfile = os.environ.get("GACRUX_LOGFILE", "")
+        if len(logfile) == 0:
+            return
+        try:
+            stamp = datetime.datetime.now().isoformat(timespec="seconds")
+            with open(logfile, "a", encoding="utf-8") as f:
+                f.write(stamp + " " + subprocess.list2cmdline(sys.argv) + "\n")
+        except Exception:
+            pass
+
+    def copy_inout_file(self, GACRUX_INOUT, filename):
+        # If GACRUX_INPUT or GACRUX_OUTPUT is set, write "content" to that file.
+        # Logging must never stop the program, so any error here is ignored.
+        if GACRUX_INOUT != "GACRUX_INPUT" and GACRUX_INOUT != "GACRUX_OUTPUT":
+            return
+        inoutfile = os.environ.get(GACRUX_INOUT, "")
+        if len(inoutfile) == 0 or inoutfile == "-":
+            return
+        try:
+            shutil.copyfile(filename, inoutfile)
+        except Exception:
+            pass
+
+
     def common_main(self):
+        self.log_command_line()
         # Read command line
         self.do_command(self.read_command_line, 500, "Bad command line")
+        res = self.run_stages()
+        params = self.params
+        self.copy_inout_file("GACRUX_INPUT", params["input_file"])
+        self.copy_inout_file("GACRUX_OUTPUT", params["output_file"])
+        return res
+
+    def run_stages(self):
+        # Every stage after the command line, for a caller that has set self.params itself
         params = self.params
         self.do_command(self.read_input_file, 502, "Error when reading file: " + params["input_file"])
         self.do_command(self.prepare_tournament, 501, "Invalid parameter --tournament-number")
@@ -360,8 +485,7 @@ class commonmain:
         self.do_command(self.apply_result, 482, 'Program error: "' + "unknown error" + '"')
         self.do_command(self.write_output_file, 503, "Error when writing file: " + params["output_file"])
         if "DUMP" in params["experimental"]:
-            self.chessfile.dumpresults()
+            self.chj.dumpresults()
         if self.exit:
             self.write_error_file()
-        return self.chessfile.chessjson["status"]["code"]
-
+        return self.chj.chessjson["status"]["code"]

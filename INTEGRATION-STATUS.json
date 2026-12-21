@@ -20,6 +20,14 @@
     "privateCloudDeletion20261220": "Delete permanently confirms the selected private Cloud tournament after identity, revision and activity checks. No typing or download required. Optional backup saves the latest revision only. Isolated cancellation, deletion and recovery tests passed.",
     "higherYouthPrizes20261220": "Tournament option for higher youth prizes defaults to off. Chromium verified both cutoff modes, independent limits, age labels, PDF/TXT rankings and reload. The Swiss and Round Robin checks found no differences. Deployed in aff8c4e and verified in public site run 50588087399.",
     "webStandingsReview20261220": "Local Chromium 27/27 at desktop and mobile widths. Shared numeric ranks, partial TRF resolutions, manual group choice, stale preview and save rollback covered. Tie-break 40/40, checker 13/13. 1,014 simulated tournaments including a 500-player field, 7,945,140 comparisons with zero differences. Gate H remains open. Deployed in d015b63 and verified in public site run 50549608716.",
+
+    "gacrux11266": {
+      "upstreamCommit": "c9b15c1bf0417c620fc4cbaa4d52082327319e55",
+      "webBase": "b42f8e7de53a58de07e6e60a1d10b1b381df0110",
+      "status": "Protected review and local verification passed on 2026-12-21",
+      "evidence": "Architecture 34/34, parity 11/11, 5 failure injections, 2 historical BBP rejections, team TRF and Worker parity, 27 golden cases per viewport, 11 simulated tournaments and zero differences across 1013880 comparisons. SYNC Freeze Guard passed.",
+      "release": "One-time PR guard locks eleven trees. Check CI and both deployed Worker endpoints and browser bundle before accepting the release."
+    },
     "fideTieBreakAudit20261210": "BLOCKED. Isolated randomized and named simulation comparisons passed. Gacrux interim PAB checker difference, browser size limit and native acceptance remain open. See docs/TIEBREAK-AUDIT-2026-12-10.md.",
     "publicAppRetainChessResultsTnr": "Chromium covers TNR reuse after a rating update and round reset, recovery from the Tournament Setup TNR, and rejection of conflicting or previously detached publication links before allocation.",
     "publicAppPlayerUpdateFields": "The Web FIDE smoke covers personal-field subsets, preview invalidation and source consistency, date-effective K-Factor for all lists, effective Standard fallback, verified zero handling, durable changes, and save failure rollback.",

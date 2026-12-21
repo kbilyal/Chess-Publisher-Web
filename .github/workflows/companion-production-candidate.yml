@@ -29,8 +29,10 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Verify protected Desktop/core paths are untouched
+      - name: Verify protected Desktop and engine changes against reviewed hashes
         if: github.event_name == 'pull_request'
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         shell: bash
         run: |
           set -euo pipefail
@@ -38,6 +40,31 @@ jobs:
           changed="$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")"
           printf '%s\n' "$changed" > /tmp/companion-changed-files.txt
           base="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+          # Owner-approved PR 184. Lock entire trees, including modes, additions,
+          # deletions, independent checker, regression fixtures and both runtimes.
+          if [[ "$GITHUB_REF" == refs/pull/184/merge ]]; then
+            test "$GITHUB_REPOSITORY" = kbilyal/Chess-Publisher-Web
+            test "$HEAD_REPO" = kbilyal/Chess-Publisher-Web
+            test "$GITHUB_BASE_REF" = main
+            test "$GITHUB_HEAD_REF" = codex/gacrux-1-12-66
+            verify_tree() {
+              test "$(git rev-parse "$base:$1")" = "$2"
+              test "$(git rev-parse "HEAD:$1")" = "$3"
+            }
+            verify_tree engine/gacrux a76affbc0479916f3db2a81dfd6a0402f557c335 3157eb1a0f2224ed55125b72f9ac1bced9c9fd2a
+            verify_tree src/engine 3686e9fc70d6868e18d522a225297a1a2738747a bd0eed83c9a519ccc8be6512adfe2ef4ff4be8c9
+            verify_tree src/server/adapters c6c684da93ead93dbaf46ba76baafce07a1f1050 fe843820123e068e64fef3c8096b2218b3c5c418
+            verify_tree bin 643c7e8e4ce359eb636882883cbfb9f56ba943a5 643c7e8e4ce359eb636882883cbfb9f56ba943a5
+            verify_tree src/server/tests f447ac0437914f26e4a41a97d82038ef83282dd1 750c20dc09fa03e21150cf19d1739f4bebbf0df5
+            verify_tree src/server/fixtures ce7d32f14b884c095304bcf2d37f888e13e30de3 fc4dbad2d46f744c46f9e439f5d57ef3e6297993
+            verify_tree tests/tiebreak-audit d9ea26ce20bfbb31bc4f3c1d153c6dd0e7bd53c5 add4cf6e372c2528cfe843058f220b0622e71fce
+            verify_tree workers/web-engine 80e9b280385f5935624db20a344553ee7bb5938b b59105e44b09244f0ef73d4303e2f7fa42ce0b58
+            verify_tree deploy/public-site/pairing-preview 5e1339fd5e582a6fd62d5533739f7b8326d0d52c d1ff1f9095395d16fa0abace3dbf763acd4525ed
+            verify_tree deploy/public-site/desktop-web 9d737cabf13c335453f62a90ee0ae87fdd53b006 99e1c6d113c0e5d90141da690d96f3589d8189c7
+            verify_tree production-web 77085596997d317f6aae388928d464d7202f7959 54411b07e1224970fe872326940526c81bd2e1b4
+            echo 'GACRUX_1_12_66_CONTENT_LOCK=PASS'
+            exit 0
+          fi
           # One-time, content-locked exception for the owner-authorized FIDE
           # audit PR. Every other protected change still fails this gate.
           # The three exact before/after blobs are the audited standings,
@@ -68,6 +95,24 @@ jobs:
             echo 'FIDE_AUDIT_CONTENT_LOCK=PASS'
           fi
       - run: npm ci
+      - uses: actions/setup-python@v5
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 184
+        with:
+          python-version: '3.12'
+      - name: Protected Gacrux and BBP regressions for the locked release
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 184
+        run: |
+          set -euo pipefail
+          python -m pip install -r engine/gacrux/requirements.txt networkx==3.7
+          test -x bin/bbpPairings
+          npm run dev >"$RUNNER_TEMP/gacrux-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 http://localhost:3000/ -o /dev/null
+          npm run test:arch
+          npm run test:parity
+          npm run test:tiebreak
+          npm run test:checker
       - name: FIDE audit numerical regressions (authorized PR only)
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 138
         run: |

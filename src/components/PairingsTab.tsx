@@ -289,7 +289,7 @@ export const PairingsTab: React.FC<PairingsTabProps> = ({
       if (!res.ok || !data.success) {
         setAuthoritativeError({
           code: data.code || 'AUTHORITATIVE_ENGINE_NOT_CONFIGURED',
-          message: data.message || 'Gacrux pairing engine (v1.9.57) is not yet configured or installed on this system.'
+          message: data.message || 'Gacrux pairing engine (v1.12.66) is not yet configured or installed on this system.'
         });
         return;
       }
@@ -1385,7 +1385,7 @@ export const PairingsTab: React.FC<PairingsTabProps> = ({
 
             <div className="p-5 space-y-3.5 text-xs text-slate-600">
               <p className="leading-relaxed">
-                The authoritative <strong className="text-slate-800">Gacrux FIDE Swiss Dutch engine binary (v1.9.57)</strong> is not configured or discovered on this system.
+                The authoritative <strong className="text-slate-800">Gacrux FIDE Swiss Dutch engine binary (v1.12.66)</strong> is not configured or discovered on this system.
               </p>
               <div className="p-3 bg-slate-100 rounded-xl border border-slate-200 space-y-1">
                 <div className="font-bold text-slate-700">Chess-Publisher Safety Directive:</div>

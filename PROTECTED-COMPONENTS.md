@@ -3,7 +3,7 @@
 These areas must not be casually rewritten during feature work.
 
 ## Protected authoritative core
-- Gacrux 1.9.57 authoritative pairing path and pinned upstream integration.
+- Gacrux 1.12.66 authoritative pairing path and pinned upstream integration.
 - BBP Pairings 6.0.0 independent checker and capability guard.
 - authoritative pairing draft/check/arbiter-accept flow.
 - TRF semantics for played results, forfeits, PAB, requested byes, unpaired entries and partial birth dates.

@@ -3,7 +3,7 @@
 The goal is not merely a modern UI; it is a production-capable Web version with full validated functional parity or explicitly approved Web equivalents.
 
 ## Completed foundation
-- authoritative Gacrux 1.9.57;
+- authoritative Gacrux 1.12.66;
 - BBP 6.0.0 independent checker;
 - desktop/web pairing parity fixtures;
 - transaction safety framework;

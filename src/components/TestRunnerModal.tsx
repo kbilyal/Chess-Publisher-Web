@@ -173,7 +173,7 @@ export const TestRunnerModal: React.FC<TestRunnerModalProps> = ({ onClose }) => 
 
         {/* Footer */}
         <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-[11px] text-slate-500 font-mono">
-          <span>Engine: Gacrux 1.9.57 / FIDE Dutch System 2026 Compliant</span>
+          <span>Engine: Gacrux 1.12.66 / FIDE Dutch System 2026 Compliant</span>
           <button
             onClick={onClose}
             className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium transition"
