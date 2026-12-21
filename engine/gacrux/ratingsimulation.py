@@ -1,17 +1,25 @@
 
 
-import rating
-from tournamentgenerator import tournamentgenerator  
+from gacrux import rating
+from gacrux.tournamentgenerator import tournamentgenerator  
 import sys
 import json
 import os
 import statistics
-from helpers import *
-from chessjson import chessjson
-from trf2json import trf2json
 from decimal import Decimal, ROUND_HALF_UP
-from tiebreak import tiebreak
-import version
+
+if __name__[:7] == "gacrux." or __package__ is not None and __package__ == "gacrux":
+    from gacrux import helpers
+    from gacrux.chessjson import chessjson
+    from gacrux.trf2json import trf2json
+    from gacrux.tiebreak import tiebreak
+    from gacrux import version
+else:
+    import helpers
+    from chessjson import chessjson
+    from trf2json import trf2json
+    from tiebreak import tiebreak
+    import version
 
 # pip install matplotlib
 # pip install numpy
@@ -28,6 +36,8 @@ SIGMA40 = 64.0
 
 KFACTOR20 = Decimal("20")
 SIGMA20 = 42.0
+
+MIN_GAMES_FIRST_RATING = 5   # B.02 art. 7.1.4
 
 class ratingsimulation:
 
@@ -76,14 +86,15 @@ class ratingsimulation:
         players = len(player_list)
         team_members = 1
         tournament = ch.add_tournament(1, False, rounds)
+        scoresystem = self.get_regulation(tournament, "scoreSystem", default={})
         if "game_score" in params and params["game_score"] is not None:
-            tournament["scoreSystem"]["game"].update(params["game_score"])
+            scoresystem["game"].update(params["game_score"])
         if "match_score" in params and params["match_score"] is not None:
-            tournament["scoreSystem"]["match"].update(params["match_score"])   
+            scoresystem["match"].update(params["match_score"])   
         methodlist = params["methodlist"] = [item for sublist in [ s.lower().split("-") for s in params.get("method", ["dutch"])] for item in sublist]
         is_rr = "berger" in methodlist 
         exp = " ".join(params["experimental"])
-        ch.get_event()["eventInfo"] = {
+        ch.get_event()["regulations"] = {
             "fullName": "tournamentgenerator ver." + version.version()["version"] + " " + exp,
             "site": "" ,
             "federation": "FID",
@@ -94,9 +105,9 @@ class ratingsimulation:
             }
         
         }
-        tournament["topColor"] = "w" if fileno%2 == 0 else "b"
+        ch.put_parameter(tournament, "topColor", "w" if fileno%2 == 0 else "b")
+        ch.put_parameter(tournament, "pairingSystem", methodlist)
         tournament["accelerated"]= {"name" : params["acceleration"], "values": [] }
-        tournament["pairingSystem"] = methodlist
 
         for p, player in enumerate(player_list):
             pno = player["playerno"]
@@ -105,11 +116,11 @@ class ratingsimulation:
                 "cid": p+1,
                 "profileId": profile,
                 "present": True,
-                "gamePoints": parse_float("0.0"),
+                "gamePoints": helpers.parse_float("0.0"),
                 "orgrank": p+1,
                 "rank": p+1,
                 "realRating": player["strength"],
-                "rating": player[rating_key],
+                "rating": { "rating": player[rating_key] },
                 "random" : player["playerno"],
                 }
             )
@@ -164,7 +175,7 @@ class ratingsimulation:
     def save_trf(self, chfile, filename):
         trf = trf2json()  
         txt = trf.output_file(chfile, 1, False)
-        txt_output(filename, txt)
+        helpers.txt_output(filename, txt)
 
     def comute_tb(self, tournament):
         tb = tiebreak(tournament, 9, None)
@@ -188,7 +199,8 @@ class ratingsimulation:
                 opp =  cmp["tiebreakDetails"][2].get(str(key), 0)
                 ratedgames = int(self.player_ptr[opp]["ratedGames"]) if opp > 0 else 0
                 if opprating > 0 and ratedgames >= mingames:
-                    expected = Decimal(rating.ComputeExpectedScore(ownrating, opprating)) if ownrating > 0 else Decimal("0.0")               
+                    # B.02 art. 8.3.1 - the 400-point rule
+                    expected = Decimal(rating.ComputeRatingChangeExpectedScore(ownrating, opprating)) if ownrating > 0 else Decimal("0.0")
                     game_list.append({"points": gamepoints, "opprating": opprating, "expected": expected})
         if ownrating > 0:
             self.update_existing_rating(player, game_list, newalg)       
@@ -221,6 +233,10 @@ class ratingsimulation:
             return  # Scored 0 in first game
         player["game_list"] += game_list
         player["game_list"] = player["game_list"][-36:] # Just 36 last games
+        # B.02 art. 7.1.4 - a first rating needs at least 5 games against rated opponents
+        # (the two hypothetical 1800 opponents of art. 8.2.2 do not count)
+        if len(player["game_list"]) < MIN_GAMES_FIRST_RATING:
+            return
         add2draw = [] if newalg else [{"points": Decimal("0.5"), "opprating": 1800}]*2
         game_list = player["game_list"] + add2draw
         points = sum(game["points"] for game in game_list)
@@ -242,7 +258,7 @@ class ratingsimulation:
         file = filename.replace("%d", str(fileno).zfill(2))
         if len(directory := os.path.dirname(file)) > 0:
             os.makedirs(directory, exist_ok=True)    
-        json_output(file, player_list)
+        helpers.json_output(file, player_list)
 
     def plot_players(self, player_list, filename, fileno, newalg):
         ratings1 = [player["rating"] for player in player_list if player["rating"] > 0]

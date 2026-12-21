@@ -17,8 +17,18 @@ from collections import defaultdict
 import networkx as nx
 
 # from networkx.algorithms import bipartite
-from crosstable import crosstable, flt
-import helpers
+
+
+if __name__[:7] == "gacrux." or __package__ is not None and __package__ == "gacrux":
+    from gacrux import chessjson
+    from gacrux.crosstable import crosstable, flt
+    from gacrux import helpers
+    from gacrux.gacruxexeptions import GacruxNoLegalPairing
+else:
+    import chessjson
+    from crosstable import crosstable, flt
+    import helpers
+    from gacruxexeptions import GacruxNoLegalPairing
 
 
 """
@@ -113,30 +123,33 @@ class pairing:
     # constructor function
     def __init__(self, tournament, rnd, params):
         # helpers.json_output(sys.stdout, cmps[12]['tiebreakDetails'])
+        self.chj = chessjson.chessjson()
         self.tournament = tournament
         self.rnd = rnd
         self.numcompetitors = len(tournament["competitors"])
-        self.topcolor = self.get_topcolor(tournament, params.get("top_color", ""))
         self.experimental = params.get("experimental", None)
         self.verbose = params.get("verbose", None)
-        self.nummeets = int((rnd-1) * tournament.get("maxMeets", 1) / tournament["numRounds"]) + 1
+        numrounds = self.chj.get_numrounds(tournament)
+        self.nummeets = int((rnd-1) * self.chj.get_parameter(tournament, "maxMeets", default=1) / numrounds) + 1 if numrounds > 0 else 1
+        # self.rank names the field that orders the competitors, and so - through
+        # crosstable.list_edges - their pairing numbers. It is set before get_topcolor,
+        # which needs it in the team system: C.04.6 art. 4.3.1 ties the initial-colour to
+        # the parity of the pairing number.
         rank = "experimental" in params and "fakerank" not in params["experimental"] and params.get('rank', False)
         self.rank = "rnk" if rank else "cid"
+        self.topcolor = self.get_topcolor(tournament, params.get("top_color", ""))
         self.rules = "2022-01-01"
         self.optimize = "weighted" not in self.experimental
         self.showtime = "time" in self.experimental
 
     def get_topcolor(self, tournament, defcolor):
-        if "topColor" in tournament:
-            # print("Topcolor if", tournament["topColor"].lower())
-            return tournament["topColor"].lower()
-        mlist = tournament["matchList"]
-        glist = tournament["gameList"]
-        clist = mlist if "matchList" in tournament and len(mlist) > 0 else glist
-        if len(clist) > 0:
-            clist = sorted(clist, key=lambda p: (p["round"], (p["black"] == 0), min(p["white"], p["black"])))
-            topcolor = "w" if clist[0]["white"] < clist[0]["black"] else "b"
+        if (topcolor := self.chj.get_parameter(tournament, "topColor")) is not None:
             return topcolor.lower()
+        return self.draw_topcolor(defcolor)
+
+    def draw_topcolor(self, defcolor):
+        # Nothing in the file witnesses the drawing of lots, so the caller's default
+        # stands in for it, and failing that the lot is drawn here.
         if defcolor in ["w", "b", "W", "B"]:
             return defcolor.lower()
         return "w" if random.random() < 0.5 else "b"
@@ -182,8 +195,15 @@ class pairing:
 
         t0 = time.time()
         self.hamilton = self.compute_hamilton(nodes, edges)
-        if self.hamilton[levels - 1].get("rem_unpaired", 0) != 0:
-            return []
+        unpaired = self.hamilton[levels - 1].get("rem_unpaired", 0)
+        if unpaired != 0:
+            # A whole-field shortfall cannot be repaired within a score bracket.
+            # The checker translates this search sentinel to zero prescribed pairs.
+            raise GacruxNoLegalPairing(
+                "the round-pairing cannot be completed: %d competitors would remain "
+                "unpaired whatever the rest of the field does, and C.04.3 art. 1.9.3 "
+                "leaves what to do to the Chief Arbiter" % abs(unpaired)
+            )
         t1 = time.time()
         if self.verbose > 1:
             print("Init Hamilton:", f"{t1 - t0:3f} s")
@@ -212,9 +232,12 @@ class pairing:
             if bracket:
                 self.roundpairing.append(bracket)
             scorelevel -= 1
-        if len(nodes) > 0:
-            breakpoint()
-            raise            
+        # Analysis retains unmatched competitors; only generation must complete the round.
+        if len(nodes) > 0 and not self.checkonly:
+            raise GacruxNoLegalPairing(
+                str(len(nodes)) + " competitor(s) remain after every score bracket has been paired"
+                + " (no legal pairing of the whole field exists, see C.04.3 art. 1.9.3)"
+            )
         if pabbracket:
             self.roundpairing.append(pabbracket)
         self.update_board(self.roundpairing)
@@ -420,8 +443,6 @@ class pairing:
                 lf_hist[ll_id[edge["cb"] if edge["sa"] < edge["sb"] else edge["ca"]]] += 1
 
         # laste += 1
-        if bp:
-            breakpoint()
         return hamilton
 
     def is_complete(self, nodes, edges, weight=False, hist=None, pab=False):

@@ -1,25 +1,22 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 Created on Tue Oct 31 13:57:55 2023
 @author: Otto Milvang, sjakk@milvang.no
 """
 import collections.abc
-import dataclasses
+import datetime as _dt
 import decimal
+import re
 import json
 import sys
-import decimal
-try:
-    from enum import Enum, EnumType
-except ImportError:
-    from enum import Enum, EnumMeta as EnumType
-import qdefs
-
+from decimal import Decimal
+import dateutil.parser as dateparser
 
 class DecimalEncoder(json.JSONEncoder):
     def default(self, o):
-        if isinstance(o, EnumType): 
-            return [str(q.name) for q in o]        
+        #if isinstance(o, EnumType): 
+        #    return [str(q.name) for q in o]
+               
         if isinstance(o, decimal.Decimal):
             return str(o)
         return super(DecimalEncoder, self).default(o)
@@ -51,24 +48,71 @@ def deep_update(d, u):
             d[k] = v
     return d
 
-#  Parse
+
+#   Parse date
+#   A very odd routine since default format for round days are YY/MM/DD which is completly out of all standards
+#   Try to read it and store it in ISO 8601 format
+
+#   A date may be partial: a birth date is often only a year (1987, 1987/00/00) or a
+#   year and month (1987/05/00). Only the parts that are given are kept: 1987 -> "1987",
+#   1987/05/00 -> "1987-05". A missing part is never filled in.
+
+_YMD = re.compile(r"^(\d{4})(?:[-/.](\d{1,2})(?:[-/.](\d{1,2}))?)?$")
 
 
-def parse_date(date):
-    datetime = date.split(" ", 1)
-    dateparts = datetime[0].split(".")
-    if len(dateparts) == 3:
-        if len(dateparts[0]) == 4:
-            return date.replace(".", "-")
-        if len(dateparts) == 2:
-            return dateparts[2] + "-" + dateparts[1] + "-" + dateparts[0] + " " + datetime[1]
-        return dateparts[2] + "-" + dateparts[1] + "-" + dateparts[0]
-    dateparts = datetime[0].split("/")
-    if len(dateparts) == 3:
-        if len(dateparts[0]) == 4:
-            return date.replace("/", "-")
-        return "20" + date.replace("/", "-")
-    return date
+def parse_partial_ymd(date):
+    # A year-first date with missing or zero parts, None if the text is not of that form
+    m = _YMD.match(date)
+    if m is None:
+        return None
+    year, month, day = m.group(1), int(m.group(2) or 0), int(m.group(3) or 0)
+    if month > 12 or day > 31:
+        return None
+    if month == 0:
+        return year
+    if day == 0:
+        return f"{year}-{month:02d}"
+    return f"{year}-{month:02d}-{day:02d}"
+
+
+def date_parts(date):
+    # The given parts of an ISO date, ["1987"], ["1987", "05"] or ["1987", "05", "17"]
+    date = (date or "").strip()
+    return date.split("-") if date else []
+
+
+def parse_date(date, addtime=False):
+    if not date.strip():
+        return date
+    date = date.strip()
+    partial = parse_partial_ymd(date)
+    if partial is not None:
+        return partial
+    if len(date) == 8 and date[2] == "/" and date[5] == "/":
+        datetime = "20" + date[0:2] + "-" + date[3:5] + "-" + date[6:8]    
+    else:
+        try:
+            # dateutil fills a missing part from its default (today). Parse with two
+            # different defaults: a part that differs between them was not in the text.
+            first = dateparser.parse(date, default=_dt.datetime(1, 1, 1))
+            second = dateparser.parse(date, default=_dt.datetime(2, 2, 2))
+            if first.year != second.year:
+                return date
+            if first.month != second.month:
+                return f"{first.year:04d}"
+            if first.day != second.day:
+                return f"{first.year:04d}-{first.month:02d}"
+            datetime = first.isoformat()
+            if len(date) >= 10 and date[0:2].isnumeric() and date[3:5].isnumeric() and date[6:10].isnumeric():
+                datetime = date[6:10] + "-" + date[3:5] + "-" + date[0:2] + datetime[10:]
+            elif len(date) >= 8 and date[0:2].isnumeric() and date[3:5].isnumeric() and date[6:8].isnumeric() and date[2] == "/" and date[5] == "/":
+                # Special test on FIDES wiered format YY/MM/DD
+                datetime = "20" + date[0:2] + "-" + date[3:5] + "-" + date[6:8] + datetime[10:]
+        except:
+            return date
+    if addtime:
+        return datetime
+    return datetime[0:10]
 
 
 def parse_minutes(time):
@@ -91,6 +135,13 @@ def parse_int(txt):
         return 0
     return int(txt)
 
+def parse_int_or_str(txt):
+    txt = txt.strip()
+    if len(txt) == 0:
+        return 0
+    if txt.isnumeric():
+        return int(txt)
+    return txt
 
 def parse_float(txt):
     txt = txt.strip()
@@ -112,7 +163,7 @@ def from_base36(s):
     return b36
 
 
-def spilt_my_line(line, maxlen, delimiter):
+def split_my_line(line, maxlen, delimiter):
     if len(line) < maxlen:
         return (line, "")
     pos = line[:maxlen].rfind(delimiter)
@@ -184,8 +235,14 @@ def format_pair(c, pcmps, bsn, sno):
     a = c["w"]
     b = c["b"]
     sa = ("    " + str(pcmps[a][sno]))[-4:]
-    sb = (str(pcmps[b][sno]) + "   ")[0:4]
     ba = ("    " + str(bsn[pcmps[a]["cid"]]))[-4:] if pcmps[a]["cid"] in bsn else "  ?"
+    if b not in pcmps:
+        # The pairing-allocated bye: both engines write it as a pair against competitor
+        # 0, the dummy, which is not a competitor and is not in the bracket's own list.
+        # Printed with the opponent's side left blank, the way format_down prints a
+        # downfloater, rather than indexed for a name that is not there.
+        return sa + " - " + "    " + " (" + ba + " - " + "    " + ")"
+    sb = (str(pcmps[b][sno]) + "   ")[0:4]
     bb = ((str(bsn[pcmps[b]["cid"]]) + "    ")[:4]) if pcmps[b]["cid"] in bsn else "  ?"
     return sa + " - " + sb + " (" + ba + " - " + bb + ")"
 
@@ -199,7 +256,7 @@ def format_down(c, pcmps, bsn):
 
 
 def format_name(profile):
-    if "fideName" in profile and profile["fideName"].find(",") > 0:
+    if "fideName" in profile: # and profile["fideName"].find(",") > 0:
         # if "fideName" in profile and len(profile["fideName"]) > 0:
         name = profile["fideName"]
     elif len(profile["lastName"]) > 0 and len(profile["firstName"]) > 0:
@@ -213,9 +270,10 @@ def format_name(profile):
     return name
 
 
-def format_datetime(datetime):
+def format_datetime(datetime, year="YY"):
+    start = 4 - len(year)
     if len(datetime) == 10 and datetime[4] == "-" and datetime[7] == "-":
-        return datetime[2:4] + "/" + datetime[5:7] + "/" + datetime[8:10]
+        return datetime[start:4] + "/" + datetime[5:7] + "/" + datetime[8:10]
     return datetime
 
 def ascii_name(name):
@@ -268,27 +326,17 @@ def rating_nidof(fide, nrs):
 
 
 def rating_hbfn(fide, nrs):
-    if fide is None and nrs is None:
-        return None
-    if fide is None:
-        return nrs
-    if nrs is None:
-        return fide
-    return max(fide, nrs)
+    ratings = [r for r in (fide, nrs) if r is not None]
+    return max(ratings) if ratings else None
 
 
 def rating_lbfn(fide, nrs):
-    if fide is None and nrs is None:
-        return None
-    if fide is None:
-        return nrs
-    if nrs is None:
-        return fide
-    return min(fide, nrs)
+    ratings = [r for r in (fide, nrs) if r is not None]
+    return min(ratings) if ratings else None
 
 
 def rating_other(fide, nrs):
-    return 0
+    return None
 
 
 def query_yes_no(question, default="yes"):
@@ -329,17 +377,34 @@ def query_yes_no(question, default="yes"):
 #
 
 
+def replace_str_with_decimal(parent, key, obj, isPoints):
+    isPoints = isPoints or key in ["gamePoints", "matchPoints", "teamPoints", "points", "scoreSystem"]
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            replace_str_with_decimal(obj, k, v, isPoints)
+    elif isinstance(obj, list):
+        for v in obj:
+            replace_str_with_decimal(obj, "key", v, isPoints)
+    elif isPoints and isinstance(obj, str):
+        try:
+            parent[key] = Decimal(obj)
+        except:
+            pass
+    return
+
 
 def json_input(file, json, obj):
     if isinstance(file, str):
         f = sys.stdin if file == "-" else open(file, "r")
     else:
         f = file
-    jsonout = json.dumps(obj, indent=2, cls=DecimalEncoder) # default=decimal_serializer)
-    f.write(jsonout)
-    f.write(jsonout.replace('"_jpre_', "").replace('_jpost_"', "") + "\n")
+    lines = f.read()
     if isinstance(file, str) and file != "-":
-        f.close()
+        f.close
+    chessjson = json.loads(lines)
+    return replace_str_with_decimal(None, "key", chessjson, False)
+
+
 
 
 def json_output(file, obj):

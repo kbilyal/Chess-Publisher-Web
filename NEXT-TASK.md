@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Gacrux 1.12.66 release checks (2026-12-21)
+
+Preserve the Dutch and non-Dutch BBP fixtures, final TRF column checks, isolated CP-TB-2026-01 checker and individual Dutch boundary. Verify the generated and live browser bundle, both Worker endpoints and Companion metadata against the [release baseline](PRODUCTION_PARITY.md). The protected exception applies to this reviewed PR only.
+
 ## Safari/WebKit printing & export dialog ergonomics post-deploy check (2026-12-20)
 
 - Keep `npm run test:safari` (8/8) and the `#cpPdfDialog` layout (`1440×900`, `1024×700`, visible error banner, static preview `<th>`), `Save HTML`, `beforeprint`, and Safari inline-print checks in `deploy/public-site/desktop-web/pdf-export-smoke.mjs` passing.

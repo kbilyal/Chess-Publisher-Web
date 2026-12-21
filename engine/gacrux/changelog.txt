@@ -1,3 +1,197 @@
+2026-12-17  (version 1.12.66, release candidate)
+Fixes for HPB, and forfeited games in TournamentService files
+Added link to online manual with --help
+
+2026-12-10  (version 1.12.66, release candidate)
+Added webserver
+- Buildin online tie-break checker
+- Buildin online web-based pairing checker
+- Tie-break list
+
+
+2026-12-07  (version 1.12.66, release candidate)
+Chessjson structure
+Regulations may change from round to round. A value is read from the round's regulations and falls back to the event regulations.
+The rating of a competitor is a value (int or None). Older files with an object 
+{"list": ..., "rating": ...} are converted, only the value is kept.
+format.ratingUsed says which rating is used, separately for pairing (initial order)
+and for the rating-based tie-breaks:
+  {"pairing":  {"ratingList": ["TRF", "ITA"], "select": "max"},
+   "tiebreak": {"ratingList": ["TRF", "ITA"], "select": "max"}}
+  select: first, rated, max, min, none. Read from and written to TRF record 172.
+A rating-based tie-break is rejected when ratingUsed.tiebreak has select none unless /U switch is used.
+Acceleration is stored as a list of {"rounds": {"first", "last"},
+"competitors": {"first", "last"}, ...}.
+jsonscheme updated to the new structure.
+Warnings that do not change the status code (e.g. sex or birth date in a national record that differs from record 001).
+
+Team tournaments
+TRF output for team tournaments rewritten. Empty boards are written as a forfeit win without an opponent.
+A team that only has games without an opponent in a round gets the
+pairing-allocated bye if any of its players has it.
+fideteam: the tournament pairing number (art. 1.1) is given only to the teams registered to play the round, as for the individual systems.
+
+Tiebreak
+Fore SB (art. 8.3): the own result in the final round counts as a draw when paired against an opponent, as for Fore Buchholz.
+Fix the Fore adjustment, which used the last round in the loop instead of the final round.
+
+Rating
+FIDE Rating Regulations B.02 art. 8.3.1: a rating difference of more than 400 points counts as 400 for players rated below 2650 when computing rating change.
+Fix the norm floor in TPR (used the wrong key).
+
+tournamentgenerator
+A tournament where a round cannot be paired is skipped with a message instead of stopping the run.
+
+2026-11-01
+Improve reading of odd date/time formats
+Add support for alphanumeric fideId
+
+Chessjson structure
+Rename eventInfo to regulations
+Rename tournamentInfo to regulations
+Move teamSize to regulations
+Move timeControl to regulations
+Move topColor to regulations
+Move scoreSystem to regulations
+Move rankOrder to regulations
+Move pairingSystem to regulations
+
+Bug fix.
+If FB was in the rank order, the last played round was changed for all following tie-breaks, so SB and BH were calculated as SB/F and BH/F.
+
+2026-10-12
+
+The command-line parameter for FIDE teampairing is:
+-m fideteam               = fideteam  typeA  mp + gp
+-m fideteam-typea         = fideteam  typeA  mp + gp
+-m fideteam-typeb         = fideteam  typeB  mp + gp
+-m fideteam-nocolor       = fideteam  nocolor  mp + gp
+-m fideteam-mp+gp         = fideteam  typeA  mp + gp
+-m fideteam-mp            = fideteam  typeA  mp, gp not used
+-m fideteam-gp            = fideteam  typeA  gp, mp not used
+-m fideteam-typea-mp+gp   = fideteam  typeA  mp + gp
+-m fideteam-typea-mp      = fideteam  typeA  mp, gp not used
+-m fideteam-typea-gp      = fideteam  typeA  gp, mp not used
+-m fideteam-typeb-mp+gp   = fideteam  typeB  mp + gp
+-m fideteam-typeb-mp      = fideteam  typeB  mp, gp not used
+-m fideteam-typeb-gp      = fideteam  typeB  gp, mp not used
+-m fideteam-nocolor-mp+gp = fideteam  nocolor  mp + gp
+-m fideteam-nocolor-mp    = fideteam  nocolor  mp, gp not used
+-m fideteam-nocolor-gp    = fideteam  nocolor  gp, mp not used
+
+-m <args> will override 192 record in the TRF file if any such line.
+
+Changes in internal tiebreaks:
+RFP - returns "N" for Not paired instead of ""
+Result in RFP is also used in HST, so note that tests on "" must be replaced by tet on "N"
+COP is removed from the internal Tie-break list
+
+Added -F TRF output for tiebreakchecker and pairingchecker for individual tournaments.
+For tiebreakchecker TRF output will write correct 212 record, and correct rank order
+For pairingchecker TRF output will write correct 001 record, updated with the next round
+
+-x strict
+If you want to only accept only TRF that are 100% correct add the -x strict options.
+Just now this is only used for the 240 record. More will come.
+
+2026-10-03
+tournamentgenerator:
+Change date format on 042 and 052 to YYYY-MM-DD 
+Add 192 record on generated tournaments
+Tiebreak:
+Fix DE in swiss tournaments where a player has bote forfeited game + played game against same opponent
+FIC all EDE + BC + xx where BC had reversed standing 
+Set number of decimals in AOB according to number of rounds
+TRF:
+Change FIDE_DUTCH_2025 to FIDE_DUTCH_2026 and FIDE_DUTCH_2025_BAKU to FIDE_DUTCH_2026_BAKU. This is both read and write
+Move reading of 352 bfore 013 and 310 (as it was in ver 1.9.xx)
+Treat matches with forfeited win for both teams as played.
+
+2026-09-19
+Promote the test-branch to main
+Now the program is stored under the gacrax directory
+You may run it trom the gacrux-folder as a script or from the top folder with 
+python -m gacrux.tiebreakchecher [arguments]
+python -m gacrux.pairingchecher [arguments]
+The play is to register it on PyPi, so it can be installed with 
+pip install gacrux 
+
+2026-09-14
+Adjust tournamentgenerator to new structures for rating and score in accelleration
+
+2026-09-08
+Added support for 299 Abnormal Assignenet points.
+To implement this there was need for a change in the game/match record
+In version 1.10.59 and earlier, the player and result were represented by:
+"white": 17,
+"wResult": "W"
+With the need for score values. In a match record this is written:
+"white": {
+  "cid”: 17,
+  "result": "W",
+  "mpoints": Decimal("2.0"),
+  "gpoints": Decimal("2.5")
+}
+For games "points" is used instead of "gpoints"/"mpoints"
+Similar for black. For Byes black is None, or also accepted "cid" == 0.
+This will be used for standings, pairing and tiebreaks.
+
+For penalties eack competitor may have an "adjust" array
+"adjust": [
+  {
+    "cid": 31,
+    "round": 4,
+    "mpoints": Decimal("-1.0"),
+    "gpoints": Decimal("-2.0"),
+    "pairing": True
+  }
+]
+Adjustments will be used for standings, not for tiebreaks.
+If pairing == True it will also be used for pairing.
+
+Internaly 'no color preference' is represented with "nc" insted of "  "
+Added support for PAB score != score for Win, Draw or Loss
+
+Fix player number in error message if score system does not match total score
+
+
+
+2026-08-12
+Change rating structure in order to meet new requirements.
+The rating is mow a dict containing {"list":.., "rating":..., kFactor":..., "category":...}
+where list is a pointer to the origin of the rating.
+Checked all faild tests
+
+
+2026-07-21 1.10.59
+
+Contribution from Colin Scheriff,  
+- Added the FIDE Swiss Team Pairing System (C.04.6), including type A and type B
+  colour preferences, automatic TRF selection, and team-corpus coverage.
+- Enabled all 300 previously skipped team records, so every record in the
+  6,000-record corpus now executes in CI.
+- Corrected Sonneborn-Berger cut modifiers to select a voluntary unplayed
+  round by its contribution, as required by FIDE C.07 article 16.5.
+- Fixed absolute colour preferences when the colour difference is +/-1 and the
+  player received the same eir last two played games.
+- Added typed engine errors and fixed crashes involving unpairable fields,
+  incomplete results, uncommon scoring systems, invalid pairing numbers,
+  long colour sequences, and tie-break cuts.
+- Added a pytest regression suite, a 6,000-record TRF corpus, and automated
+  testing on Python 3.11 and 3.14 with GitHub Actions. Pull requests receive a
+  single, automatically updated comment summarising the complete test matrix.
+- Removed reachable debug breakpoints from the pairing engine and replaced
+  invariant checks with explicit errors.
+- Fixed parsing of TRF26 record 299 abnormal assignments. The records are now
+  retained; applying their point adjustments remains future work.
+- Corrected the documented minimum Python version to 3.11.
+
+
+2026-07-21 1.10.58
+Contribution from @denisabucur - Denisa-Andreea Bucur
+Rebuid structure. Preapare for pip package
+
+
 2026-07-21 1.9.57
 
 Bug fixes

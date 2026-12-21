@@ -12,13 +12,19 @@ import json
 import sys
 import time
 from decimal import Decimal
-from crosstable import crosstable
 from collections import defaultdict
-import berger
-
-from pairing import pairing
 from enum import Enum
-import helpers
+
+if __name__[:7] == "gacrux." or __package__ is not None and __package__ == "gacrux":
+    from gacrux.crosstable import crosstable
+    from gacrux import berger
+    from gacrux.pairing import pairing
+    from gacrux import helpers
+else:
+    from crosstable import crosstable
+    from pairing import pairing
+    import berger
+    import helpers
 
 
 
@@ -39,11 +45,12 @@ class pairing_berger(pairing):
         self.rules = self.BERGER_RULES[0]
         competitors = self.numcompetitors
         self.cycle = competitors + competitors % 2 -1
-        self.fide = "fide" in tournament.get("pairingSystem", [])
-        self.gacrux = "gacrux" in tournament.get("pairingSystem", [])
-        self.reverse = "reverse" in tournament.get("pairingSystem", [])
+        pairingsystems = self.chj.get_parameter(tournament, "pairingSystem", default=[])
+        self.fide = "fide" in pairingsystems
+        self.gacrux = "gacrux" in pairingsystems
+        self.reverse = "reverse" in pairingsystems
 
-        self.maxmeets = tournament.get("maxMeets", 1)
+        self.maxmeets = self.chj.get_parameter(tournament, "maxMeets", default=1)
         ## print("Max meets = ", self.maxmeets, ", numcompetitors = ", self.numcompetitors, ", cycle = ", self.cycle)
         if ((rnd-1)//self.cycle) % 2 == 0:
             self.trans = {"white": "white", "black": "black"}
@@ -110,11 +117,11 @@ class pairing_berger(pairing):
             rnd = self.rnd
             if self.fide and self.maxmeets == 2 and (rnd == self.cycle or rnd == self.cycle - 1):
                 rnd = 2*self.cycle - rnd - 1  
-            elif self.gacrux and rnd > self.cycle:
-                rnd -= 1
+            elif self.gacrux and rnd <= self.cycle:
+                rnd += self.cycle -1
                 cycle = rnd //self.cycle
                 rnd = (rnd % self.cycle + self.cycle - cycle) % self.cycle + 1
-            elif self.reverse and rnd > self.cycle:
+            elif self.reverse and rnd <= self.cycle:
                 rnd -= 1
                 cycle = rnd //self.cycle
                 #rnd = (rnd % self.cycle + self.cycle - cycle) % self.cycle + 1

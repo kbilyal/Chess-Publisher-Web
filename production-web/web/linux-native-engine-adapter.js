@@ -38,7 +38,7 @@
     document.documentElement.dataset.cpLinuxNativePairing="ready";
     try{
       if(typeof window.isRoundRobinFormat==="function"&&window.isRoundRobinFormat())return;
-      const version=String(capabilities?.pairing?.version||"1.9.57");
+      const version=String(capabilities?.pairing?.version||"1.12.66");
       const status=document.getElementById("gacruxStatus");
       if(status)status.textContent=`Gacrux ${version} Web engine ready`;
       const button=document.getElementById("btnGenerateGacrux");

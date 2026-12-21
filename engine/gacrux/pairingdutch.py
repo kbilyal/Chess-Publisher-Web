@@ -16,11 +16,19 @@ from collections import defaultdict
 import networkx as nx
 
 # from networkx.algorithms import bipartite
-from crosstable import crosstable
-from crosstabledutch import crosstable_dutch, qdefs, flt
-from pairing import pairing
-import helpers
 
+if __name__[:7] == "gacrux." or __package__ is not None and __package__ == "gacrux":
+    from gacrux.crosstable import crosstable
+    from gacrux.crosstabledutch import crosstable_dutch, qdefs, flt
+    from gacrux.gacruxexeptions import GacruxInvariantError, GacruxNoLegalPairing
+    from gacrux.pairing import pairing
+    from gacrux import helpers
+else:
+    from crosstable import crosstable
+    from crosstabledutch import crosstable_dutch, qdefs, flt
+    from gacruxexeptions import GacruxInvariantError, GacruxNoLegalPairing
+    from pairing import pairing
+    import helpers
 
 """
 Structre 
@@ -299,7 +307,6 @@ class pairing_dutch(pairing):
 
     def get_category(self, scorelevel, nodes, edges):
         testlevel = -1
-        # breakpoint()
         if not self.optimize:
             return 0
         if scorelevel < self.pablevel:
@@ -308,10 +315,11 @@ class pairing_dutch(pairing):
         # thislevel = sum([1 for node in nodes if node["scorelevel"] >= scorelevel])
         cat1 = False
         hamilton = self.hamilton
-        if scorelevel == testlevel:
-            breakpoint()
         if len(edges) == 0:
-            raise  
+            raise GacruxNoLegalPairing(
+                "score bracket " + str(scorelevel) + " has no admissible pairing"
+                + " (see C.04.3 art. 1.9.3)"
+            )
         if edges[0]["sa"] < scorelevel or edges[0]["sb"] < scorelevel:
             return -1  # There are no pairing for this scorebracket
         if edges[0]["sa"] == 1 and edges[0]["sb"] == 1:
@@ -322,38 +330,50 @@ class pairing_dutch(pairing):
         shamilton = hamilton[scorelevel]
         if scorelevel == 1:
             return 1 if shamilton["rem_hamilton"] > 0 else 0
+
+        # The nodes not paired so far, and their edges
         top_nodes = bot_nodes = nodes
         top_edges = bot_edges = edges
         for level in range(scorelevel, 0, -1):
             # if level == 1 or level <= self.pablevel: return 0
-            if scorelevel == testlevel:
-                breakpoint()
-            (top_nodes, top_edges) = self.select_nodes_and_edges(nodes, edges, level, self.levels)
+            #
+            # shamilton - hamilton parameters for scorelevel
+            # lhamilton - hamilton parameters for level
+            # rhamilton - hamilton parameters for level-1
+            #
             lhamilton = hamilton[level]
-            (shamilton["this_pairs"], shamilton["this_rest"], shamilton["this_hamilton"]) = self.is_complete(
-                top_nodes, top_edges
-            )
             rhamilton = hamilton[level - 1]
+            #
+            # find nodes on this level + downfloaters, and find if this is pairable
+            (top_nodes, top_edges) = self.select_nodes_and_edges(nodes, edges, level, self.levels)
+            (shamilton["this_pairs"], shamilton["this_rest"], shamilton["this_hamilton"]) = self.is_complete(top_nodes, top_edges)
             if level == scorelevel and shamilton["this_rest"] == 0:
                 if rhamilton.get("rem_hamilton", -1) <= 0:
+                    # There are no downfloaters, See it the remaining nodes are pairable
                     (bot_nodes, bot_edges) = self.select_nodes_and_edges(bot_nodes, bot_edges, 0, level - 1)
                     (shamilton["mod_pairs"], shamilton["mod_unpaired"], _) = self.is_complete(bot_nodes, bot_edges)
                     if shamilton["mod_unpaired"] > 0:
-                        return 0  # Remaining can not be paired
+                        return 0  # Remaining can not be paired, no way to 
                 if rhamilton.get("rem_hamilton", -1) > 0:
                     if len(top_nodes) % 2:
-                        raise
+                        raise GacruxInvariantError(
+                            "score bracket " + str(scorelevel) + ", level " + str(level)
+                            + ": the top part holds an odd number of competitors ("
+                            + str(len(top_nodes)) + ") while the remainder is hamiltonian,"
+                            + " so it cannot be paired within itself"
+                        )
                     return 1
             tmeet = (
                 shamilton.get("this_hamilton", -1) > 0
                 and lhamilton.get("cur_hamilton", -1) > 0
-                and lhamilton.get("cross_hamilton", -1) >= 0
+                and (lhamilton.get("cross_hamilton", -1) >= 0 or (level == 1 and self.pablevel == 0))
                 and lhamilton.get("rem_hamilton", -1) > 0
             )
             if scorelevel == testlevel:
                 print(
                     "Tmeet",
                     level,
+                    self.pablevel,
                     tmeet,
                     shamilton.get("this_hamilton", -1),
                     lhamilton.get("cur_hamilton", -1),
@@ -399,8 +419,6 @@ class pairing_dutch(pairing):
             nodeid2 = [node["cid"] for node in S2nodes if node["scorelevel"] >= lim]
             addblob = len(nodeid1) < len(nodeid2)
         new_edges = self.get_modifiededges(nodeid1, nodeid2, edges)
-        if testlevel == scorelevel:
-            breakpoint()
         if addblob:
             blob = 0 if self.pablevel >= scorelevel else self.crosstable.BLOB
             nodeid1.append(blob)
@@ -462,7 +480,7 @@ class pairing_dutch(pairing):
         pab = self.pablevel
         cmp = self.competitors
         hamilton = self.hamilton
-        if self.optimize and pab == -1 and len(edges) > 0 and len(hamilton) > 0 and hamilton[-1]["rem_hamilton"] >= 0:
+        if self.optimize and pab == -1 and len(edges) > 0 and len(hamilton) > 0 and hamilton[-1].get("rem_hamilton", -1) >= 0:
             # Note that edges are sorted on "ca" and then on "cb"
             # in the order scorelevel on a, scorelevel on b, cid
             pab = cmp[edges[-1]["cb"]]["scorelevel"] if cmp[0]["rfp"] else 0
@@ -709,8 +727,10 @@ class pairing_dutch(pairing):
         edge = self.opponents[S1][S2]
         self.get_edge_quality(edge)
         if S1 == 0:
-            raise
-            # breakpoint()
+            raise GacruxInvariantError(
+                "cannotbepared(S1 = 0, S2 = " + str(S2) + "): the dummy competitor is never"
+                + " a member of S1, so the pairing it is undone from was never made"
+            )
         self.free_and_update_colordiff(edge, colordiff)
         return True
 

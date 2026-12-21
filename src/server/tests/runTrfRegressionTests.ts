@@ -95,4 +95,14 @@ const parsedFixture = parseTRF(fixture);
 assert.equal(parsedFixture.version, 26, 'Known imported TRF26 fixture must remain recognized as TRF26.');
 assert.ok(parsedFixture.players.length > 0, 'Known TRF26 fixture lost its player records.');
 
+// The last result is complete even if the exporter trims separator spaces.
+const last = '001    1'.padEnd(91) + '0005 w 1  0004 b 1  0003 w 1';
+for (const suffix of ['', ' ', '  ']) {
+  const white = '001    4'.padEnd(91) + '0008 b 1  0001 w 0';
+  const { roundsData } = parseTRF(last + suffix + '\r\n' + white + suffix);
+  assert.deepEqual(roundsData[2], [{ whiteNo: 4, blackNo: 1, result: '0 - 1' }]);
+  assert.deepEqual(roundsData[3], [{ whiteNo: 1, blackNo: 3, result: '1 - 0' }]);
+}
+assert.equal(parseTRF(last.slice(0, -1)).roundsData[3], undefined);
+
 console.log('PASS explicit TRF regression: TRF16 + TRF26 generation, descriptors, CRLF, round-trip parsing and imported TRF26 fixture.');

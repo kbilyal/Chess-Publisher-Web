@@ -308,7 +308,7 @@ async function simulate({ entry: [name, count, rounds, draws = .33, accelerated 
         env: { ...process.env, PYTHONPATH: resolve(AUDIT_NATIVE_GACRUX) }, encoding: 'utf8', timeout: 180000
       });
       pairing = result.status === 0
-        ? { ok: true, output: readFileSync(output, 'utf8').trim(), engine: 'Gacrux 1.11.65 native' }
+        ? { ok: true, output: readFileSync(output, 'utf8').trim(), engine: 'Gacrux 1.12.66 native' }
         : { ok: false, error: result.error?.message || result.stderr || result.stdout };
     } else pairing = await page.evaluate(async ({ round, rounds, accelerated }) => {
       const trf = buildPairingEngineTRF('w');
@@ -323,8 +323,8 @@ async function simulate({ entry: [name, count, rounds, draws = .33, accelerated 
       recordFailure('pairing', { title: 'TEST ONLY', seed, name, round, players, history, pairing });
       return;
     }
-    assert.match(pairing.engine, /^Gacrux 1\.11\.65(?: native)?$/);
-    if (pairing.engine === 'Gacrux 1.11.65') assert.equal(pairing.checker.ok, true);
+    assert.match(pairing.engine, /^Gacrux 1\.12\.66(?: native)?$/);
+    if (pairing.engine === 'Gacrux 1.12.66') assert.equal(pairing.checker.ok, true);
     const pairs = pairing.output.split(/\r?\n/).slice(1).map(line => line.split(/\s+/).map(Number));
     assert.deepEqual(pairs.flat().filter(Boolean).sort((a, b) => a - b), players.map(p => p.pairingNumber));
     const boards = pairs.map(([a, b]) => {
@@ -360,9 +360,9 @@ async function simulate({ entry: [name, count, rounds, draws = .33, accelerated 
       const file = resolve(AUDIT_ARTIFACTS, `${fileTag}-latest.trf`);
       // BBP 6.0.0 checks the chronological history accumulated through this round.
       writeFileSync(file, trf.replace(/^162 .*\r?\n/m, ''));
-      const result = spawnSync(resolve('bin/bbpPairings'), ['--dutch', file, '-c'], { encoding: 'utf8', timeout: count > 64 ? 120000 : 10000 });
+      const result = spawnSync(resolve(process.env.BBP_PATH || 'bin/bbpPairings'), ['--dutch', file, '-c'], { encoding: 'utf8', timeout: count > 64 ? 120000 : 10000 });
       const output = (result.stdout || '') + (result.stderr || '');
-      const state = result.status === 0 && !/difference|mismatch|error|invalid|instead|should have/i.test(output) ? 'passed' : 'reported';
+      const state = result.status === 0 && !/checker\s+pairings|tournament\s+pairings|difference|mismatch|error|invalid|instead|should have/i.test(output) ? 'passed' : 'reported';
       stats.pairingChecks[state] = (stats.pairingChecks[state] || 0) + 1;
       if (state === 'reported') recordFailure('BBP', { title: 'TEST ONLY', seed, round, trf, output, status: result.status, signal: result.signal, error: result.error?.message });
     }

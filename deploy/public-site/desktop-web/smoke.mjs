@@ -13,6 +13,9 @@ assert.ok(['chromium', 'firefox', 'webkit'].includes(browserName));
 const browserType = playwright[browserName];
 await Promise.all(['.', 'workspace.html'].map(async pagePath => {
   const markup = await (await fetch(new URL(pagePath, url))).text();
+  if (pagePath === 'workspace.html') {
+    assert.match(markup, /182 Chess-Publisher v.*? \/ Gacrux 1\.12\.66`/);
+  }
   const assets = [...markup.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="(\.\/[^"?]+\.(?:js|mjs|css))(?:\?v=([a-f0-9]+))?"/g)];
   assert.ok(assets.length >= 2, 'The release HTML must reference its bundled assets.');
   await Promise.all(assets.map(async ([, path, version]) => {
@@ -824,6 +827,8 @@ try {
   await page.waitForFunction(()=>document.querySelector('#cpRoundLogChessResults .cp-log-bad')?.textContent.includes('Attention'));
   await page.evaluate(()=>refreshChessResultsXmlUi());
   await page.waitForFunction(()=>!document.querySelector('#cpRoundLogChessResults')?.textContent.includes('TNR 123456'));
+  assert.equal(await page.evaluate(async () =>
+    (await (await window.cpDesktopWebEngine('/tiebreak-checker/status')).json()).version), '1.12.66');
   await page.locator('#btnGenerateGacrux').click();
   await page.locator('#firstRoundColorModal button').filter({ hasText: 'White' }).click({ timeout: 10000 });
   await page.waitForFunction(() => getCurrentTournament().pairings.liveBoards['1']?.length === 2, undefined, { timeout: 35000 });

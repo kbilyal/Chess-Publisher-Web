@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Gacrux 1.12.66 protected release review (2026-12-21)
+
+Reapplied the December 17 integration to Web main `b42f8e7`. Compared all code and test additions and removals with the reviewed candidate. All 46 upstream package files match `c9b15c1`. BBP 6.0.0, the Desktop pin, the Cloud sync contract and the individual Dutch restriction are unchanged. The one-time Companion check verifies the repository, branch, PR and base and candidate hashes for eleven trees. Local negative controls rejected a different PR, branch, fork, base and altered hashes.
+
+Clean npm installation, lint, build, 26 npm test commands, SYNC Freeze Guard and Companion smoke passed. Architecture passed 34/34. Python 3.11 and 3.12 both passed 11/11 parity fixtures, both historical BBP rejections and 5/5 failure tests. Worker parity, dry run and local HTTP 200, 401 and 403 checks passed. Chrome passed 27 golden tests at each width, 11 simulated tournaments with 1,013,880 comparisons, the 300-player Swiss and 20-player round robin, pairing preview, generated workspace, FIDE cache and PDF/TXT tests. See [production verification](PRODUCTION_PARITY.md).
+
 ## Guest Arbiter review before private deletion (2026-12-21)
 
 On the previous release, any guest invitation or pending result disabled the confirmation button. Files → My Cloud Tournaments now identifies an active invitation and lets the organizer confirm ending Guest Arbiter access with the tournament. The dialog lists pending results by round, board, result and arbiter. The final button explicitly includes their count. Cancel has initial focus, the backup remains optional and the controls stay visible while the review scrolls.
@@ -68,6 +74,20 @@ Web binds conflict review to the displayed tournament and its local and Cloud ID
 Special Prizes defaults to calendar-year youth bands. Organizers can select age on the opening date for U8 through U20. The cutoff stays fixed through the last round. Future births and ambiguous cutoff dates are excluded from youth awards. The same rules apply to standings, starting lists and participant exports. Senior bands are unchanged.
 
 Local checks passed for the generated workspace in Chromium, prize and export fixtures, Cloud conflict routing, lint, build, architecture (34/34), pairing parity (11/11), transactions (14/14), finalization (30/30), FIDE and TRF26. Release status remains unchanged. Native desktop development is discontinued.
+
+## Gacrux 1.12.66 integration (2026-12-17)
+
+The browser used 1.11.65 while a TRF record 182 template and the server identified 1.9.57. The local browser, Node and Python Worker now use Otto Milvang's [1.12.66 release](https://github.com/OttoMilvang/TieBreakServer/tree/c9b15c1bf0417c620fc4cbaa4d52082327319e55). All 46 package files match that Git revision. The browser build checks the Python files against the server copy before applying CP-TB-2026-01 to the separate standings checker. Pairing uses unchanged upstream code. The helpers module imports dateutil at startup, which failed with upstream's NetworkX-only requirements. The browser now bundles verified python-dateutil and six wheels. Node's Python environment and the Worker install python-dateutil as well.
+
+The first parity run failed 6 of 11 fixtures. The direct path treated JSON status 401 as success. The fixture rows put the first opponent in column 94 and used 12 columns per round. The Web fixture loader also left liveBoards empty, exporting zero-point byes for every player. The corrected fixtures use column 92 and a ten-column stride. A result in column 99 completes a round without trailing spaces. Both paths reject upstream errors, stale origins and incorrect rounds.
+
+BBP flagged the historical pairings in fixtures 03 and 11 once the games were visible. The original opponents, colors, results and scores remain in non-dutch-03.trf and non-dutch-11.trf with corrected spacing. Both paths must agree on the new boards and BBP must reject the history in these tests. The positive fixtures use Dutch round 2 boards 4–1 and 2–3. Fixture 03 also uses round 3 boards 5–2 and 7–4 with the corresponding scores. No active tournament was changed.
+
+The beta.34 shell and brand checksums were recomputed after verifying that exactly 17 engine version strings in the legacy HTML and one in the Linux adapter changed. All other bytes match Web main 5ff2fc5. The existing Chess-Results, Hub and SYNC checksums remain unchanged. The desktop source pin stays at a1208488.
+
+A clean candidate copy with npm ci passed lint, build and 24 npm test commands, including architecture 34/34, pairing parity 11/11, failure injection 5/5, TRF, Cloud, FIDE and desktop parity. macOS used BBP built from the official v6.0.0 tag. The Worker tests generated a six-team TRF with four boards and six members per team, rejected that input on the individual Dutch route and matched native rounds 1 and 4. The Worker dry run and local health, authentication and origin checks passed.
+
+Chromium passed all 22 golden cases at desktop and mobile widths. The 11 supported scenarios covered 4,213 games and 1,013,880 comparisons with zero differences. BBP passed 80 checks. Preview, workspace, FIDE cache and PDF/TXT tests passed. One workspace run hit a detached mobile row and the unchanged test passed on rerun. The active SYNC Freeze Guard passed. The [release notes](PRODUCTION_PARITY.md) distinguish this local candidate from production. Handoff remains closed.
 
 ## FIDE tie-break audit candidate (2026-12-10)
 
@@ -272,7 +292,7 @@ The public homepage deploy removes the BETA badges from the WEB Companion and To
 Starting source commit for the latest verified batch: `6aa2deb17d1f555772425226ba04e279dfe5903f`.
 
 ## Completed / verified areas
-- Authoritative Gacrux 1.9.57 integration.
+- Authoritative Gacrux 1.12.66 integration.
 - BBP Pairings 6.0.0 independent checker.
 - Desktop/Web pairing parity: 11/11 fixtures reported PASS.
 - Architecture/process safety: 34/34 reported PASS.
@@ -355,7 +375,7 @@ Starting source commit for the latest verified batch: `6aa2deb17d1f555772425226b
 
 ## Important trust classification
 Authoritative:
-- Gacrux 1.9.57 pairing path.
+- Gacrux 1.12.66 pairing path.
 - BBP 6.0.0 independent Dutch checker.
 - FIDE server-side rating-list repository/service.
 - FIDE synchronization workflow and transactional boundaries.

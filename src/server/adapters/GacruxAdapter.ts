@@ -8,6 +8,8 @@ import { Tournament, BoardPairing, Player } from '../../types';
 import { buildTRFText } from '../../engine/trfParser';
 import { auditStore } from '../auditStore';
 
+const GACRUX_VERSION = '1.12.66';
+
 export interface GacruxAdapterOptions {
   timeoutMs?: number;
   testExecutablePath?: string;
@@ -16,8 +18,8 @@ export interface GacruxAdapterOptions {
 /**
  * GacruxAdapter (Server-Side)
  * 
- * Formal adapter for upstream Gacrux 1.9.57 FIDE Swiss Dutch pairing engine.
- * Upstream: OttoMilvang/TieBreakServer (commit 14a34a2c2f36509b110e4f25d6247f31fc4bf2f5)
+ * Formal adapter for upstream Gacrux 1.12.66 FIDE Swiss Dutch pairing engine.
+ * Upstream: OttoMilvang/TieBreakServer (commit c9b15c1bf0417c620fc4cbaa4d52082327319e55)
  * Executed authoritatively by the Node.js backend server.
  * 
  * SAFETY DIRECTIVES:
@@ -37,9 +39,9 @@ export class GacruxAdapter implements PairingEngineAdapter {
   public readonly name = 'Gacrux Swiss Dutch Engine';
   public readonly authoritative = true;
   public readonly upstreamRepository = 'OttoMilvang/TieBreakServer';
-  public readonly upstreamCommit = '14a34a2c2f36509b110e4f25d6247f31fc4bf2f5';
+  public readonly upstreamCommit = 'c9b15c1bf0417c620fc4cbaa4d52082327319e55';
   
-  private detectedVersion: string | null = null;
+  private verifiedPath: string | null = null;
   private customTestExecutablePath: string | null = null;
   private readonly defaultTimeoutMs: number;
 
@@ -51,7 +53,7 @@ export class GacruxAdapter implements PairingEngineAdapter {
   }
 
   public get version(): string {
-    return this.detectedVersion || '1.9.57';
+    return GACRUX_VERSION;
   }
 
   /**
@@ -61,7 +63,7 @@ export class GacruxAdapter implements PairingEngineAdapter {
    */
   public setCustomExecutablePathForTest(testPath: string | null): void {
     this.customTestExecutablePath = testPath;
-    this.detectedVersion = null;
+    this.verifiedPath = null;
   }
 
   /**
@@ -124,9 +126,10 @@ export class GacruxAdapter implements PairingEngineAdapter {
       if (!candidate) continue;
       if (this.validateExecutablePath(candidate)) {
         const resolved = path.resolve(candidate);
-        // Attempt version detection once if not cached
-        if (!this.detectedVersion) {
-          this.detectedVersion = await this.queryVersionFromBinary(resolved);
+        // A missing dependency or stale override must never be reported as the pinned engine.
+        if (this.verifiedPath !== resolved) {
+          if ((await this.queryVersionFromBinary(resolved)) !== GACRUX_VERSION) return null;
+          this.verifiedPath = resolved;
         }
         return resolved;
       }
@@ -193,13 +196,13 @@ export class GacruxAdapter implements PairingEngineAdapter {
         available: false,
         version: null,
         platform,
-        diagnostic: 'Gacrux executable not found in GACRUX_PATH or standard system locations (/usr/local/bin, /usr/bin, ./bin, ./engine/gacrux).'
+        diagnostic: 'Gacrux 1.12.66 missing, incompatible or unable to start. Check GACRUX_PATH and the Python dependencies.'
       };
     }
 
     return {
       available: true,
-      version: this.detectedVersion || '1.9.57',
+      version: this.version,
       platform,
       diagnostic: `Authoritative Gacrux engine discovered at ${path.basename(binary)}.`
     };
@@ -275,7 +278,7 @@ export class GacruxAdapter implements PairingEngineAdapter {
 
     if (!executable) {
       const err = new Error(
-        'Authoritative Gacrux pairing engine binary (v1.9.57) is not installed or configured on this system. ' +
+        'Authoritative Gacrux pairing engine binary (v1.12.66) is not installed or configured on this system. ' +
         'Refusing to generate unverified pairing for official tournament.'
       );
       (err as any).code = 'AUTHORITATIVE_ENGINE_NOT_CONFIGURED';
@@ -546,9 +549,11 @@ export class GacruxAdapter implements PairingEngineAdapter {
           if (fs.existsSync(outputFilePath)) {
             outputRaw = fs.readFileSync(outputFilePath, 'utf8');
             parsed = this.parseGacruxJsonOutput(outputRaw, tournament, round);
-          } else {
+          } else if (isCustomFixture) {
             outputRaw = stdout;
             parsed = this.parseEngineOutput(stdout, round);
+          } else {
+            throw new Error('missing Gacrux result file');
           }
 
           cleanup();
@@ -646,6 +651,10 @@ export class GacruxAdapter implements PairingEngineAdapter {
       throw new Error(`Gacrux pairing engine error: ${errMsgs}`);
     }
 
+    if (data.status?.code !== 0 || data.origin !== `pairingchecker ver. ${GACRUX_VERSION}` ||
+        data.pairingResult?.round !== round) {
+      throw new Error('Unexpected Gacrux version, status or pairing round');
+    }
     if (!data.pairingResult || !Array.isArray(data.pairingResult.pairs)) {
       throw new Error('Gacrux JSON output missing pairingResult.pairs array');
     }
@@ -716,7 +725,7 @@ export class GacruxAdapter implements PairingEngineAdapter {
       },
       unpairedKeys,
       pabKey,
-      ruleLog: [`Gacrux v1.9.57 authoritative Dutch pairing generated for round ${round}`],
+      ruleLog: [`Gacrux v${this.version} authoritative Dutch pairing generated for round ${round}`],
       executionDurationMs: 0
     };
   }

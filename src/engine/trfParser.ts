@@ -263,7 +263,9 @@ export function parseTRF(text: string): ParsedTrfTournament {
       });
 
       // Parse round pairings from 001 line
-      const slotCount = Math.floor((line.length - 91) / 10);
+      // The first result is column 99. The two spaces before the next
+      // opponent are separators and need not follow the final result.
+      const slotCount = Math.floor((line.length - 89) / 10);
       for (let r = 1; r <= slotCount; r++) {
         const start = 91 + (r - 1) * 10;
         const oppNo = parseInt(line.substring(start, start + 4)) || 0;

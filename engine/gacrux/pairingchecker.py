@@ -13,16 +13,35 @@ import sys
 import time
 
 from collections import defaultdict
-import version
-import pairingdutch
-from helpers import *
-from chessjson import chessjson
-from commonmain import commonmain
-from tiebreak import tiebreak
-from pairing import pairing
-from pairingdutch import pairing_dutch
-from pairingberger import pairing_berger
-#from pairingfideteam import pairing_fideteam
+
+
+if __name__[:7] == "gacrux." or __package__ is not None and __package__ == "gacrux":
+    from gacrux import version
+    from gacrux import pairingdutch
+    from gacrux import helpers
+    from gacrux.chessjson import chessjson
+    from gacrux.commonmain import commonmain
+    from gacrux.tiebreak import tiebreak
+    from gacrux.pairing import pairing
+    from gacrux.pairingdutch import pairing_dutch
+    from gacrux.pairingberger import pairing_berger
+    from gacrux.gacruxexeptions import GacruxNoLegalPairing
+    from gacrux.pairingfideteam import pairing_fideteam
+    from gacrux.trf2json import trf2json
+else:
+    import version
+    import pairingdutch
+    import helpers
+    from chessjson import chessjson
+    from commonmain import commonmain
+    from tiebreak import tiebreak
+    from pairing import pairing
+    from pairingdutch import pairing_dutch
+    from pairingberger import pairing_berger
+    from gacruxexeptions import GacruxNoLegalPairing
+    from pairingfideteam import pairing_fideteam
+    from trf2json import trf2json
+
 
 AHEAD = "  Tournament analysis   "
 PHEAD = "  Checker pairing       "
@@ -42,7 +61,7 @@ class pairingchecker(commonmain):
         -t w | b             # initial color on top ranked player in round 1
         -u [list of illagal pairings]
         -n <no>              # Round to pair, default next round, or all rounds in check mode
-        -m <method>          # dutch | berger
+        -m <method>          # dutch | berger | fideteam[-typea | -typeb | -nocolor]
         -c                   # check mode, look if tournament pairing is correct
         -a                   # Analysis and show tournament pairing
         -p                   # Dhow the correct pairing of next round (or another round with -n)
@@ -137,13 +156,16 @@ class pairingchecker(commonmain):
         self.method = {
             "dutch": pairing_dutch,
             "berger": pairing_berger,
-            #"fideteam": pairing_fideteam
+            "fideteam": pairing_fideteam
         }
 
     def read_command_line(self):
         self.parser.add_argument("-a", "--analysis", required=False, action="count", default=0, help="Analysis pairing")
         self.parser.add_argument("-p", "--pairing", required=False, action="count", default=0, help="Do pairing")
-        self.parser.add_argument("-m", "--method", required=False, nargs="*", default=[], help="dutch | berger")
+        self.parser.add_argument(
+            "-m", "--method", required=False, nargs="*", default=[],
+            help="dutch | berger | fideteam[-typea | -typeb | -nocolor]",
+        )
         self.parser.add_argument("-t", "--top-color", required=False, default=" ", help="Color on top board")
         self.parser.add_argument("-K", "--maxmeets", required=False, default="0", help="The maximum number of meets")
         self.parser.add_argument("-u", "--unpaired", required=False, nargs="*", default=[])
@@ -196,8 +218,8 @@ class pairingchecker(commonmain):
             alen = len(AHEAD) if len(a) > 0 else 0
             maxlen = len(AHEAD) - 1
             while len(p) or len(a):
-                (ppart, p) = spilt_my_line(p, maxlen, ",")
-                (apart, a) = spilt_my_line(a, maxlen, ",")
+                (ppart, p) = helpers.split_my_line(p, maxlen, ",")
+                (apart, a) = helpers.split_my_line(a, maxlen, ",")
                 line = label + format("  " + ppart, "<" + str(maxlen + 1)) + format("  " + apart, "<" + str(maxlen + 1))
                 label = "     "
                 lines.append(line)
@@ -339,8 +361,8 @@ class pairingchecker(commonmain):
                 line = "Pairs    :    Pairing      BSN        Analysis      BSN    "
                 lines.append(line)
                 for pno in range(max(len(ppairs), len(apairs))):
-                    pp = format_pair(ppairs[pno], pcomp, bsn, sno) if pno < len(ppairs) else ""
-                    ap = format_pair(apairs[pno], acomp, bsn, sno) if pno < len(apairs) else ""
+                    pp = helpers.format_pair(ppairs[pno], pcomp, bsn, sno) if pno < len(ppairs) else ""
+                    ap = helpers.format_pair(apairs[pno], acomp, bsn, sno) if pno < len(apairs) else ""
                     arrow = "       <=======  " if eq else ""
                     eq = eq and (pp == ap)
                     arrow = arrow if not eq else ""
@@ -352,8 +374,8 @@ class pairingchecker(commonmain):
                     lines.append(line)
                 line = "Down     :"
                 for pno in range(max(len(pdown), len(adown))):
-                    pp = format_down(pdown[pno], pcomp, bsn) if pno < len(pdown) else ""
-                    ap = format_down(adown[pno], acomp, bsn) if pno < len(adown) else ""
+                    pp = helpers.format_down(pdown[pno], pcomp, bsn) if pno < len(pdown) else ""
+                    ap = helpers.format_down(adown[pno], acomp, bsn) if pno < len(adown) else ""
                     eq = eq and (pp == ap)
                     line += f"{pp:>24}" + f"{ap:>24}"
                     lines.append(line)
@@ -388,6 +410,34 @@ class pairingchecker(commonmain):
         # if not eq: breakpoint()
         return eq
 
+    def write_trf_file(self, result, tournamentno, verbose):
+        trf = trf2json()
+        event = self.chj.chessjson["event"]
+        tournament = self.chj.get_tournament(self.tournamentno)
+        if "pairs" in result and result["pairs"] is not None and len(result["pairs"]) > 0:
+            # update game list with new pairing
+            tournament["currentRound"] = result["round"]
+            for (w, b) in result["pairs"]:
+                white = {"cid": w, "result": "A" if b > 0 else "P"}
+                black = {"cid": b, "result": "A"} if b > 0 else None
+                tournament["gameList"].append({"round": result["round"], "played": True, "white": white, "black": black})
+
+            # update game scores
+            competitors = {comp["cid"]: comp for comp in tournament["competitors"]}
+            scoresystem = self.chj.get_parameter(tournament, "scoreSystem", default={})        
+            for game in [game for game in tournament["gameList"] if game["round"] == result["round"]]:
+                for color in ["white", "black"]:
+                    if game[color] is not None and game[color]["cid"] > 0:
+                        gamepoints = scoresystem["game"][game[color]["result"]]
+                        while isinstance(gamepoints, str) and gamepoints in scoresystem["game"]:
+                            gamepoints = scoresystem["game"][gamepoints]
+                        competitors[game[color]["cid"]]["gamePoints"] += gamepoints
+
+        data = trf.output_file(self.chj.chessjson["event"], tournamentno, verbose)
+        return data
+
+
+
     def compute_pairs(self, pairing):
         # pairing = analysis if pairing is None or len(pairing) == 0 else pairing
         pairs = []
@@ -400,8 +450,10 @@ class pairingchecker(commonmain):
 
     def compute_pairing(self, chessfile, pairingengine, params):
         # print('PARAMS', params)
+        chessfile = self.chj
         self.pairingengine = pairingengine
         analysis = pairing = []
+        complete = True
         acompetitors = pcompetitors = {}
         if self.doanalysis or (self.docheck and not self.doanalysis and not self.dopairing):
             analysis = pairingengine.compute_pairing(True, self.doanalysis)
@@ -412,7 +464,11 @@ class pairingchecker(commonmain):
             )
 
         if self.dopairing or (self.docheck and not self.doanalysis and not self.dopairing):
-            pairing = pairingengine.compute_pairing(False, self.dopairing)
+            try:
+                pairing = pairingengine.compute_pairing(False, self.dopairing)
+            except GacruxNoLegalPairing:
+                # No prescribed round; the declared analysis above still applies.
+                complete = False
             pcompetitors = sorted(
                 #[{key: value for (key, value) in c.items() if key != "opp"} for c in pairingengine.crosstable.crosstable],
                 pairingengine.crosstable.competitors,
@@ -424,10 +480,13 @@ class pairingchecker(commonmain):
             "current": self.compute_pairs(analysis),
         }
         if self.docheck:
-            result["check"] = result["pairs"] == result["current"]
+            result["check"] = complete and result["pairs"] == result["current"]
             result["pairing"] = pairing
             result["analysis"] = analysis
-            result["competitors"] = pcompetitors if len(pcompetitors) >= len(acompetitors) else acompetitors
+            competitors = pcompetitors if len(pcompetitors) >= len(acompetitors) else acompetitors
+            # The BLOB (cid n+1) is an internal node for all players below the score level; leave it out
+            blob = getattr(pairingengine.crosstable, "BLOB", None)
+            result["competitors"] = [c for c in competitors if c["cid"] != blob]
             result["level2score"] = pairingengine.crosstable.level2score,
  
         # chessfile.chessjson["status"]["code"] = 1
@@ -466,23 +525,24 @@ class pairingchecker(commonmain):
                 pairs.append((a, b))
                 players.add(a)
                 players.add(b)
-            affected = [pair for pair in tournament["gameList"] if pair["round"] == currentround and (pair["white"] in players or pair["black"] in players)]
+            cid = self.chj.get_result_cid
+            affected = [pair for pair in tournament["gameList"] if pair["round"] == currentround and (cid(pair, "white") in players or cid(pair, "black") in players)]
             oplayers = set()
             for pair in affected:
-                oplayers.add(pair["white"])
-                oplayers.add(pair["black"]) 
+                oplayers.add(cid(pair, "white"))
+                oplayers.add(cid(pair, "black"))
             if players != oplayers:
                 errtxt = "Illegal exchange format: " + str(players) + " != " + str(oplayers)
                 raise
             for i, pair in enumerate(affected):
-                pair["white"] = pairs[i][0]
-                pair["black"] = pairs[i][1]
+                pair["white"]["cid"] = pairs[i][0]
+                pair["black"]["cid"] = pairs[i][1]
         except:
             self.error(410, errtxt)
 
     def do_checker(self):
         params = self.params
-        chessfile = self.chessfile
+        chessfile = self.chj
         if params["check"]:
             chessfile.result = {
                 "rules": "", 
@@ -498,8 +558,17 @@ class pairingchecker(commonmain):
         if chessfile.get_status() == 0:
             if self.tournamentno > 0:
                 tournament = chessfile.get_tournament(self.tournamentno)
+                # Online use (chessserver on a public web server) has a size limit
+                limit = params.get("max_competitors", 0)
+                ncompetitors = len(tournament["competitors"])
+                if limit and ncompetitors > limit:
+                    self.error(506, "The online pairing checker is limited to " + str(limit)
+                               + " players or teams, and this tournament has " + str(ncompetitors) + ".")
+                    self.error(506, "To check it, install Gacrux on your own computer with 'pip install gacrux',"
+                               + " run 'python -m gacrux.webserver' and open http://localhost:6464/ in a browser.")
+                    return
                 currentround = tournament["currentRound"]
-                numrounds = tournament["numRounds"]
+                numrounds = self.chj.get_numrounds(tournament)
                 firstround = lastround = params.get("current_round", -1)
                 if len(self.params["exchange"]):
                     self.add_exchanges(tournament, firstround, self.params["exchange"])
@@ -516,11 +585,12 @@ class pairingchecker(commonmain):
                         lastround = currentround
                 if lastround > numrounds:
                     self.error(504, "Number of rounds = " + str(numrounds) + ", can't pair round " + str(lastround))
-                pairingSystems = list(set(tournament["pairingSystem"]) & set(self.method))
-                if len(pairingSystems) != 1:
-                    self.error(510, "Method '" + "-".join(tournament["pairingSystem"]) + "' not implemented")
+                pairingfromfile = self.chj.get_parameter(tournament, "pairingSystem", default=[])                    
+                pairingsystems = list(set(pairingfromfile) & set(self.method))
+                if len(pairingsystems) != 1:
+                    self.error(510, "Method '" + "-".join(pairingfromfile) + "' not implemented")
                     #self.error(504, "Number of rounds = " + str(numrounds) + ", can't pair round " + str(lastround))
-                pairingSystem = pairingSystems[0]
+                pairingsystem = pairingsystems[0]
                 if "experimental" in params and "fakerank" in params["experimental"]:
                     fwd = [0]*(len(tournament["competitors"])+1)
                     inv = [0]*(len(tournament["competitors"])+1)
@@ -529,12 +599,12 @@ class pairingchecker(commonmain):
                         inv[c["rank"]] = c["cid"]
                     self.fakerank(tournament, fwd, [])
                 for rnd in range(firstround, min(numrounds, lastround) + 1):
-                    unpaired = [parse_int(u) for u in params.get("unpaired", [])]
+                    unpaired = [helpers.parse_int(u) for u in params.get("unpaired", [])]
                     if len(unpaired) > 0:
                         for c in tournament["competitors"]:
                             if c["cid"] in unpaired:
                                 c["present"] = False
-                    pairingEngine = self.method[pairingSystem]
+                    pairingEngine = self.method[pairingsystem]
                     cpairing = pairingEngine(tournament, rnd, params)
                     chessfile.result["rules"] = cpairing.rules
                     result = self.compute_pairing(chessfile, cpairing, params)
@@ -546,16 +616,22 @@ class pairingchecker(commonmain):
 
     def apply_result(self):
         params = self.params
-        chessfile = self.chessfile
+        chessfile = self.chj
         if chessfile.get_status() == 0:
             if params["check"]:
                 ok = all([rndpairing["check"] for rndpairing in chessfile.result["roundpairing"]])
-                ok = ok or (self.dopairing > 0 ^ self. doanalysis > 0)
+                # -a computes the declared pairing and -p the engine's own, so exactly one
+                # of them asks for one side of the comparison and leaves the other empty.
+                # There is then no difference to find, and the verdict is suppressed rather
+                # than reported as a mismatch. write_text_file decides whether to print its
+                # "Check:" line from the same test, written the same way, in the opposite
+                # sense.
+                ok = ok or ((self.dopairing > 0) != (self.doanalysis > 0))
                 chessfile.result["check"] = ok
                 self.resultjson["status"]["code"] = 0 if ok else 1
             else: 
                 pairs = "pairs" if self.dopairing else "current"
-                ok = len(chessfile.result) != 1 or len(chessfile.result["roundpairing"][0][pairs]) > 0
+                ok = len(chessfile.result["roundpairing"][0][pairs]) > 0
                 self.resultjson["status"]["code"] = 0 if ok else 2  
                 chessfile.result["pairs"] =  chessfile.result["roundpairing"][0][pairs]
                 chessfile.result["round"] =  chessfile.result["roundpairing"][0]["round"]

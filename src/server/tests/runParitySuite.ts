@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -129,7 +130,7 @@ function buildTournamentFromTrf(meta: FixtureMeta): Tournament {
       round: String(meta.roundToPair),
       results: '0',
       showScheduleOnPrint: false,
-      liveBoards: {},
+      liveBoards: Object.fromEntries(rounds.map(({ round, boards }) => [round, boards])),
       finalStandingsPromptedRound: 0,
       rounds,
       engine: {
@@ -230,7 +231,7 @@ function runDesktopGacrux(trfFilePath: string, meta: FixtureMeta): {
       success: false,
       boards: [],
       unpairedNos: [],
-      version: '1.9.57',
+      version: '1.12.66',
       error: (res.stderr || res.stdout || 'Gacrux failed').trim()
     };
   }
@@ -242,7 +243,12 @@ function runDesktopGacrux(trfFilePath: string, meta: FixtureMeta): {
   const boards: { board: number; whiteNo: number; blackNo: number }[] = [];
   let pabNo: number | null = null;
 
-  const pairs = data.pairingResult?.pairs || [];
+  if (data.status?.code !== 0 || data.origin !== 'pairingchecker ver. 1.12.66' ||
+      data.pairingResult?.round !== meta.roundToPair || !Array.isArray(data.pairingResult.pairs) ||
+      !data.pairingResult.pairs.length) {
+    throw new Error(`${meta.id}: invalid direct Gacrux result: ${JSON.stringify(data.status)}`);
+  }
+  const pairs = data.pairingResult.pairs;
   let bIdx = 1;
   for (const pair of pairs) {
     const w = Number(pair[0]);
@@ -276,22 +282,63 @@ function runDesktopGacrux(trfFilePath: string, meta: FixtureMeta): {
     boards,
     pabNo,
     unpairedNos,
-    version: '1.9.57'
+    version: '1.12.66'
   };
 }
 
 async function runParitySuite() {
   console.log('='.repeat(80));
   console.log('PHASE 5 — CHESS-PUBLISHER DESKTOP PARITY & REAL TOURNAMENT GATE');
-  console.log('Authoritative Engines: Gacrux 1.9.57 (Generator) + BBP 6.0.0 (Independent Checker)');
+  console.log('Authoritative Engines: Gacrux 1.12.66 (Generator) + BBP 6.0.0 (Independent Checker)');
   console.log('='.repeat(80));
 
   writeFixtureFiles();
-  console.log(`[Setup] Exported ${FIXTURES.length} real fixtures from Chess-Publisher v1.05.00 Stable to ${FIXTURES_DIR}\n`);
+  console.log(`[Setup] Exported ${FIXTURES.length} parity fixtures based on Chess-Publisher v1.05.00 Stable to ${FIXTURES_DIR}\n`);
 
   const gacruxAdapter = new GacruxAdapter();
   const checkerAdapter = new IndependentPairingCheckerAdapter();
   const results: FixtureParityResult[] = [];
+
+  const sample = buildTournamentFromTrf(FIXTURES[0]);
+  const valid = { origin: 'pairingchecker ver. 1.12.66', status: { code: 0 }, pairingResult: { round: 1, pairs: [[1, 5]] } };
+  for (const response of [
+    { ...valid, origin: 'pairingchecker ver. 1.9.57' },
+    { ...valid, pairingResult: { ...valid.pairingResult, round: 2 } },
+    { ...valid, status: { code: 401, error: ['misaligned data'] } },
+  ]) {
+    assert.throws(() => gacruxAdapter.parseGacruxJsonOutput(JSON.stringify(response), sample, 1),
+      /Unexpected Gacrux|misaligned data/);
+  }
+
+  // Even a zero exit and plausible stdout cannot replace the official result file.
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'gacrux-no-result-'));
+  try {
+    const script = path.join(temp, 'pairingchecker.py');
+    fs.writeFileSync(script, `print('{"boards":[{"white":"p-1","black":"p-5"}]}')\n`);
+    const missingFile = new GacruxAdapter({ testExecutablePath: script });
+    await assert.rejects(missingFile.generatePairing(sample, 1),
+      { code: 'ENGINE_OUTPUT_PARSE_ERROR', message: /missing Gacrux result file/ });
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+
+  // These historical exports contain non-Dutch pairings before the target
+  // round. Keep comparing both real engines and require BBP to catch them.
+  for (const number of ['03', '11']) {
+    const file = path.join(FIXTURES_DIR, `non-dutch-${number}.trf`);
+    const original = FIXTURES.find(f => f.id.startsWith(`fixture-${number}-`))!;
+    const fix = { ...original, trfContent: fs.readFileSync(file, 'utf8') };
+    const tournament = buildTournamentFromTrf(fix);
+    const direct = runDesktopGacrux(file, fix);
+    assert.ok(direct.success, direct.error);
+    const draft = await gacruxAdapter.generatePairing(tournament, fix.roundToPair, { initialTopColor: 'w' });
+    assert.deepEqual(draft.boards.map(b => [b.whiteKey, b.blackKey]),
+      direct.boards.map(b => [`p-${b.whiteNo}`, `p-${b.blackNo}`]));
+    const checked = await checkerAdapter.check(tournament, draft.boards, fix.roundToPair);
+    assert.equal(checked.passed, false);
+    assert.ok(checked.violations.some(v => v.code === 'FIDE_DUTCH_PAIRING_DEVIATION'));
+    console.log(`BBP correctly rejected non-Dutch history ${number}`);
+  }
 
   for (const fix of FIXTURES) {
     console.log(`\n--- Running Fixture: ${fix.name} (Round ${fix.roundToPair}) ---`);
@@ -302,7 +349,7 @@ async function runParitySuite() {
     // Path A: Desktop / Validated Gacrux Path
     const desktopResult = runDesktopGacrux(trfPath, fix);
 
-    // Path B: Web Gacrux 1.9.57 Path
+    // Path B: Web Gacrux 1.12.66 Path
     let webBoards: BoardPairing[] = [];
     let webPabNo: number | null = null;
     let webUnpairedNos: number[] = [];
@@ -331,6 +378,7 @@ async function runParitySuite() {
     } catch (err: any) {
       webSuccess = false;
       webError = err.message || String(err);
+      console.error(webError);
     }
 
     // Path C: Independent Pairing Checker (BBP 6.0.0)
@@ -422,7 +470,7 @@ async function runParitySuite() {
       bbpStatus: bbpResult.status,
       bbpPassed: bbpResult.passed,
       overallStatus,
-      engineVersion: 'Gacrux 1.9.57',
+      engineVersion: 'Gacrux 1.12.66',
       pabDesktop: desktopResult.pabNo,
       pabWeb: webPabNo,
       unpairedDesktop: desktopResult.unpairedNos,
@@ -431,8 +479,8 @@ async function runParitySuite() {
       error: desktopResult.error || webError
     });
 
-    console.log(`Desktop Path : ${desktopResult.success ? 'OK (v1.9.57)' : 'FAILED'}`);
-    console.log(`Web Path     : ${webSuccess ? 'OK (v1.9.57)' : 'FAILED'}`);
+    console.log(`Desktop Path : ${desktopResult.success ? 'OK (v1.12.66)' : 'FAILED'}`);
+    console.log(`Web Path     : ${webSuccess ? 'OK (v1.12.66)' : 'FAILED'}`);
     console.log(`BBP Checker  : ${bbpResult.status} (Passed: ${bbpResult.passed})`);
     console.log(`Parity Match : ${semanticMatch ? '100% IDENTICAL' : 'MISMATCH'}`);
     console.log(`Status       : ${overallStatus}`);
@@ -517,7 +565,7 @@ async function runParitySuite() {
       gacruxSuccess: true,
       bbpStatus: 'FAIL',
       bbpPassed: false, // Independent checker rejected this!
-      engineMetadata: { id: 'gacrux-authoritative', name: 'Gacrux', version: '1.9.57', authoritative: true },
+      engineMetadata: { id: 'gacrux-authoritative', name: 'Gacrux', version: '1.12.66', authoritative: true },
       ruleLog: ['Deviated pairing test'],
       createdAt: new Date().toISOString()
     });
@@ -551,7 +599,7 @@ async function runParitySuite() {
       gacruxSuccess: true,
       bbpStatus: 'PASS',
       bbpPassed: true,
-      engineMetadata: { id: 'gacrux-authoritative', name: 'Gacrux', version: '1.9.57', authoritative: true },
+      engineMetadata: { id: 'gacrux-authoritative', name: 'Gacrux', version: '1.12.66', authoritative: true },
       ruleLog: ['Clean FIDE Dutch draft'],
       createdAt: new Date().toISOString()
     });
@@ -596,7 +644,7 @@ async function runParitySuite() {
     const nameCol = r.fixtureName.slice(0, 33).padEnd(35);
     const deskCol = (r.desktopExecutionOk ? 'PASS' : 'FAIL').padEnd(10);
     const webCol = (r.webExecutionOk ? 'PASS' : 'FAIL').padEnd(8);
-    const gacCol = 'v1.9.57'.padEnd(12);
+    const gacCol = 'v1.12.66'.padEnd(12);
     const bbpCol = (r.bbpStatus === 'PASS' ? 'PASS' : r.bbpStatus).padEnd(10);
     const resCol = r.overallStatus;
 
