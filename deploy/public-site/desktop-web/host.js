@@ -752,12 +752,54 @@
       }
       return result.snapshot;
     }
-    async function checkGuestAccess() {
+    // The existing private delete endpoint removes this tournament's guest
+    // grant, sessions and submissions together. Never revoke or acknowledge
+    // anything during preview, cancellation or a failed revision check.
+    async function readGuestReview() {
       const guest = await read('/arbiter-access');
-      if (guest.tournamentId !== id || guest.grant !== null || guest.pendingResults !== 0) {
-        throw new Error('Review any pending results and revoke Guest Arbiter access before deleting.');
+      const count = guest.pendingResults;
+      if (guest.tournamentId !== id || !Number.isSafeInteger(count) || count < 0 ||
+          (guest.grant !== null && (typeof guest.grant?.id !== 'string' || !guest.grant.id.trim()))) {
+        throw new Error('Could not verify Guest Arbiter access. Refresh the list.');
       }
+      const results = count ? (await read('/arbiter-results')).results : [];
+      const ids = new Set();
+      if (!Array.isArray(results) || results.length !== count || results.some(item => {
+        if (item?.tournamentId !== id || !Number.isSafeInteger(item.round) || item.round < 1 ||
+            !Number.isSafeInteger(item.board) || item.board < 1 ||
+            ![item.id, item.updatedAt, item.result].every(value => typeof value === 'string' && value.trim()) ||
+            ids.has(item.id)) return true;
+        ids.add(item.id);
+        return false;
+      })) {
+        throw new Error('Could not verify every pending guest result. Refresh the list and review again.');
+      }
+      // Submissions can be replaced without a change to the result count.
+      const signature = JSON.stringify([guest.grant?.id, results.map(item => [
+        item.id, item.updatedAt, item.round, item.board, item.whiteKey, item.blackKey,
+        item.result, item.sessionId, item.arbiterName
+      ])]);
+      return { hasGrant: Boolean(guest.grant), results, signature };
     }
+    function showGuestReview({ hasGrant, results }) {
+      const notice = hasGrant ? 'Deleting this tournament will end Guest Arbiter access for all its devices.' : '';
+      if (!results.length) {
+        if (hasGrant) confirm.textContent = 'Delete and end guest access';
+        return notice;
+      }
+      const count = results.length;
+      const label = count + ' pending guest result' + (count === 1 ? '' : 's');
+      const list = find('.guest-results');
+      for (const item of results) {
+        const score = item.result === '-' ? 'Clear result' : item.result;
+        const by = item.arbiterName ? ' · ' + item.arbiterName : '';
+        list.append(makeEl('li', '', 'Round ' + item.round + ' · Board ' + item.board + ' · ' + score + by));
+      }
+      list.hidden = false;
+      confirm.textContent = 'Delete tournament and ' + count + (count === 1 ? ' result' : ' results');
+      return [notice, label + ' will also be deleted. Cancel if you want to keep them.'].filter(Boolean).join(' ');
+    }
+    let reviewedGuestState;
     function stop(message) {
       finished = true;
       download.disabled = confirm.disabled = true;
@@ -805,10 +847,11 @@
         }
       };
       try {
-        await checkGuestAccess();
+        reviewedGuestState = await readGuestReview();
         checkSelection();
         const reason = window.cpWebCloudDeleteBlock(id, localKey);
-        status.textContent = reason || '';
+        const notice = showGuestReview(reviewedGuestState);
+        status.textContent = [reason, notice].filter(Boolean).join(' ');
         confirm.disabled = Boolean(reason);
       } catch (error) {
         status.textContent = error.message || 'Deletion is unavailable. Refresh the list.';
@@ -818,7 +861,7 @@
       return;
     }
     confirm.onclick = async () => {
-      if (finished || committing || confirm.disabled) return;
+      if (finished || committing || confirm.disabled || !reviewedGuestState) return;
       committing = true;
       download.disabled = confirm.disabled = cancel.disabled = true;
       status.textContent = 'Rechecking the saved revision…';
@@ -827,8 +870,11 @@
       try {
         await window.cpWebRunCloudExclusive(async () => {
           checkSelection();
-          await Promise.all([checkRemote(''), checkGuestAccess()]);
+          const [, currentGuestState] = await Promise.all([checkRemote(''), readGuestReview()]);
           checkSelection();
+          if (currentGuestState.signature !== reviewedGuestState.signature) {
+            throw new Error('Guest access or pending results changed. Close and review the tournament again.');
+          }
           const reason = window.cpWebCloudDeleteBlock(id, localKey);
           if (reason) throw new Error(reason);
           status.textContent = 'Deleting the private Cloud tournament…';

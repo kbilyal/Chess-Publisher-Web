@@ -10,9 +10,9 @@
 - Keep `npm run test:standings-export` (6/6), the half-point/ASCII-decimal/chunking/tied-8/Safari-fallback checks in `deploy/public-site/desktop-web/pdf-export-smoke.mjs`, and the `=` shared-rank assertions in `tests/tiebreak-audit/golden.mjs` and `simulate.mjs`.
 - Spot-check Save-as-PDF on physical macOS Safari and iOS/iPadOS Safari against the live `/app/` workspace after deployment, confirming no crashes, clean dialog restore, exact `0.5..6.5` half-point scores, ASCII `.` tie-breaks, explicit `=` shared ranks, and full tied cutoff listings in Special Prizes.
 
-## Private Cloud deletion (2026-12-20)
+## Private Cloud deletion (2026-12-21)
 
-Keep the isolated deletion and recovery fixture in the generated workspace smoke and the identity checks in tests/ui/web-storage-outage-backoff.test.mjs. Use disposable data only. Preserve default cancellation, explicit confirmation without typing, optional backup, revision checks and separate public and private actions.
+Keep the isolated deletion and recovery fixture in the generated workspace smoke and the identity checks in tests/ui/web-storage-outage-backoff.test.mjs. Use disposable data only. Check the pending guest list, grant rotation, changed scores, active record guard and visible confirmation button on short PC screens. Preserve default cancellation, explicit confirmation without typing, optional backup, revision checks and separate public and private actions.
 
 ## Higher youth prizes (2026-12-20)
 

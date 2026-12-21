@@ -159,9 +159,15 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
       }
     }
 
+    const submissions = /^\/api\/v1\/cloud\/tournaments\/([^/]+)\/arbiter-results$/.exec(path);
+    if (submissions && method === 'GET') return reply({ ok: true, results: rows.get(submissions[1])?.pending || [] });
     const arbiterMatch = /^\/api\/v1\/cloud\/tournaments\/([^/]+)\/arbiter-access$/.exec(path);
     if (arbiterMatch) {
-      if (method === 'GET') return reply({ ok: true, tournamentId: arbiterMatch[1], grant: arbiterGrant, sessions: [], pendingResults: 0 });
+      if (method === 'GET') {
+        const row = rows.get(arbiterMatch[1]);
+        return reply({ ok: true, tournamentId: arbiterMatch[1], grant: arbiterGrant, sessions: [],
+          pendingResults: row?.reportedPending ?? row?.pending?.length ?? 0 });
+      }
       if (method === 'POST') {
         arbiterGrant = { id: 'arb-grant:smoke', createdAt: new Date().toISOString(), lastUsedAt: null };
         return reply({ ok: true, tournamentId: arbiterMatch[1], grant: arbiterGrant, sessions: [], pendingResults: 0, accessUrl: 'https://web.chess-publisher.org/?arbiter=arb_smoke_code_1234567890' });
@@ -333,9 +339,49 @@ async function checkCloudDeletion() {
   await open();
   await status.getByText(/Guest Arbiter/).waitFor();
   await saveBackup();
+  assert.ok(await commit.isEnabled(), 'An existing invitation alone must not block permanent deletion');
+  assert.match(await commit.textContent(), /end guest access/i);
+  await snap(page, 'cloud-delete-guest');
+  await cancel();
+  assert.equal(arbiterGrant.id, 'guest');
+  assert.equal(deletes.length, 0);
+  await open();
+  await dialog.locator('.danger:enabled').waitFor();
+  arbiterGrant = { id: 'replacement' };
+  await commit.click();
+  await status.getByText(/guest.*changed/i).waitFor();
+  await cancel();
+  assert.equal(deletes.length, 0);
+  const pending = { id: 'guest-result-1', tournamentId: id, round: 4, board: 12, result: '1 - 0',
+    updatedAt: '2026-12-19T13:02:00Z', arbiterName: 'Test <Guest>' };
+  record.pending = [pending];
+  await open();
+  await status.getByText(/1 pending guest result/).waitFor();
+  assert.match(await dialog.locator('.guest-results').textContent(), /Round 4 · Board 12 · 1 - 0 · Test <Guest>/);
+  assert.equal(await commit.textContent(), 'Delete tournament and 1 result');
+  await snap(page, 'cloud-pending-mobile');
+  await cancel();
+  assert.equal(deletes.length, 0);
+  await open();
+  await dialog.locator('.danger:enabled').waitFor();
+  record.pending = [{ ...pending, result: '0 - 1', updatedAt: '2026-12-19T13:03:00Z' }];
+  await commit.click();
+  await status.getByText(/pending results changed/i).waitFor();
+  await cancel();
+  assert.equal(deletes.length, 0);
+  arbiterGrant = null;
+  record.reportedPending = 2;
+  await open();
+  await status.getByText(/verify every pending/).waitFor();
   assert.ok(await commit.isDisabled());
   await cancel();
-  arbiterGrant = null;
+  delete record.reportedPending;
+  record.pending = [{ ...pending, tournamentId: other }];
+  await open();
+  await status.getByText(/verify every pending/).waitFor();
+  assert.ok(await commit.isDisabled());
+  await cancel();
+  record.pending = [];
   record.snapshot = null;
   await open();
   await status.getByText(/verification failed/).waitFor();
@@ -396,8 +442,23 @@ async function checkCloudDeletion() {
   await page.setViewportSize({ width: 1440, height: 920 });
   await snap(page, 'cloud-list');
   for (mode of ['conflict', 'wrong-receipt', 'success']) {
+    if (mode === 'wrong-receipt') arbiterGrant = { id: 'guest' };
+    if (mode === 'success') record.pending = [pending, { ...pending, id: 'second', board: 13, result: '-' }];
     await review();
-    if (mode === 'success') await commit.click();
+    if (mode === 'success') {
+      assert.equal(await dialog.locator('.guest-results li').count(), 2);
+      assert.match(await status.textContent(), /end Guest Arbiter access.*2 pending guest results/);
+      assert.equal(await commit.textContent(), 'Delete tournament and 2 results');
+      await page.setViewportSize({ width: 1024, height: 480 });
+      const box = await commit.boundingBox();
+      assert.ok(box.y > 0 && box.y + box.height <= 480, 'Keep the confirmation button in view on a short PC window');
+      assert.ok(await commit.evaluate(button => {
+        const r = button.getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === button;
+      }), 'The button must receive the mouse click without scrolling the results');
+      await snap(page, 'cloud-pending-desktop');
+      await commit.click();
+    }
     else await commit.evaluate(button => { button.click(); button.click(); });
     if (mode === 'success') break;
     await status.getByText(/Deletion unconfirmed/).waitFor();
@@ -417,7 +478,8 @@ async function checkCloudDeletion() {
   assert.notEqual(await page.evaluate(() => getCurrentTournament().cloud?.cloudTournamentId), id);
   await page.close();
   rows.clear();
-  console.log('Private Cloud confirmation without typing or download, optional backup, revision guards and recovery passed.');
+  arbiterGrant = null;
+  console.log('Private Cloud deletion, Guest Arbiter access, pending result review, optional backup and recovery passed.');
 }
 
 async function crossBrowserSaveOnly() {

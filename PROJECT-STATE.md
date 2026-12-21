@@ -1,5 +1,13 @@
 # Chess-Publisher Web — Project State
 
+## Guest Arbiter review before private deletion (2026-12-21)
+
+On the previous release, any guest invitation or pending result disabled the confirmation button. Files → My Cloud Tournaments now identifies an active invitation and lets the organizer confirm ending Guest Arbiter access with the tournament. The dialog lists pending results by round, board, result and arbiter. The final button explicitly includes their count. Cancel has initial focus, the backup remains optional and the controls stay visible while the review scrolls.
+
+The organizer-scoped private deletion service removes the selected event, guest links, sessions and submissions together. The client never revokes or acknowledges during preview. It rechecks the grant ID and pending entries immediately before the revision-guarded request. Changed, inconsistent or incomplete lists block deletion. The API returns at most 1,000 pending entries. The guest check is a client preflight and the service enforces the tournament revision. The active event, pending saves and conflicts remain protected.
+
+The isolated browser regression covers invitation cancellation, link rotation, a result replaced without a count change, unavailable and foreign results, explicit deletion with two results and a mouse click at 1024 × 480. A local bundled service check verified that guest access ended only for the selected test event. Baseline Web assets and Companion metadata matched 18a024e on main fa0ca0c. Web Full remained at f7206796.
+
 ## Safari/WebKit strengthening, printing restoration & export dialog footer ergonomics (2026-12-20)
 
 - **Replaced auto-closing Safari print popup & premature dialog reopen (`pdf-export.js`, `pdf-export.css`, `workspace.css`)**: Removed `printViaSafariWindow()` (which stripped CSS and unconditionally closed the tab after ~5.5s, killing Safari's Print / Save as PDF sheet) in favor of synchronous inline `#screenPrintReport` printing on both Safari/WebKit and Chromium/Firefox. Removed the 2.5s `unlockTimer` that reopened `<dialog id="cpPdfDialog">` mid-print; cleanup uses `afterprint`, Safari `focus`/`pointerdown`/`keydown` fallback armed after `600ms`, and a `120s` ceiling. Added native `Cmd+P` (`beforeprint`) support while `#cpPdfDialog` is open, a **Save HTML** (`[data-export-html]`) button backed by self-contained `buildStandalonePrintableHtml(...)` and `openStandalonePrintView(...)` (never auto-closes), `Object.prototype.hasOwnProperty.call`, guarded `fitPaper()` zoom clamping, explicit `@media print` `#appWindow` reset in `workspace.css`, and iOS 16px input auto-zoom prevention (`@supports (-webkit-touch-callout: none)`).
