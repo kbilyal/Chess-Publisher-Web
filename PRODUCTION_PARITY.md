@@ -1,5 +1,9 @@
 # Production Parity Matrix
 
+## Mac organizer sign-in (2026-12-22)
+
+Web main 81b8279 and Web Full f7206796 were checked. Eight live workspace assets matched main, Companion reported ebdbf20 and public deployment 50764896652 succeeded. The isolated Mac page passed five handoff tests, Freeze Guard and its companion checks, lint, build, architecture (34/34), parity, transactions, finalization, FIDE, desktop beta.34, cloud roundtrip, online cloud and Safari tests. The generated workspace passed the pinned TRF and eligibility checks and Chrome FIDE, PDF and full workspace smoke tests. Live Google consent requires a user. Rollback by reverting the isolated page commit.
+
 ## Gacrux 1.12.66 release baseline (2026-12-21)
 
 Public Web main was `b42f8e7` and Web Full was `f7206796`. Eight live workspace assets matched main byte for byte. The deployed browser archive contained 1.11.65. Both the custom and direct Worker health endpoints reported 1.9.57. Companion reported `5c83f55` and its index matched the published SHA-256 `12e482231d34db0b6e658cb38d089967016fd833c47a04ad7f63a24998580c2f`.

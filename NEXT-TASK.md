@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Mac organizer sign-in (2026-12-22)
+
+Verify the deployed /app/mac-sign-in route and the Mac system browser with an organizer account. Check cancellation, the Keychain entry, tournament list and local sign-out. No live credentials are needed in CI.
+
 ## Gacrux 1.12.66 release checks (2026-12-21)
 
 Preserve the Dutch and non-Dutch BBP fixtures, final TRF column checks, isolated CP-TB-2026-01 checker and individual Dutch boundary. Verify the generated and live browser bundle, both Worker endpoints and Companion metadata against the [release baseline](PRODUCTION_PARITY.md). The protected exception applies to this reviewed PR only.

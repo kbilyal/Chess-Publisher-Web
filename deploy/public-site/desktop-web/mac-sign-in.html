@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com; connect-src https://api.chess-publisher.org https://accounts.google.com; frame-src https://accounts.google.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Connect Chess-Publisher for Mac</title>
+<style>
+:root{color-scheme:light dark;font:17px/1.5 system-ui,sans-serif}
+body{margin:0;display:grid;place-items:center;min-height:100vh;background:light-dark(#eef3f8,#111b29)}
+main{margin:1rem;padding:2rem;width:min(24rem,75vw);border-radius:1.5rem;background:Canvas;box-shadow:0 12px 40px #19345216}
+h1{font-size:1.5rem;line-height:1.25}button{background:#1264c2;border:0;border-radius:12px;padding:.8rem 1rem;color:white;font:inherit;cursor:pointer}
+button:disabled{opacity:.6}small{display:block;margin-top:1rem;color:light-dark(#566171,#adb9cc)}
+</style>
+<script type="module" src="./mac-sign-in.mjs"></script>
+</head>
+<body><main>
+<img alt="" width="68" height="68" src="/assets/chess-publisher-icon.png">
+<h1>Connect Chess-Publisher for Mac</h1>
+<p role="status">Preparing Google sign-in…</p>
+<div id="google"></div>
+<button hidden>Connect this Mac</button>
+<small>Only continue if you started sign-in in Chess-Publisher on this Mac. Connecting grants organizer access to your tournaments. Your Mac stores the desktop token in Keychain.</small>
+</main></body></html>

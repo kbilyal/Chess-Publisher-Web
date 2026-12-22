@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Mac organizer sign-in (2026-12-22)
+
+The standalone /app/mac-sign-in page asks for Google sign-in and explicit confirmation before requesting one desktop token for the expected organizer. The browser clears its launch fragment before loading Google. The return to the Mac contains only an encrypted payload. Existing Web login, sync and Worker endpoints are unchanged. Run node --test tests/mac-sign-in.test.mjs to check issuance, failure handling and the callback.
+
 ## Gacrux 1.12.66 protected release review (2026-12-21)
 
 Reapplied the December 17 integration to Web main `b42f8e7`. Compared all code and test additions and removals with the reviewed candidate. All 46 upstream package files match `c9b15c1`. BBP 6.0.0, the Desktop pin, the Cloud sync contract and the individual Dutch restriction are unchanged. The one-time Companion check verifies the repository, branch, PR and base and candidate hashes for eleven trees. Local negative controls rejected a different PR, branch, fork, base and altered hashes.

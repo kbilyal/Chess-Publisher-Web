@@ -6,3 +6,12 @@
   Cache-Control: no-store
 /app/workspace.html
   Cache-Control: no-store
+/app/mac-sign-in
+  Cache-Control: no-store
+  X-Frame-Options: DENY
+/app/mac-sign-in.html
+  Cache-Control: no-store
+  X-Frame-Options: DENY
+/app/mac-sign-in.mjs
+  Cache-Control: no-store
+  X-Frame-Options: DENY
