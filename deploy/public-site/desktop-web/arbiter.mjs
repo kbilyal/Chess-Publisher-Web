@@ -825,6 +825,22 @@ if (window.cpDesktopWebAllowed) {
     'Tournament presets',
     showPresets,
   );
+  const files = byId('fileMenu');
+  function addCommand(anchor, id, label, action) {
+    const command = button(files, '', () => {
+      closeFileMenu();
+      byId('fileMenuRoot').querySelector('.menu-button').focus();
+      action();
+    });
+    command.id = id;
+    el(command, 'span', label);
+    el(command, 'span', '');
+    files.querySelector(anchor).after(command);
+  }
+  addCommand('[onclick^="fileNewTournament"]', 'cpMenuPresets', 'Tournament presets…', showPresets);
+  addCommand('[onclick^="fileImportTournament"]', 'cpMenuSpreadsheet', 'Import from Excel / CSV…', sheetImport);
+  addCommand('[onclick^="fileImportPlayers"]', 'cpMenuReports', 'Spreadsheet reports…', reports);
+
   const importButton = document.querySelector('button[onclick*="tournamentImportFile"]');
   const launch = button(importButton.parentElement, 'Spreadsheet', () => sheetImport());
   launch.title = 'Import spreadsheet (⌘/Ctrl + Shift + I)';

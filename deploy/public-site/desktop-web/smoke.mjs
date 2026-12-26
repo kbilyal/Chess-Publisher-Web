@@ -659,7 +659,19 @@ try {
   await page.locator('#cpMenuGuestArbiterAccess').waitFor({ state: 'attached' });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 920 });
-    for (const [menuId, commandCount] of [['fileMenu', 12], ['pairingsMenu', 13]]) {
+    for (const [label, heading, control] of [
+      ['Tournament presets…', 'Tournament presets', 'Tournament preset'],
+      ['Import from Excel / CSV…', 'Import participants', 'Paste spreadsheet'],
+      ['Spreadsheet reports…', 'Spreadsheet reports', 'List'],
+    ]) {
+      await page.locator('#fileMenuRoot > .menu-button').click();
+      await page.locator('#fileMenu').getByRole('button', { name: label, exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: heading, exact: true });
+      await dialog.getByLabel(control, { exact: true }).waitFor();
+      assert.equal(await page.locator('#fileMenu').isVisible(), false);
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    }
+    for (const [menuId, commandCount] of [['fileMenu', 15], ['pairingsMenu', 13]]) {
       const button = page.locator(`#${menuId}Root > .menu-button`);
       await button.click();
       const menu = page.locator(`#${menuId}`);

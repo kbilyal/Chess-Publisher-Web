@@ -1,5 +1,7 @@
 # Web organizer registration and presets
 
+After creating or opening a tournament, choose Files → Tournament presets…, Files → Import from Excel / CSV… or Files → Spreadsheet reports…. The original Import Players command remains available for other formats.
+
 In Tournament Setup, open Tournament presets to preview a template or saved configuration. Apply only to an empty, unpaired event. Export JSON to move a preset between browser profiles. Storage is scoped to the current organizer and browser. Clearing site data can remove saved presets. Player data and credentials are excluded from the preset format.
 
 In Registration, use Spreadsheet or Import Players. Pick a sheet, review the header and mappings, then validate. Mapping presets describe columns only. Review all warnings, select any updates and confirm. Undo import works in this session until the roster changes or the event is paired or published. Resolve ambiguous identities before importing. Newer rating lists never imply consent to replace tournament ratings.

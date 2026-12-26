@@ -1,5 +1,7 @@
 # Chess-Publisher Web — Project State
 
+The organizer Files menu opens tournament presets, Excel and CSV registration, and spreadsheet reports directly. The original import and export commands remain available. The workspace smoke test checks each dialog at 1440 and 390 pixels.
+
 ## Spreadsheet registration and reusable presets (2026-12-26)
 
 The public organizer now has reviewed spreadsheet registration, undo, mapping and tournament preset libraries, reports and prize ordering. Registration skips hidden views. The production correction ledger, age boundaries and shared-place calculation remain authoritative. See [coverage and timing](docs/ARBITER-IMPORT.md).

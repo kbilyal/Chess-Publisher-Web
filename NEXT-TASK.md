@@ -1,5 +1,7 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+Keep Files menu checks in the desktop and phone browser regression. Continue registration performance and cross-device verification below.
+
 ## Spreadsheet registration and reusable presets (2026-12-26)
 
 Verify real organizer cross-device saves after deployment, profile large roster undo and keep tests/arbiter plus CP_ARBITER_SIM and CP_ARBITER_SCALE in release checks. Continue the existing TRF and tournament parity work.

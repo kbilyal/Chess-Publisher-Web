@@ -1,7 +1,7 @@
 {
   "project": "Chess-Publisher-Web",
   "updated": "2026-12-26",
-  "arbiterImport": "Web organizer registration, preset and report candidate. See docs/ARBITER-IMPORT.md for tests and limits.",
+  "arbiterImport": "Web organizer Files menu opens registration, presets and reports. See docs/ARBITER-IMPORT.md for tests and limits.",
   "historicalCorrectionsWeb": "Local organizer checks and 1000 seeded Swiss fixtures passed. See docs/HISTORICAL-CORRECTIONS.md for coverage and limits.",
   "macOrganizerSignIn": "Isolated page and encrypted return fixtures passed. Live Google consent pending.",
   "webConflictAndYouthCutoff": "Local browser regressions passed. Cloud retries, Pairings TXT and layout checks passed locally. Undeployed.",
