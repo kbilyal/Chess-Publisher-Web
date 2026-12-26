@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { referenceEncounter, referenceStandings } from './reference.mjs';
+import { correctSchedule } from './corrections.mjs';
 import { runGolden } from './golden.mjs';
 
 const {
@@ -33,6 +34,17 @@ const named = [
 const specs = named.map((entry, i) => ({ entry, seed: i + 1 })).filter(({ seed }) =>
   AUDIT_MODE === 'named' || (AUDIT_MODE === 'extreme' && seed === 9) ||
   (AUDIT_MODE === 'supported' && seed !== 9) || (AUDIT_MODE === 'performance' && (seed === 7 || seed === 8)));
+if (AUDIT_MODE === 'correction-regression') {
+  for (const seed of [10063,10424,10748,10792]) {
+    const random = generator(seed);
+    specs.push({seed,entry:['SB-C2 VUR',8+Math.floor(random()*15),3+Math.floor(random()*3),random()*.8]});
+  }
+}
+if (AUDIT_MODE === 'correction-size') {
+  for (const [n,r] of [[20,5],[51,7],[100,9],[201,9],[300,9],[500,11]]) {
+    specs.push({seed:20000+n,entry:['correction',n,r,.33,n===100]});
+  }
+}
 if (AUDIT_MODE === 'requested') specs.push({ seed: 30020, entry: ['requested Swiss', 300, 9] });
 for (let seed = +AUDIT_SEED; seed < +AUDIT_SEED + +AUDIT_COUNT; seed++) {
   const random = generator(seed);
@@ -214,6 +226,7 @@ async function standings(round, players, history, size, seed, stage) {
     for (const [criterion, value] of Object.entries({ score: row.score, adjusted: row.adjusted, ...row.values, contributions: row.contributions })) {
       const current = criterion in row.values ? found.values[criterion] : found[criterion];
       stats.checks++;
+      if (criterion in row.values) stats.tieValues = (stats.tieValues || 0) + 1;
       if (JSON.stringify(value) === JSON.stringify(current)) continue;
       stats.comparisonsFailed++;
       recordFailure(criterion, { title: 'TEST ONLY', seed, round, stage, announcedRounds: size, players, history,
@@ -366,6 +379,11 @@ async function simulate({ entry: [name, count, rounds, draws = .33, accelerated 
       stats.pairingChecks[state] = (stats.pairingChecks[state] || 0) + 1;
       if (state === 'reported') recordFailure('BBP', { title: 'TEST ONLY', seed, round, trf, output, status: result.status, signal: result.signal, error: result.error?.message });
     }
+  }
+  if (AUDIT_MODE.startsWith('correction')) {
+    await correctSchedule(page, history, seed, stats);
+    await standings(rounds, players, history, rounds, seed, 'completed');
+    await standings(rounds, players, history, rounds, seed, 'restored');
   }
   if (AUDIT_MODE === 'requested') {
     const rows = referenceStandings(players, history, rounds);
@@ -623,6 +641,7 @@ async function simulateRoundRobin20() {
       const found=actual.rows.find(x=>x.id===p.id);
       for(const [code,value] of Object.entries({score:p.score,...Object.fromEntries(Object.keys(found.values).map(code=>[code,p.values[code]]))})){
         stats.checks++;
+        if (code !== 'score') stats.tieValues = (stats.tieValues || 0) + 1;
         if((code==='score'?found.score:found.values[code])!==value){
           stats.comparisonsFailed++;
           recordFailure('RR-'+code,{round,stage,player:p.id,expected:value,actual:code==='score'?found.score:found.values[code],players,history});
@@ -672,6 +691,9 @@ try {
   await page.locator('#firstTournamentName').fill('TEST ONLY - standings audit');
   await page.locator('#cpNewTournamentCreateBtn').click();
   await page.locator('#main').waitFor();
+
+  if (AUDIT_MODE === 'engine-corrections') await (await import('./correction-engine.mjs')).engineChecks(page,setup,setRound);
+  if (AUDIT_MODE === 'ui-corrections') await (await import('./correction-ui.mjs')).run(page, setup, setRound);
   if (AUDIT_MODE === 'golden') Object.assign(stats,
     await runGolden(page, { setup, setRound, standings, recordFailure, saveEvidence }));
   for (const spec of specs) {

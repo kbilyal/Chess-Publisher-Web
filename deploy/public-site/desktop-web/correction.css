@@ -1,0 +1,15 @@
+#cpBeta68PreviousRoundCorrectionBtn, #correctionMenu[hidden], #resultCorrection [hidden] {display:none!important}
+#correctionMenu {position:fixed; z-index:99999; box-shadow:0 6px 20px #0003}
+#resultCorrection {margin:auto; padding:0; border:1px solid #8797aa66; border-radius:14px; width:min(480px,95vw); max-height:92dvh; background:Canvas; color:CanvasText; color-scheme:light dark; box-shadow:0 18px 70px #0003}
+#resultCorrection::backdrop {background:#08152866}
+#resultCorrection form {display:flex; flex-direction:column; max-height:90dvh; font-size:14px; line-height:1.45}
+#resultCorrection section {overflow:auto; padding:0 18px; overflow-wrap:anywhere}
+#resultCorrection h3, #resultCorrection footer {padding:14px 18px; margin:0}
+#resultCorrection label {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin:9px 0; color:inherit}
+#resultCorrection :is(input,select) {max-width:100%; min-width:0; width:auto; padding:6px; border:1px solid #8494aa88; border-radius:6px; background:Field; color:FieldText}
+#resultCorrection footer {display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap}
+#resultCorrection output {padding:0 18px; color:light-dark(#a32c21,#ffaca4)}
+#scorePreview,#reviewBlock {white-space:pre-line; padding:10px; border-radius:8px; background:#4387c518}
+#reviewBlock {background:#efac2821}
+#resultCorrection button:disabled {opacity:.55}
+#pairings .cp-ws-strip-left {flex-wrap:wrap}

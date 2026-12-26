@@ -11,6 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "refresh:fide": "tsx scripts/refresh-fide-rating-list.ts",
+    "test:corrections": "node --test tests/corrections.test.mjs",
     "test:arch": "tsx src/server/tests/runArchitectureTests.ts",
     "test:parity": "tsx src/server/tests/runParitySuite.ts",
     "test:transactions": "tsx src/server/tests/runTransactionTests.ts",

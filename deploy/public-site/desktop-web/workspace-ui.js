@@ -217,7 +217,7 @@
     const editState = byId('roundEditState');
     const syncBtn = byId('syncRegistrationsBtn');
     stripLeft.appendChild(roundLbl);
-    [roundSel, syncState, editState, syncBtn].forEach(el => el && stripLeft.appendChild(el));
+    [roundSel, syncState, editState, syncBtn, ...['correctGame','correctionTimes','correctionHistory','correctionReturn'].map(byId)].forEach(el => el && stripLeft.appendChild(el));
 
     const stripRight = make('div', 'cp-ws-strip-right');
     stripRight.appendChild(make('span', 'cp-ws-hotkey-pill', '⌨ 1: 1-0 · 2: ½-½ · 3: 0-1'));
