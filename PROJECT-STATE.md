@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Spreadsheet registration and reusable presets (2026-12-26)
+
+The public organizer now has reviewed spreadsheet registration, undo, mapping and tournament preset libraries, reports and prize ordering. Registration skips hidden views. The production correction ledger, age boundaries and shared-place calculation remain authoritative. See [coverage and timing](docs/ARBITER-IMPORT.md).
+
 ## Historical result corrections on Web (2026-12-26)
 
 The [Web correction report](docs/HISTORICAL-CORRECTIONS.md) covers the protected result lock, fixed-history verification, separate rating view and the Article 16.5 equality defect. Local checks included 1,000 seeded Swiss events, six size fixtures, four Berger schedules, organizer UI and TRF16/26 downloads. The desktop source, Gacrux, BBP and sync contract remain pinned. No automatic external publication.

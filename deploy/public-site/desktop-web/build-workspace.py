@@ -3828,6 +3828,48 @@ html = replace_once(html, '      const req=buildTrf26ExchangeRequest(trf,round);
 for asset in ('corrections.js', 'correction-ui.js', 'correction.css'):
     (output / asset).write_bytes(Path(__file__).with_name(asset).read_bytes())
 
+# Default sequence restoration calls setSequence, which also renders the summary.
+# Avoid restoring twice and recursing until the browser stack is exhausted.
+html = replace_once(html, 'refreshSequenceSummary(t);return next.slice();',
+    'refreshSequenceSummary(t,true);return next.slice();')
+html = replace_once(html, 'function refreshSequenceSummary(t=currentTournament()){\n  try{restoreSequenceFromShadow(t,{persist:false});',
+    'function refreshSequenceSummary(t=currentTournament(),restored=false){\n  try{if(!restored)restoreSequenceFromShadow(t,{persist:false});')
+html = replace_once(html, '<div id="specialPrizeRatingChoices" class="special-prize-ratings"></div>',
+    '<div id="specialPrizeRatingChoices" class="special-prize-ratings"></div><button id="arbPrizeRules" type="button">Prize priority and local categories</button>')
+
+# Emit leaves before importers so updated worker and library code cannot be
+# paired with a cached planner from a previous workspace build.
+dependencies = ["xlsx.mjs"]
+for module in ("spreadsheet.mjs", "reports.mjs", "prizes.mjs", "presets.mjs", "sheet-worker.mjs", "arbiter.mjs", "arbiter.css"):
+    source = Path(__file__).with_name(module).read_text(encoding="utf-8")
+    for dependency in dependencies:
+        reference = f"'./{dependency}'"
+        if reference in source:
+            source = source.replace(reference, f"'./{dependency}{asset_version(dependency)}'")
+    (output / module).write_text(source, encoding="utf-8")
+    dependencies.append(module)
+html = html.replace('accept=".xlsx,.csv,.xml', 'accept=".xlsx,.xls,.csv,.tsv,.xml')
+
+# Keep the production shared-place calculation and unresolved cutoff notices.
+html = replace_once(html, 'function calculateSpecialPrizeGroups(st=calculateFinalStandings()){\n  const config=getSpecialPrizeConfig();',
+    'function calculateSpecialPrizeGroups(st=calculateFinalStandings(),config=getSpecialPrizeConfig()){')
+html = replace_once(html, '  const tieList=Array.isArray(st.tieList)?st.tieList:[];\n  return {year:specialPrizeYear(),places,tieList,groups:groups.map(group=>{\n    const eligible=rankedPlayers.filter(group.test);',
+    """  const tieList=Array.isArray(st.tieList)?st.tieList:[];
+  const custom=config.exclusive||config.reserve||config.local?.length||config.priority?.length;
+  const ordered=custom?window.cpPrizeGroups(config,specialPrizeAgeCategories(config)):groups;
+  const claimed=new Set();
+  return {year:specialPrizeYear(),places,tieList,groups:ordered.map(group=>{
+    const eligible=rankedPlayers.filter((player,i)=>i>=(config.reserve||0)&&!claimed.has(player.key)&&
+      group.test(group.kind==="local"?(registeredByKey.get(player.key)||player):player));""")
+html = replace_once(html, '    const cutoffTie=candidates.length>places;',
+    """    const cutoffTie=candidates.length>places;
+    if(config.exclusive){
+      // A cutoff tie is not an award. Keep unresolved players eligible below.
+      for(const player of candidates){
+        if(!player.key)throw Error("Missing player identity. Check the starting list.");
+        if(!cutoffTie||player.specialPrizePlace!==candidates[places-1].specialPrizePlace)claimed.add(player.key);
+      }
+    }""")
 scripts = "\n".join(f'<script src="./{relative}{asset_version(relative)}"></script>' for relative in adapters)
 cr_v = asset_version("chess-results-browser-adapter.js")
 eng_v = asset_version("engine-adapter.js")
@@ -3845,6 +3887,8 @@ html = replace_once(
     + f'\n<script src="./registration-ui.js{reg_v}"></script>'
     + f'\n<script src="./workspace-ui.js{ws_js_v}"></script>'
     + f'\n<link rel="stylesheet" href="./workspace.css{ws_css_v}">'
+    + f'\n<link rel="stylesheet" href="./arbiter.css{asset_version("arbiter.css")}">'
+    + f'\n<script type="module" src="./arbiter.mjs{asset_version("arbiter.mjs")}"></script>'
     + f'\n<link rel="stylesheet" href="./pdf-export.css{pdf_css_v}">'
     + f'\n<script src="./pdf-export.js{pdf_js_v}"></script>'
     + f'\n<script src="./corrections.js{asset_version("corrections.js")}"></script>'

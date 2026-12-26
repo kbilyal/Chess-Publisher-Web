@@ -572,6 +572,7 @@
         byId('specialPrizeAgeChoices'),
         qs('.special-prize-section-label', spBox),
         byId('specialPrizeRatingChoices'),
+        byId('arbPrizeRules'),
         spPlacesLabel
       ];
 

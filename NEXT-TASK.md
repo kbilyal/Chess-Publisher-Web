@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Spreadsheet registration and reusable presets (2026-12-26)
+
+Verify real organizer cross-device saves after deployment, profile large roster undo and keep tests/arbiter plus CP_ARBITER_SIM and CP_ARBITER_SCALE in release checks. Continue the existing TRF and tournament parity work.
+
 ## Historical result corrections on Web (2026-12-26)
 
 Keep the [correction regression modes](docs/HISTORICAL-CORRECTIONS.md) in release checks. Follow up on browser restart, mixed withdrawal and re-entry scenarios, and the timing-sensitive manual-order save-count fixture. Verify rating acceptance separately with authorized submissions.

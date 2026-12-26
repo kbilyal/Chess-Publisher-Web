@@ -171,6 +171,7 @@
       if (importBtn) {
         importBtn.classList.add("cp-reg-import-players");
         stripLeft.appendChild(importBtn);
+        for (const action of ratingBox.querySelectorAll('[data-sheet-action]')) stripLeft.appendChild(action);
       }
 
       const div1 = document.createElement("span");

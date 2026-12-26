@@ -558,7 +558,41 @@ async function crossBrowserSaveOnly() {
 }
 
 try {
-  if (saveOnly) {
+  if (process.env.CP_ARBITER_SIM || process.env.CP_ARBITER_SCALE || process.env.CP_ARBITER_SMOKE) {
+  // 2. Boot Google-authenticated workspace
+  const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const inboundDiagnostics = [];
+  page.on('console', message => { if (/Automatic Cloud receive|\[SYNC r4\]|Cloud workspace|Cloud autosave/.test(message.text())) inboundDiagnostics.push(message.text()); });
+  await installCloudFixture(page, userA);
+  await seedGoogleCookieSession(page, userA);
+  await page.goto(new URL('workspace.html', url).href);
+
+  // Confirm Online & Cloud (Beta) tab and manual token controls do not exist
+  assert.equal(await page.locator('#tabHub, #hub, #hubOrganizerToken').count(), 0);
+
+  await page.locator('#firstTournamentName').waitFor();
+  await page.waitForFunction(() => typeof resortStartingList === 'function' && typeof cpFlushPersistence === 'function');
+  await page.locator('#firstTournamentName').fill('Browser workflow test');
+  await page.locator('#cpNewTournamentCreateBtn').click();
+  await page.locator('#main').waitFor();
+  assert.equal(await page.locator('#mainTournamentSelect').inputValue(), 'Browser workflow test');
+  console.log('Tournament created in the Google-authenticated web workspace.');
+
+    const { exerciseArbiter, simulate, scaleRegistration } = await import('./arbiter-smoke.mjs');
+    page.on('pageerror', e => console.error(e.message));
+    if (process.env.CP_ARBITER_SCALE) await scaleRegistration(page);
+    else {
+      await exerciseArbiter(page);
+      if (process.env.CP_ARBITER_SIM) {
+        await page.locator('#tabMain').click();
+        await simulate(page);
+      }
+    }
+    assert.deepEqual(errors, []);
+
+  } else if (saveOnly) {
     await crossBrowserSaveOnly();
   } else {
   await checkCloudDeletion();

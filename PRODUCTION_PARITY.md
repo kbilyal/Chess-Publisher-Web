@@ -1,5 +1,9 @@
 # Production Parity Matrix
 
+## Spreadsheet registration and reusable presets (2026-12-26)
+
+Public organizer candidate based on 9bb5940. Companion metadata and the previous successful public deployment 51923685362 identify 975b6b6d. Live host, workspace UI, registration, autosave and correction scripts matched the checkout before changes. Web Full origin is f7206796. See [release verification and rollback](docs/ARBITER-IMPORT.md).
+
 ## Historical result corrections on Web (2026-12-26)
 
 Local release base 5308b07, Web Full f7206796. Ten served workspace assets matched Web main. Companion reported f65d31d, the latest successful public site build 51063069249 recorded Worker version 1a05c54f-db06-4dad-aab4-72102d0f20ea. The [checks and limitations](docs/HISTORICAL-CORRECTIONS.md) apply to the generated organizer only. Rollback by reverting the release commit and verifying the prior assets. Retain the JSON audit history before opening corrected events in an older version.

@@ -19,6 +19,11 @@ cp "$source/../../../src/cloud/autoSaveSyncStore.js" "$output/auto-save-sync.js"
 cp "$source/../../../production-web/web/chess-results-browser-adapter.js" "$output/"
 cp "$browser"/{pairing-format.mjs,pairing-worker.mjs} "$output/"
 cp -R "$browser/runtime" "$output/runtime"
+# Local-only spreadsheet parsing. Fetch the pinned Apache-2.0 distribution at build time.
+curl -fsSL --retry 3 https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz -o "$work/sheetjs.tgz"
+echo "8dc73fc3b00203e72d176e85b50938627c7b086e607c682e8d3c22c02bb99fe8  $work/sheetjs.tgz" | sha256sum -c -
+tar -xOf "$work/sheetjs.tgz" package/xlsx.mjs > "$output/xlsx.mjs"
+tar -xOf "$work/sheetjs.tgz" package/LICENSE > "$output/SheetJS-LICENSE.txt"
 python "$source/build-workspace.py" "$work" "$output"
 node "$work/TESTS/TRF26-RATING-EXPORT.cjs" "$output/workspace.html"
 CP_ELIGIBILITY_HTML="$output/workspace.html" node --test "$work/TESTS/FIDE-ELIGIBILITY-REGRESSION.js"

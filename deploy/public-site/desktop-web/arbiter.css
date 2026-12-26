@@ -1,0 +1,158 @@
+dialog.arb-panel {
+  color-scheme: light dark;
+  color: CanvasText;
+  background: Canvas;
+  width: min(1060px, 94vw);
+  max-height: 90dvh;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, CanvasText 20%, transparent);
+  border-radius: 14px;
+  box-shadow: 0 12px 64px #0004;
+  font:
+    14px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+}
+.arb-panel::backdrop {
+  background: #12192366;
+}
+.arb-panel > .arb-bar {
+  position: sticky;
+  top: 0;
+  background: Canvas;
+  z-index: 2;
+  padding: 12px 20px;
+  justify-content: space-between;
+}
+.arb-panel h2 {
+  margin: 0;
+  font: 600 19px system-ui;
+}
+.arb-panel .arb-body {
+  padding: 0 20px 20px;
+}
+.arb-panel .arb-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.arb-panel :is(button, input, select, textarea) {
+  font: inherit;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid color-mix(in srgb, CanvasText 25%, transparent);
+  border-radius: 7px;
+  min-height: 32px;
+  padding: 4px 8px;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+}
+.arb-panel button {
+  cursor: pointer;
+  white-space: normal;
+}
+.arb-panel button:hover {
+  border-color: #3284ed;
+}
+.arb-panel button:disabled {
+  opacity: 0.55;
+}
+.arb-panel button.arb-primary {
+  color: white;
+  background: #0963ca;
+}
+.arb-panel input[type='checkbox'] {
+  min-height: 0;
+  vertical-align: middle;
+}
+.arb-panel input[type='number'] {
+  width: 6em;
+}
+.arb-panel textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border-style: dashed;
+}
+.arb-panel label {
+  display: inline-block;
+  font: inherit;
+  color: inherit;
+}
+.arb-panel .arb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.arb-grid label,
+.arb-grid small {
+  overflow-wrap: anywhere;
+  display: block;
+}
+.arb-grid small {
+  opacity: 0.75;
+}
+.arb-panel .arb-grid select {
+  width: 100%;
+}
+.arb-panel .arb-scroll {
+  max-height: 49vh;
+  overflow: auto;
+}
+.arb-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font: inherit;
+  table-layout: auto;
+}
+.arb-panel :is(th, td) {
+  color: inherit;
+  background: Canvas;
+  text-align: left;
+  white-space: normal;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  border: 0;
+  border-bottom: 1px solid #8885;
+}
+.arb-panel td span,
+.arb-panel td label {
+  margin-right: 10px;
+}
+.arb-panel .arb-message,
+.arb-panel .arb-error {
+  color: light-dark(#a13413, #ffa994);
+}
+.arb-panel .arb-message:not(:empty) {
+  padding: 10px 20px;
+  position: sticky;
+  top: 62px;
+  background: Canvas;
+  z-index: 1;
+}
+.arb-panel summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+#main .tournament-general-box .group-title:has(button) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: normal;
+  flex-wrap: wrap;
+}
+[data-sheet-action][hidden] {
+  display: none !important;
+}
+.arb-panel :focus-visible {
+  outline: 2px solid #3284ed;
+  outline-offset: 2px;
+}
+.arb-panel [hidden] {display:none!important}
+.arb-panel .arb-scroll table {min-width: min(660px,100%)}
+.arb-panel .arb-scroll th {min-width: 64px}
