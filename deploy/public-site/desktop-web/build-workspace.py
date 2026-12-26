@@ -3752,6 +3752,82 @@ html = replace_once(
   }''',
 )
 
+# Historical corrections belong to the organizer workspace only. Keep the
+# desktop pin intact and fail the build if its integration points move.
+html = replace_once(html, 'if(elements[vurIndex].sb > elements[globalIndex].sb)',
+                    'if(elements[vurIndex].sb >= elements[globalIndex].sb)')
+html = replace_once(html, '<span id="roundEditState" class="badge">Round status</span>',
+    '''<span id="roundEditState" class="badge">Round status</span>
+    <button type="button" id="correctGame">Correct Result…</button>
+    <button type="button" id="correctionTimes">Round status…</button>
+    <button type="button" id="correctionHistory">History…</button>
+    <button type="button" id="correctionReturn">Active round</button>''')
+html = replace_once(html, '<label>FIDE Mode</label>',
+    '<label>Result corrections</label><button type="button" id="correctionSettings">Policy and deadlines…</button><label>FIDE Mode</label>')
+# Retire the broad edit session, retaining the pinned public entry point.
+start = html.index("async function startPreviousRoundCorrection(){")
+end = html.index("function endPreviousRoundCorrection(", start)
+html = html[:start] + "function startPreviousRoundCorrection(){return window.cpCorrectSelected();}\n" + html[end:]
+html = replace_once(html, '  installEditWindow();ensureButton();refreshUi();', '')
+start = html.index('  appAlert(', html.index('function ensureSelectedRoundEditable('))
+end = html.index('  return false;', start)
+html = html[:start] + """  appAlert(`Round ${selected} is locked. To change a recorded result, select the board and choose Correct Result…`);
+""" + html[end:]
+html = replace_once(html, '    t.pairings.liveBoards={};\n    if(resetPurgedKeys.size)',
+                    '    window.cpCorrections?.reset(t,null,true);\n    t.pairings.liveBoards={};\n    if(resetPurgedKeys.size)')
+html = replace_once(html, '  delete t.pairings.liveBoards[String(latest)];',
+                    '  window.cpCorrections?.reset(t,latest,true);\n  delete t.pairings.liveBoards[String(latest)];')
+for function, call in [('resetCurrentRoundResults', 't,selected'), ('clearAllTournamentResults', 't')]:
+    offset = html.index('  if(!ok) return;', html.index('async function '+function+'(){')) + len('  if(!ok) return;')
+    html = html[:offset] + '\n  window.cpCorrections?.reset(' + call + ');' + html[offset:]
+html = replace_once(html, 'function isSelectedRoundEditable(){', '''function isSelectedRoundEditable(){
+  if(window.cpCorrections?.locked(getCurrentTournament(),getSelectedPairingRoundNumber())) return false;''')
+html = replace_once(html, '    pairing.liveBoards=prior;',
+    '    pairing.liveBoards=window.cpCorrections ? cpCorrections.historical(t,round,prior) : prior;')
+html = replace_once(html, '  t.pairings.liveBoards[String(round)]=boards;\n  t.pairings.round=String(round);',
+    '''  t.pairings.liveBoards[String(round)]=boards;
+  window.cpCorrections?.generated(t,round);
+  t.pairings.round=String(round);''')
+html = replace_once(html, '    tournament.pairings.liveBoards=schedule;',
+    '''    tournament.pairings.liveBoards=schedule;
+    for(const n of Object.keys(schedule)) window.cpCorrections?.generated(tournament,Number(n));''')
+html = replace_once(html, '  function cpTrfImportedRankMap(t,throughRound,rows){',
+    '''  function cpTrfImportedRankMap(t,throughRound,rows){
+    if(window.cpCorrections?.active(t).some(e=>e.scope==="official" && e.round<=throughRound)) return null;''')
+html = replace_once(html, '      const result=cpBuildFideTRF(version,stableCheck.throughRound,{strict:true,prevalidated:stableCheck});',
+    '''      if(reportTournament!==stableCheck.t || reviewToken!==JSON.stringify(stableCheck.t.pairings.corrections))
+        throw new Error("Correction history changed. Review the report again.");
+      const result=pending?.size
+        ? cpCorrections.rating(stableCheck.t,stableCheck.throughRound,()=>{
+            const projected=cpValidateFideTRF(version,stableCheck.throughRound,{strict:true,syncUi:false});
+            return cpBuildFideTRF(version,stableCheck.throughRound,{strict:true,prevalidated:projected});
+          })
+        : cpBuildFideTRF(version,stableCheck.throughRound,{strict:true,prevalidated:stableCheck});''')
+html = replace_once(html, '      const check=cpValidateFideTRF(version,range.toRound,{strict:true,syncUi:true});',
+    '''      const reportTournament=getCurrentTournament();
+      if(reportTournament?.pairings?.corrections?.history?.length && !window.cpCorrections)
+        throw new Error("Correction history unavailable. Reload the workspace before exporting.");
+      const pending=window.cpCorrections?.pending(reportTournament);
+      const reviewToken=JSON.stringify(reportTournament?.pairings?.corrections);
+      if(pending?.size){
+        if(!cpCorrections.state(getCurrentTournament()).completed || Number(range.toRound)!==Number(getCurrentTournament().settings.rounds))
+          throw new Error("Confirm tournament completion in Round status and select all rounds for the rating submission.");
+        if(!await appConfirm("Apply "+pending.size+" rating-only correction(s)? TRF has one result per game. This rating copy recalculates points and ranks. Keep the official standings separately.",label)) return;
+      }
+      const check=cpValidateFideTRF(version,range.toRound,{strict:true,syncUi:true});''')
+# The independent checker must compare the exact rating view just serialized.
+# Construct expected rows synchronously and restore the official view before I/O.
+html = replace_once(html, 'await window.cpRunTrf26ExchangeChecker(result.text,result.toRound,{requireRoundDates:true})',
+                    'await window.cpRunTrf26ExchangeChecker(result.text,result.toRound,{requireRoundDates:true,ratingCopy:!!pending?.size})')
+html = replace_once(html, 'async function runTrf26ExchangeChecker(trf,round,{requireRoundDates=true}={})',
+                    'async function runTrf26ExchangeChecker(trf,round,{requireRoundDates=true,ratingCopy=false}={})')
+html = replace_once(html, '      const req=buildTrf26ExchangeRequest(trf,round);',
+                    '''      const req=ratingCopy
+        ? cpCorrections.rating(getCurrentTournament(),round,()=>buildTrf26ExchangeRequest(trf,round))
+        : buildTrf26ExchangeRequest(trf,round);''')
+for asset in ('corrections.js', 'correction-ui.js', 'correction.css'):
+    (output / asset).write_bytes(Path(__file__).with_name(asset).read_bytes())
+
 scripts = "\n".join(f'<script src="./{relative}{asset_version(relative)}"></script>' for relative in adapters)
 cr_v = asset_version("chess-results-browser-adapter.js")
 eng_v = asset_version("engine-adapter.js")
@@ -3771,6 +3847,9 @@ html = replace_once(
     + f'\n<link rel="stylesheet" href="./workspace.css{ws_css_v}">'
     + f'\n<link rel="stylesheet" href="./pdf-export.css{pdf_css_v}">'
     + f'\n<script src="./pdf-export.js{pdf_js_v}"></script>'
+    + f'\n<script src="./corrections.js{asset_version("corrections.js")}"></script>'
+    + f'\n<script src="./correction-ui.js{asset_version("correction-ui.js")}"></script>'
+    + f'\n<link rel="stylesheet" href="./correction.css{asset_version("correction.css")}">'
     + '\n</body>\n</html>',
 )
 (output / "workspace.html").write_text(html, encoding="utf-8")

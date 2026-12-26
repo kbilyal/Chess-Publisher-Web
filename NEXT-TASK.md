@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Historical result corrections on Web (2026-12-26)
+
+Keep the [correction regression modes](docs/HISTORICAL-CORRECTIONS.md) in release checks. Follow up on browser restart, mixed withdrawal and re-entry scenarios, and the timing-sensitive manual-order save-count fixture. Verify rating acceptance separately with authorized submissions.
+
 ## Mac organizer sign-in (2026-12-22)
 
 Verify the deployed /app/mac-sign-in route and the Mac system browser with an organizer account. Check cancellation, the Keychain entry, tournament list and local sign-out. No live credentials are needed in CI.

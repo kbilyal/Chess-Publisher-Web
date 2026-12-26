@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Historical result corrections on Web (2026-12-26)
+
+The [Web correction report](docs/HISTORICAL-CORRECTIONS.md) covers the protected result lock, fixed-history verification, separate rating view and the Article 16.5 equality defect. Local checks included 1,000 seeded Swiss events, six size fixtures, four Berger schedules, organizer UI and TRF16/26 downloads. The desktop source, Gacrux, BBP and sync contract remain pinned. No automatic external publication.
+
 ## Mac organizer sign-in (2026-12-22)
 
 The standalone /app/mac-sign-in page asks for Google sign-in and explicit confirmation before requesting one desktop token for the expected organizer. The browser clears its launch fragment before loading Google. The return to the Mac contains only an encrypted payload. Existing Web login, sync and Worker endpoints are unchanged. Run node --test tests/mac-sign-in.test.mjs to check issuance, failure handling and the callback.

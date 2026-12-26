@@ -1,5 +1,9 @@
 # Production Parity Matrix
 
+## Historical result corrections on Web (2026-12-26)
+
+Local release base 5308b07, Web Full f7206796. Ten served workspace assets matched Web main. Companion reported f65d31d, the latest successful public site build 51063069249 recorded Worker version 1a05c54f-db06-4dad-aab4-72102d0f20ea. The [checks and limitations](docs/HISTORICAL-CORRECTIONS.md) apply to the generated organizer only. Rollback by reverting the release commit and verifying the prior assets. Retain the JSON audit history before opening corrected events in an older version.
+
 ## Mac organizer sign-in (2026-12-22)
 
 Web main 81b8279 and Web Full f7206796 were checked. Eight live workspace assets matched main, Companion reported ebdbf20 and public deployment 50764896652 succeeded. The isolated Mac page passed five handoff tests, Freeze Guard and its companion checks, lint, build, architecture (34/34), parity, transactions, finalization, FIDE, desktop beta.34, cloud roundtrip, online cloud and Safari tests. The generated workspace passed the pinned TRF and eligibility checks and Chrome FIDE, PDF and full workspace smoke tests. Live Google consent requires a user. Rollback by reverting the isolated page commit.

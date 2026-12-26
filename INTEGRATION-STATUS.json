@@ -1,6 +1,7 @@
 {
   "project": "Chess-Publisher-Web",
-  "updated": "2026-12-22",
+  "updated": "2026-12-26",
+  "historicalCorrectionsWeb": "Local organizer checks and 1000 seeded Swiss fixtures passed. See docs/HISTORICAL-CORRECTIONS.md for coverage and limits.",
   "macOrganizerSignIn": "Isolated page and encrypted return fixtures passed. Live Google consent pending.",
   "webConflictAndYouthCutoff": "Local browser regressions passed. Cloud retries, Pairings TXT and layout checks passed locally. Undeployed.",
   "mainCommitVerified": "20862b7eea8281c43062db825d792751c007e6cb",
