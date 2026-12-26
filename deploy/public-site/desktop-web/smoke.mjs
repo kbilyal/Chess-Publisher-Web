@@ -1386,6 +1386,15 @@ try {
   assert.equal(await page.evaluate(() => getCurrentTournament().settings.city), reviewCity, 'Conflict review must preserve an edit saved after the dialog opened.');
   assert.match(staleReviewMessage, /changed while you were reviewing/);
   await resolver.getByRole('button', { name: 'Cancel' }).click();
+  // Drain the fixture edit before taking the next review snapshot. Its outbound
+  // save may replace the stale conflict while the dialog is being reopened.
+  await page.evaluate(async () => {
+    await cpFlushPersistence();
+    await window.cpWebFlushAutosave();
+    await window.cpWebWaitAutosaveIdle();
+  });
+  assert.equal(savedResult(), "1 - 0");
+  assert.equal(inboundRow.tournament.revision, reviewRevision);
   await conflictBadge.click();
   await scoreChoice.getByRole('button', { name: 'Keep Cloud' }).click();
   const resolutionBase = await page.evaluate(() => getCurrentTournament().cloud.baseRevision);
