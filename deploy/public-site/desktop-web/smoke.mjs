@@ -676,6 +676,12 @@ try {
       await button.click();
       const menu = page.locator(`#${menuId}`);
       await menu.waitFor();
+      if (menuId === 'fileMenu') {
+        const bounds = await menu.boundingBox();
+        const trigger = await button.boundingBox();
+        assert.ok(bounds.y <= trigger.y + trigger.height + 8, 'Files should open next to its button');
+        assert.ok(bounds.y + bounds.height <= page.viewportSize().height, 'Files must fit the viewport');
+      }
       const icons = await menu.locator(':scope > button:visible').evaluateAll(commands => Promise.all(commands.map(async command => {
         const style = getComputedStyle(command, '::before');
         const source = style.maskImage.match(/^url\("(data:image\/svg\+xml,[^"]+)"\)$/)?.[1];

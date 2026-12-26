@@ -4359,7 +4359,10 @@ button[onclick*="showFideComplianceLog"],
     height: auto !important;
     padding-inline: 8px !important;
   }
-  #appWindow #classicMenuBar :is(#fileMenu,#pairingsMenu,.cp-user-panel) {
+  #appWindow #classicMenuBar #fileMenuRoot #fileMenu {
+    top: calc(100% + 10px) !important;
+  }
+  #appWindow #classicMenuBar :is(#pairingsMenu,.cp-user-panel) {
     top: calc(108px + env(safe-area-inset-top)) !important;
   }
   #appWindow .content .cp-ws-card-header-right,
