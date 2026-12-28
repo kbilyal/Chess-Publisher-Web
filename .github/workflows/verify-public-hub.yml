@@ -9,6 +9,8 @@ permissions:
   actions: read
 jobs:
   verify:
+    # A pull-request validation does not deploy; do not record it as production.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +29,9 @@ jobs:
           html_file="$(mktemp)"
           html_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$html_file" 'https://chess-publisher.org/tournaments.html?verify_calendar=2' || true)"
           if [[ "$http" == "200" && "$html_http" == "200" ]] \
-            && grep -q 'tournaments.js?v=20261116-calendar-v3' "$html_file" \
+            && grep -q 'tournaments.js?v=20261229-calendar-v3-compact-directory-v1' "$html_file" \
+            && grep -q 'hub-compact-directory-v1' "$file" \
+            && ! grep -qiE 'Open Web Portal|Download for macOS' "$html_file" \
             && grep -q 'hub-calendar-status-v3' "$file" && grep -q 'map(hubApplyCalendarStatus)' "$file" \
             && node deploy/public-site/test-tournament-calendar-status.cjs "$file"; then
             result=PASS
@@ -41,7 +45,7 @@ jobs:
             echo "Production URL: https://chess-publisher.org/tournaments.js"
             echo "JavaScript HTTP response: $http"
             echo "HTML HTTP response: $html_http"
-            echo "Calendar status correction on live site: $result"
+            echo "Calendar status and compact directory on live site: $result"
             echo "Deploy workflow conclusion: ${DEPLOY_CONCLUSION:-manual}"
             echo "Deploy workflow run: ${DEPLOY_URL:-manual verification}"
           } > diagnostics/public-hub-deployment.md
