@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Official chess club attribution (2026-12-28)
+
+Verify the club attribution appears exactly once on the deployed homepage and that existing public portal and download links are preserved. Publish a domain email only after successful routing verification. No Web integration gate is closed by this content-only update.
+
 ## macOS public release center (2026-12-28)
 
 Keep the Apple Silicon announcement, accurate availability status, Web portal, Windows downloads and public arbiter feedback links intact. Update the Mac release center and homepage only after a real ARM64 DMG is verified; do not imply FIDE approval. This content-only update does not close any Web integration gate.
