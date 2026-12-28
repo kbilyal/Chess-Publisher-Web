@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import fs from 'node:fs';
+
+const [, , origin, packageDir, executablePath] = process.argv;
+const require = createRequire(path.resolve(packageDir, 'package.json'));
+const { chromium } = require('playwright-core');
+const browser = await chromium.launch({ executablePath, args:['--no-sandbox'] });
+const names = ['Alex Baker','Zeynep Demir','Мария Иванова','كريم علي','Li Wei','Oliver Longlastname'];
+const players = Array.from({length:228},(_,i)=>({
+  key:'p'+(i+1), startNo:i+1, rank:i+1, title:i<3?'GM':'', name:i<names.length?names[i]:'Player '+String(i+1).padStart(3,'0'),
+  federation:['BUL','TUR','FRA','IRQ','CHN','NOR'][i%6], rating:2500-i, fideId:String(3100000+i), points:i%3===0?1:0.5,
+  tieBreakValues:[5.5-i/100,4,0,2.5,1.25,3]
+}));
+const results=['1 - 0','½ - ½','0 - 1','+ - -','—'];
+const pairs=Array.from({length:114},(_,i)=>({board:i+1,white:players[2*i],black:players[2*i+1],result:results[i%results.length]}));
+const round1=pairs.map((p,i)=>({...p,result:['1 - 0','½ - ½','0 - 1'][i%3]}));
+const fixture={
+  id:'detail-fixture', slug:'detail-fixture', hubTournamentId:'detail-fixture', name:'International Open — Published results',
+  federation:'BUL', location:'Kardzhali', status:'live', date:'29 Dec 2026', format:'Individual Swiss', timeControl:'15+10',
+  players, playerCount:players.length, rounds:13,currentRound:2, pairings:{'1':round1,'2':pairs},
+  tieBreaks:['Buchholz (BH)','Sonneborn-Berger (SB)','Direct encounter (DE)','Progressive (PS)','Wins (WIN)','Average rating (ARO)'].map((label,i)=>({key:'tb'+i,label})),
+  schedule:Array.from({length:13},(_,i)=>({no:i+1,event:'Round '+(i+1),dateTime:'2026-12-29T10:00:00Z',description:i===1?'Round two — Зала A\nPlease arrive early.':''})),
+  scheduleInfo:{registrationOpens:'2026-12-28T09:00:00Z',notes:'Schedule notes — Зала A'},
+  regulations:{eligibility:'Open to all players — текст на български.',entryFee:'25 EUR',tieBreaks:['Buchholz','Direct encounter'],additional:'Rules\n第二行',attachment:{name:'Regulations.pdf',contentType:'application/pdf',size:2000},
+    specialPrizeGroups:[{name:'U18',note:'Shared places',players:[{...players[0],place:1,tied:true},{...players[1],place:1,tied:true},{...players[2],place:3}]}]},
+  updatedAt:'2026-12-29T00:00:00Z', revision:42
+};
+const api='https://api.chess-publisher.org/api/v1/public/tournaments';
+const previewPath=process.env.CP_HUB_DETAIL_PREVIEW_DATA;
+const data=previewPath?JSON.parse(fs.readFileSync(previewPath,'utf8')):fixture;
+const eventId=data.id||data.slug;
+const url=new URL('/tournaments?id='+encodeURIComponent(eventId),origin).href;
+
+try {
+  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.route('https://api.chess-publisher.org/api/auth/me?optional=1',route=>route.fulfill({json:{ok:true,authenticated:false}}));
+  await page.route(api,route=>route.fulfill({json:{tournaments:[data]}}));
+  await page.route(api+'/**',route=>route.fulfill({json:data}));
+  await page.route('**/tournaments?*',async route=>{
+    if(new URL(route.request().url()).origin!==new URL(origin).origin)return route.fallback();
+    return route.fulfill({response:await route.fetch({url:new URL('tournaments.html',origin).href})});
+  });
+  const panel=page.locator('#detailPanel');
+  const tabs=page.locator('.detail-tabs .detail-tab');
+  const clickTab=async id=>{await page.locator(id.startsWith('extra:')?'[data-cp-extra-tab="'+id.slice(6)+'"]':'[data-tab="'+id+'"]').click();};
+  const pageFits=async label=>{
+    const layout=await page.evaluate(()=>({w:innerWidth,sw:document.documentElement.scrollWidth}));
+    assert.ok(layout.sw<=layout.w+1,label+' overflow: '+JSON.stringify(layout));
+  };
+  const navFits=async ()=>{
+    const info=await page.locator('.detail-tabs').evaluate(nav=>{
+      const r=nav.getBoundingClientRect();
+      return {scroll:nav.scrollWidth,client:nav.clientWidth,all:[...nav.querySelectorAll('button')].every(b=>{const t=b.getBoundingClientRect();return t.left>=r.left-1&&t.right<=r.right+1&&t.height>=36;})};
+    });
+    assert.ok(info.all&&info.scroll<=info.client+1,'All tournament tabs must be visible and reachable: '+JSON.stringify(info));
+  };
+  const visible=(sel)=>panel.locator(sel+':visible');
+  const widths=previewPath?[390]:[320,390,430,768,1440];
+  for(const width of widths){
+    await page.setViewportSize({width,height:844});
+    await page.goto(url);
+    await page.locator('#tournamentDetail h1').waitFor();
+    await page.locator('[data-cp-extra-tab="alphabetical"]').waitFor();
+    if(!previewPath)await page.locator('[data-cp-extra-tab="special-prizes"]').waitFor();
+    await navFits();
+    await pageFits('Starting list '+width);
+    const information=page.locator('.cp-detail-extra');
+    if(await information.count()){
+      assert.equal(await information.evaluate(e=>e.open),false);
+      await information.locator('summary').click();
+      assert.equal(await information.evaluate(e=>e.open),true);
+      assert.ok(await information.getByText('Registration opens',{exact:true}).isVisible());
+      await information.locator('summary').click();
+    }
+    if(width<=860){
+      const header=await page.locator('.detail-header').boundingBox();
+      assert.ok(header.height<=300,'Collapsed tournament header too tall: '+header.height);
+    }
+    assert.equal(await visible('#players [data-search-row]').count(),data.players.length);
+    if(width<=860){
+      assert.ok(await visible('.mobile-standing-card').count()===data.players.length);
+      const h=(await visible('.mobile-standing-card').first().boundingBox()).height;
+      assert.ok(h<=65,'Starting list row too tall: '+h);
+      assert.equal(await page.locator('.detail-tabs-wrap').evaluate(e=>getComputedStyle(e).position),'static');
+    }
+    if(process.env.CP_HUB_DETAIL_SCREENSHOT){await panel.locator('.panel-heading').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.CP_HUB_DETAIL_SCREENSHOT+'-starting.png'});}
+    if(!previewPath){
+      await panel.getByRole('searchbox').fill('Alex Baker');
+      assert.equal(await visible('#players [data-search-row]').count(),1);
+      await panel.getByRole('searchbox').fill('not-found');
+      assert.equal(await visible('#players [data-search-row]').count(),0);
+      assert.ok(await panel.locator('.table-empty').isVisible());
+      await panel.getByRole('searchbox').fill('');
+      const player=visible('#players [data-search-row]').first().locator('[data-player-key]');
+      await player.click();
+      await page.locator('#playerHistoryModal').waitFor({state:'visible'});
+      assert.match(await page.locator('#playerModalTitle').textContent(),/Alex Baker/);
+      assert.ok(await page.locator('#playerHistoryModal a[href*="ratings.fide.com/profile/"]').first().isVisible());
+      await page.locator('.player-modal-close').click();
+    }
+    await clickTab('pairings');
+    await pageFits('Pairings '+width);
+    const round=String(data.currentRound||1);
+    assert.equal(await visible('#pairings [data-search-row]').count(),data.pairings[round].length);
+    if(width<=860){
+      const size=await visible('.mobile-pairing-card').first().boundingBox();
+      assert.ok(size.height<=104,'Pairing row too tall: '+size.height);
+      assert.ok(await visible('.mobile-pairing-card').first().locator('.result-chip').isVisible());
+    }
+    if(process.env.CP_HUB_DETAIL_SCREENSHOT){await panel.locator('.pairings-search-row').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.CP_HUB_DETAIL_SCREENSHOT+'-pairings.png'});}
+    if(!previewPath){
+      await panel.getByRole('searchbox').fill('Alex Baker');
+      assert.equal(await visible('#pairings [data-search-row]').count(),1);
+      await panel.locator('[data-pairing-round="1"]').click();
+      assert.equal(await visible('#pairings [data-search-row]').count(),114);
+      assert.equal(await panel.locator('.pairing-schedule-status').textContent(),'Completed');
+      assert.match(await visible('#pairings [data-search-row]').first().textContent(),/1 - 0/);
+    }
+    await clickTab('standings');
+    await pageFits('Standings '+width);
+    assert.equal(await visible('#standings [data-search-row]').count(),data.players.length);
+    if(!previewPath){
+      const vals=width<=860?visible('.mobile-standing-card').first().locator('.mobile-tiebreaks span'):visible('#standings tbody tr').first().locator('.tiebreak-value');
+      assert.equal(await vals.count(),6,'All tie-break columns remain');
+      assert.match(await vals.first().textContent(),/5.5/);
+    }
+    if(process.env.CP_HUB_DETAIL_SCREENSHOT){await panel.locator('.panel-heading').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.CP_HUB_DETAIL_SCREENSHOT+'-standings.png'});}
+    await clickTab('schedule');
+    await pageFits('Schedule '+width);
+    if(!previewPath){
+      assert.equal(await visible(width<=860?'.cp-schedule-row':'.schedule-public-table tbody tr').count(),13);
+      assert.match(await visible(width<=860?'.cp-schedule-row':'.schedule-public-table tbody tr').nth(1).textContent(),/Round two — Зала A/);
+    }
+    await clickTab('regulations');
+    await pageFits('Regulations '+width);
+    if(!previewPath){
+      assert.ok(await panel.getByText('Open to all players — текст на български.',{exact:true}).isVisible());
+      assert.ok(await panel.locator('a.regulations-download').isVisible());
+      assert.match(await panel.locator('a.regulations-download').getAttribute('href'),/regulations-file$/);
+    }
+    await clickTab('extra:alphabetical');
+    await pageFits('Alphabetical '+width);
+    const alphaRows=width<=860?'.cp-compact-mobile .cp-compact-row':'.cp-hub-ext-table tbody tr';
+    assert.equal(await visible(alphaRows).count(),data.players.length);
+    if(!previewPath){
+      await panel.getByRole('searchbox').fill('Zeynep');
+      assert.equal(await visible(alphaRows).count(),1);
+      assert.match(await visible(alphaRows).first().textContent(),/Zeynep Demir/);
+    }
+    if(!previewPath){
+      await clickTab('extra:special-prizes');
+      await pageFits('Special prizes '+width);
+      const prizeRows=width<=860?'.cp-compact-mobile .cp-compact-row':'.cp-hub-ext-table tbody tr';
+      assert.equal(await visible(prizeRows).count(),3);
+      assert.match(await visible(prizeRows).first().textContent(),/=1/);
+      await clickTab('overview');
+      assert.equal(await visible('#players [data-search-row]').count(),228);
+    }
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Compact detail views: responsive tabs, 228 players, 114 pairings, search, FIDE links/history, standings/tie-breaks, schedule, regulations, alphabetical list and special prizes PASS');
+} finally { await browser.close(); }

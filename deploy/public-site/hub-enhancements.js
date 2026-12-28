@@ -161,6 +161,18 @@
       </tr>`;
     }).join('');
 
+    const mobileRows = filtered.map(p => {
+      const fullName = p.title ? `${p.title} ${p.name}` : (p.name || '');
+      const fideCell = p.fideId && /^\d+$/.test(String(p.fideId))
+        ? ` · <a href="https://ratings.fide.com/profile/${encodeURIComponent(p.fideId)}" target="_blank" rel="noopener noreferrer">FIDE ${esc(p.fideId)}</a>`
+        : '';
+      return `<div class="cp-compact-row" role="listitem">
+        <span class="cp-compact-number">${esc(p.startNo ?? '—')}</span>
+        <div class="cp-compact-primary"><strong dir="auto">${esc(fullName)}</strong><span class="cp-compact-meta">${esc(p.federation || 'FID')} · ${Number(p.rating) > 0 ? esc(p.rating) : 'Unrated'}${fideCell}</span></div>
+        <span class="cp-compact-score" aria-label="${esc(formatPts(p.points))} points">${esc(formatPts(p.points))}</span>
+      </div>`;
+    }).join('');
+
     panel.innerHTML = `
       <div class="cp-hub-ext-section">
         <div class="cp-hub-alpha-search">
@@ -170,7 +182,7 @@
           </div>
           <input type="search" id="cpHubAlphaSearch" placeholder="Search player, federation, FIDE ID…" value="${esc(alphaFilter)}" aria-label="Search alphabetical player list">
         </div>
-        <div class="cp-hub-ext-table-wrap">
+        <div class="cp-hub-ext-table-wrap cp-compact-desktop">
           <table class="cp-hub-ext-table">
             <thead>
               <tr>
@@ -185,6 +197,7 @@
             <tbody>${rows || '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:18px">No players match this search.</td></tr>'}</tbody>
           </table>
         </div>
+        <div class="cp-compact-mobile" role="list" aria-label="Alphabetical players">${mobileRows || '<p class="cp-compact-empty">No players match this search.</p>'}</div>
       </div>`;
 
     const input = panel.querySelector('#cpHubAlphaSearch');
@@ -220,16 +233,26 @@
           <td class="num"><strong>${esc(formatPts(p.points))}</strong></td>
         </tr>`;
       }).join('');
+      const mobileRows = (Array.isArray(group.players) ? group.players : []).map(p => {
+        const place = p.tied ? `=${p.place}` : String(p.place ?? '');
+        const fullName = p.title ? `${p.title} ${p.name}` : (p.name || '');
+        return `<div class="cp-compact-row" role="listitem">
+          <span class="cp-compact-number">${esc(place)}</span>
+          <div class="cp-compact-primary"><strong dir="auto">${esc(fullName)}</strong><span class="cp-compact-meta">${esc(p.federation || 'FID')} · ${Number(p.rating) > 0 ? esc(p.rating) : '—'}</span></div>
+          <span class="cp-compact-score" aria-label="${esc(formatPts(p.points))} points">${esc(formatPts(p.points))}</span>
+        </div>`;
+      }).join('');
       const note = group.note ? `<p class="cp-hub-prize-note">${esc(group.note)}</p>` : '';
       return `<article class="cp-hub-prize-card">
         <h3>${esc(group.name || 'Category')}</h3>
         ${note}
-        <div class="cp-hub-ext-table-wrap">
+        <div class="cp-hub-ext-table-wrap cp-compact-desktop">
           <table class="cp-hub-ext-table">
             <thead><tr><th class="num">Place</th><th>Player</th><th>Fed.</th><th class="num">Rating</th><th class="num">Pts</th></tr></thead>
             <tbody>${rows || '<tr><td colspan="5" style="text-align:center;color:#64748b">No eligible players.</td></tr>'}</tbody>
           </table>
         </div>
+        <div class="cp-compact-mobile" role="list" aria-label="${esc(group.name || 'Category')}">${mobileRows || '<p class="cp-compact-empty">No eligible players.</p>'}</div>
       </article>`;
     }).join('');
 

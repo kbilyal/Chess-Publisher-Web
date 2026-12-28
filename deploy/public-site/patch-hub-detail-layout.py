@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Add responsive schedule rows and concise, publication-aware detail labels.
+
+The public detail response, chess values, desktop rows, and existing event
+handlers are unchanged. Strict exact anchors and repeat application checks
+prevent an unknown production baseline from being silently overwritten.
+"""
+from pathlib import Path
+import sys
+
+MARKER = "// hub-compact-detail-v1"
+SCHEDULE_ANCHOR = "    return `<div class=\"panel-heading\"><div><span class=\"section-kicker\">Tournament program</span><h2>Schedule</h2><p>Published directly from Chess-Publisher.</p></div></div>${keyHtml}${table}${hasValue(meta.notes)?"
+SCHEDULE_NEW = '''    // hub-compact-detail-v1
+    const mobile=rows.length?`<div class="cp-compact-mobile cp-schedule-list" role="list" aria-label="Tournament schedule">${rows.map((row,index)=>`<div class="cp-compact-row cp-schedule-row" role="listitem"><span class="cp-compact-number">${esc(row.no||index+1)}</span><div class="cp-compact-primary"><strong dir="auto">${esc(row.event||'—')}</strong><time>${esc(scheduleTime(row.dateTime))}</time>${hasValue(row.description)?preformatted(row.description):''}</div></div>`).join('')}</div>`:'';
+    return `<div class="panel-heading"><div><h2>Schedule</h2></div></div>${keyHtml}<div class="cp-compact-desktop">${table}</div>${mobile}${hasValue(meta.notes)?'''
+
+PAIRS_OLD = "    const status=round<current?'Completed':round===current&&String(data?.status||'').toLowerCase()==='live'?'Current round':'Scheduled';"
+PAIRS_NEW = """    const publishedPairs=data.pairings?.[String(round)]||[];
+    const status=publishedPairs.length&&publishedPairs.every(p=>isFinishedResult(p.result))?'Completed':round<current?'Completed':round===current&&String(data?.status||'').toLowerCase()==='live'?'Current round':publishedPairs.some(p=>isFinishedResult(p.result))?'Results recorded':'Scheduled';"""
+ROUND_OLD = "if(status==='completed')return `<div class=\"detail-round detail-round-smart\"><span>Status</span><strong>FINAL</strong><small>${total?`${esc(total)} / ${esc(total)} rounds`:'Completed'}</small></div>`;"
+ROUND_NEW = "if(status==='completed')return `<div class=\"detail-round detail-round-smart\"><span>Status</span><strong>FINAL</strong><small>${total?`${esc(availableRounds(data).length)} / ${esc(total)} rounds published`:'Completed'}</small></div>`;"
+
+REGS_OLD='<span class="section-kicker">Published by organizer</span><h2>Regulations</h2><p>Unicode text, Cyrillic and emoji are preserved exactly as published.</p>'
+REGS_NEW='<h2>Regulations</h2>'
+PAIR_COPY_OLD=" · results update in this view</p>"
+PAIR_COPY_NEW="</p>"
+
+EXTRA_OLD = """    const locationItems=hasValue(data?.location)?[{label:'Location',value:String(data.location)}]:[];
+    const sections=[
+      headerInfoSection('Location',locationItems,{kind:'location'}),"""
+EXTRA_NEW = """    const sections=["""
+DETAILS_OLD = """return `<div class="detail-extra-grid">${sections.join('')}</div>`;"""
+DETAILS_NEW = """return `<details class="cp-detail-extra"><summary>Tournament information</summary><div class="detail-extra-grid">${sections.join('')}</div></details>`;"""
+DETAIL_STATUS_OLD = '<span class="detail-status-text">${esc(detailStatusText(data))}</span>'
+DETAIL_STATUS_NEW = "${status==='live'?`<span class=\"detail-status-text\">${esc(detailStatusText(data))}</span>`:''}"
+SEARCH_OLD = "'Search player, board, federation or result'"
+SEARCH_NEW = "'Search pairings'"
+PAIR_STATUS_OLD = "status==='Current round'?'current':status.toLowerCase()"
+PAIR_STATUS_NEW = "status==='Current round'?'current':status==='Results recorded'?'recorded':status.toLowerCase()"
+INFO_HEAD_OLD = '<span class="section-kicker">Tournament info</span><h3>${esc(title)}</h3>'
+INFO_HEAD_NEW = '<h3>${esc(title)}</h3>'
+
+def once(source, old, new):
+    if source.count(old)!=1:
+        raise ValueError(f'Expected exactly one detail layout anchor: {old[:110]!r}')
+    return source.replace(old,new,1)
+
+def patch(source):
+    if MARKER in source:
+        for expected in [SCHEDULE_NEW,PAIRS_NEW,ROUND_NEW,DETAILS_NEW,DETAIL_STATUS_NEW,PAIR_STATUS_NEW,INFO_HEAD_NEW]:
+            if source.count(expected)!=1:
+                raise ValueError("Existing detail patch is incomplete or duplicated")
+        return source
+    for old,new in [(SCHEDULE_ANCHOR,SCHEDULE_NEW),(PAIRS_OLD,PAIRS_NEW),(ROUND_OLD,ROUND_NEW),(REGS_OLD,REGS_NEW),(PAIR_COPY_OLD,PAIR_COPY_NEW),(EXTRA_OLD,EXTRA_NEW),(DETAILS_OLD,DETAILS_NEW),(DETAIL_STATUS_OLD,DETAIL_STATUS_NEW),(SEARCH_OLD,SEARCH_NEW),(PAIR_STATUS_OLD,PAIR_STATUS_NEW),(INFO_HEAD_OLD,INFO_HEAD_NEW)]:
+        source=once(source,old,new)
+    # The same instruction appears in both player tables, intentionally retained:
+    # player history is useful and not obvious to every visitor.
+    return source
+
+if __name__=='__main__':
+    p=Path(sys.argv[1])
+    s=patch(p.read_text(encoding='utf-8'))
+    if patch(s)!=s: raise SystemExit('Detail layout patch is not idempotent')
+    p.write_text(s,encoding='utf-8')
+    print('Public Hub compact detail views installed or updated')
