@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 from urllib.parse import urlsplit
 
-from install import CONTACT_EMAIL, ICON, OLD_EMAIL, brand_page
+from install import CONTACT_EMAIL, ICON, OLD_EMAIL, brand_page, account_manual
 
 
 class Page(HTMLParser):
@@ -44,12 +44,19 @@ assert {"macos", "chesspublisher-web", "installerDownload", "portableDownload",
         "checksumDownload", "releaseNotesContent", "lightbox", "club-affiliation"} <= ids.keys()
 assert len(home.values("button", "data-lightbox-src")) == 4
 assert "mailto:" + CONTACT_EMAIL in hrefs
-assert "mailto:" + CONTACT_EMAIL + "?subject=Chess-Publisher%20Organizer%20Token%20Request" in contact.values("a", "href")
+assert "/app/" in contact.values("a", "href")
+assert "Sign in to ChessPublisher" in contact.html
+assert "Organizer Token" not in contact.html and "Organizer%20Token" not in contact.html
 
 for file in sorted(site.glob("*.html")):
     page = Page(file)
     assert OLD_EMAIL not in page.html, file.name
     assert brand_page(page.html) == page.html, file.name
+    if file.name == "user-manual.html":
+        assert account_manual(page.html) == page.html
+        assert "Organizer%20Token%20Request" not in page.html
+        assert "Request an Organizer Token" not in page.html
+        assert "/app/" in page.values("a", "href")
     for url in (*page.values("a", "href"), *page.values("link", "href"), *page.values("img", "src")):
         path = urlsplit(url).path
         if path in (ICON, "/marketing.css"):

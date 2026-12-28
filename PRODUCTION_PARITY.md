@@ -1,5 +1,9 @@
 # Production Parity Matrix
 
+## Compact public Tournament Hub (2026-12-29)
+
+Public Web main `21b83d7` and Web Full `f7206796` checked before release. Local generated workspace and existing runtime passed Chromium and SYNC Freeze Guard. Public directory/test/marketing changes alone are released; no authentication, Worker, data migration, engines, Companion or native Mac change. A distinct two-account Worker fixture candidate remains local pending live auth acceptance. Public-site CI and post-deploy live asset/page verification are mandatory; revert this release commit if the new layout or any unchanged public entry regresses.
+
 ## Spreadsheet registration and reusable presets (2026-12-26)
 
 Public organizer candidate based on 9bb5940. Companion metadata and the previous successful public deployment 51923685362 identify 975b6b6d. Live host, workspace UI, registration, autosave and correction scripts matched the checkout before changes. Web Full origin is f7206796. See [release verification and rollback](docs/ARBITER-IMPORT.md).

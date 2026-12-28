@@ -39,15 +39,7 @@ HUB_NAV_STYLE = """<style id="cp-hub-nav-styles">
 </style>"""
 
 HUB_HERO_HTML = """<header class="cp-hub-hero" id="hubPageHeader" aria-labelledby="hubPageTitle">
-  <div class="cp-hub-hero-copy">
-    <p class="cp-hub-hero-kicker"><span class="cp-hub-live-dot" aria-hidden="true"></span>ChessPublisher Hub</p>
-    <h1 id="hubPageTitle">Live Public Chess Tournaments</h1>
-    <p class="cp-hub-hero-lead">Browse official standings, pairings, starting and alphabetical lists, schedules, regulations, and special prizes published directly from ChessPublisher.</p>
-  </div>
-  <div class="cp-hub-hero-actions">
-    <a class="cp-hub-hero-btn primary" href="/app/">Open Web Portal</a>
-    <a class="cp-hub-hero-btn" href="/#macos">Download for macOS</a>
-  </div>
+  <h1 id="hubPageTitle">Tournament Hub</h1>
 </header>"""
 
 
@@ -98,16 +90,23 @@ def unify_subpage_header(html: str) -> str:
 
 def patch_tournaments_page(html: str) -> str:
     html = unify_subpage_header(html)
+    # The directory is for spectators, not product acquisition. Site-wide
+    # sign-in remains available in the account header.
+    html = re.sub(
+        r'<a\b(?=[^>]*\bhref=["\'](?:/app/?|(?:index\.html|/)?#(?:download|macos))["\'])[^>]*>.*?</a>',
+        '', html, flags=re.S | re.I,
+    )
+    html = html.replace('<p>Open-source chess tournament management software for Windows.</p>', '')
     html = re.sub(
         r'<title>.*?</title>',
-        '<title>ChessPublisher Hub — Live Public Chess Tournaments</title>',
+        '<title>Tournament Hub | ChessPublisher</title>',
         html,
         count=1,
         flags=re.S,
     )
     html = re.sub(
         r'<meta\b(?=[^>]*\bproperty=["\']og:title["\'])[^>]*>',
-        '<meta property="og:title" content="ChessPublisher Hub — Live Public Chess Tournaments">',
+        '<meta property="og:title" content="Tournament Hub | ChessPublisher">',
         html,
         count=1,
         flags=re.I,

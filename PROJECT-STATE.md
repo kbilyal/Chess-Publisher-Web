@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Public Tournament Hub compact list and sign-in guidance (2026-12-29)
+
+Public-site-only release candidate based on Web main `21b83d7`, with Web Full main verified at `f7206796`. The public directory has a compact responsive clickable list with dates, federation, location, players, rounds and explicit calendar status; search, filters, recency and event detail links remain. The Hub has no product download or portal calls to action. Contact and online manual guide organizers to account sign-in, not token requests. Public viewing and existing legacy account/device credentials stay compatible.
+
+The materialized site's marketing and Hub browser tests passed (320/390/768/1440), calendar status and Hub enhancements passed, and the same generated organizer workspace passed FIDE/PDF/full Chromium smoke. Lint/build, architecture 34/34, desktop pairing parity, transactions/finalization, FIDE, Desktop beta.34 parity, Cloud roundtrip, production Web beta.7, Online & Cloud beta.4, and SYNC Freeze Guard passed in the unchanged runtime. No changes to the authentication implementation, Hub API Worker, D1/B2, pairing engines, desktop workspace source, native Mac, or Companion. This public-only candidate excludes the separate bundled Worker two-account test change, which would otherwise trigger the backend deployment workflow; the earlier isolated two-account fixture passed but actual Google account isolation and authority/source mapping remain unverified. No full integration gate is closed. Release requires public-site CI and live page verification.
+
 ## Mac-first public website (2026-12-28)
 
 The public homepage uses the icon from the macOS 1.3.0 build 15 preview, with the Apple Silicon download and system requirements above other platforms. Mac signing, checksum and release notes are grouped under installation details. Web Portal, Tournament Hub, stable Windows downloads, release history and arbiter invitations remain available. Public contact and Organizer Token requests use `contact@chess-publisher.org`. The homepage and contact page are now maintained as source HTML in `deploy/public-site/marketing/`.
