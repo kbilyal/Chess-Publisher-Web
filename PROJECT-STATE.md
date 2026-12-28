@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Official chess club attribution (2026-12-28)
+
+Homepage footer identifies Chess Club Krumovgrad (SHAHMATEN CLUB KRUMOVGRAD, Bulgarian UIC 207571765) as the organization responsible for ChessPublisher. The existing public-site builder inserts and validates the attribution idempotently; isolated checks on the live footer passed byte-preservation, duplicate/missing-footer rejection and repeated application. Operational links and protected runtime paths are unchanged. Production release remains pending existing CI and deployment checks. The custom contact email is not published until routing is verified.
+
 ## Public macOS Apple Silicon announcement (2026-12-28)
 
 Homepage-only messaging candidate: native ARM64 macOS is the primary desktop development focus; the homepage links the public Mac release center and arbiter feedback. No installer is offered before verification. Web Portal, Tournament Hub, account entry, stable Windows downloads, pairing engines and Cloud/SYNC paths are unchanged. The Mac announcement is applied idempotently by the existing public-site build and validates preservation of links and operational homepage markers. Local checks used the actual public homepage and passed repeat application; production deployment remains subject to existing CI.
