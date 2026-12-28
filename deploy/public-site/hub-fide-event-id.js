@@ -1,4 +1,4 @@
-/* hub-fide-event-id-v2: public Tournament Hub display with clickable FIDE event link. */
+/* hub-fide-event-id-v1: public Tournament Hub display with clickable FIDE event link. */
 (() => {
   'use strict';
 
@@ -67,7 +67,7 @@
     if (!host) return;
 
     const badge = document.createElement('a');
-    badge.dataset.hubFideEventId = 'hub-fide-event-id-v2';
+    badge.dataset.hubFideEventId = 'hub-fide-event-id-v1';
     badge.href = fideEventUrl(currentFideEventId);
     badge.target = '_blank';
     badge.rel = 'noopener noreferrer';
