@@ -1,12 +1,14 @@
 from pathlib import Path
 import re
 import sys
+from runpy import run_path
 
 
 page = Path(sys.argv[1])
 html = page.read_text(encoding="utf-8")
 if 'data-site-build="2026-11-23-web-portal"' in html and 'href="/app/"' in html and 'id="chesspublisher-web"' in html:
     print("2026-11-23-web-portal homepage already includes /app/ portal links.")
+    run_path(str(Path(__file__).with_name('macos-focus.py')), run_name='__main__')
     raise SystemExit(0)
 html = re.sub(r'<a data-pairing-entry="nav"[^>]*>[^<]+</a>\n?', "", html, count=1)
 html = re.sub(r'<section class="section" id="online-pairings"[^>]*>.*?</section>\n?', "", html, count=1, flags=re.S)
@@ -37,3 +39,4 @@ if 'id="chesspublisher-web"' not in html:
 if html.count(nav_link) != 1 or html.count('data-desktop-web="section"') != 1:
     raise SystemExit("Expected exactly one menu link and one section sign-in link.")
 page.write_text(html, encoding="utf-8")
+run_path(str(Path(__file__).with_name('macos-focus.py')), run_name='__main__')

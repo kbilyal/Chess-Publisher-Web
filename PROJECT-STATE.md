@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Public macOS Apple Silicon announcement (2026-12-28)
+
+Homepage-only messaging candidate: native ARM64 macOS is the primary desktop development focus; the homepage links the public Mac release center and arbiter feedback. No installer is offered before verification. Web Portal, Tournament Hub, account entry, stable Windows downloads, pairing engines and Cloud/SYNC paths are unchanged. The Mac announcement is applied idempotently by the existing public-site build and validates preservation of links and operational homepage markers. Local checks used the actual public homepage and passed repeat application; production deployment remains subject to existing CI.
+
 The organizer Files menu opens tournament presets, Excel and CSV registration, and spreadsheet reports directly. The original import and export commands remain available. The workspace smoke test checks each dialog at 1440 and 390 pixels.
 
 ## Spreadsheet registration and reusable presets (2026-12-26)

@@ -1,5 +1,6 @@
 {
   "project": "Chess-Publisher-Web",
+  "macosPublicFocus": "Homepage-only Apple Silicon development announcement; actual homepage link-preservation and idempotence checks passed locally. No public DMG claimed. Production deployment subject to CI; existing gate status unchanged.",
   "updated": "2026-12-26",
   "arbiterImport": "Web organizer Files menu opens registration, presets and reports. See docs/ARBITER-IMPORT.md for tests and limits.",
   "historicalCorrectionsWeb": "Local organizer checks and 1000 seeded Swiss fixtures passed. See docs/HISTORICAL-CORRECTIONS.md for coverage and limits.",
