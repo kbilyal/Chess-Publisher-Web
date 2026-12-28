@@ -107,14 +107,25 @@ jobs:
           set -euo pipefail
           cp deploy/public-site/hub-fide-event-id.js site/hub-fide-event-id.js
           cp deploy/public-site/hub-useful-links.js site/hub-useful-links.js
+          cp deploy/public-site/hub-enhancements.js site/hub-enhancements.js
+          cp deploy/public-site/hub-enhancements.css site/hub-enhancements.css
+          node --check site/hub-fide-event-id.js
+          node --check site/hub-enhancements.js
+          node deploy/public-site/test-hub-enhancements.cjs
+          cat > site/hub-config.js <<'JS'
+          /* Chess-Publisher Hub public-site configuration. Public read-only endpoint only. */
+          window.CHESS_PUBLISHER_TOURNAMENTS_API='https://api.chess-publisher.org/api/v1/public';
+          JS
           python - <<'PY'
           from pathlib import Path
 
           path = Path('site/tournaments.html')
           html = path.read_text(encoding='utf-8')
           markers = [
+              '<link rel="stylesheet" href="/hub-enhancements.css">',
               '<script src="/hub-fide-event-id.js"></script>',
               '<script src="/hub-useful-links.js"></script>',
+              '<script src="/hub-enhancements.js"></script>',
           ]
           if '</head>' not in html:
               raise SystemExit('tournaments.html has no </head> insertion point')

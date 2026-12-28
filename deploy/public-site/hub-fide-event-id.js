@@ -1,4 +1,4 @@
-/* hub-fide-event-id-v1: public Tournament Hub display only. */
+/* hub-fide-event-id-v2: public Tournament Hub display with clickable FIDE event link. */
 (() => {
   'use strict';
 
@@ -14,6 +14,8 @@
     const normalized = String(value ?? '').trim();
     return /^\d{1,20}$/.test(normalized) ? normalized : '';
   };
+
+  const fideEventUrl = id => `https://ratings.fide.com/tournament_information.phtml?event=${encodeURIComponent(id)}`;
 
   const findFideEventId = (value, depth = 0, seen = new WeakSet()) => {
     if (!value || typeof value !== 'object' || depth > 7) return '';
@@ -49,7 +51,7 @@
 
   const render = () => {
     renderQueued = false;
-    const existing = document.querySelector('[data-hub-fide-event-id="hub-fide-event-id-v1"]');
+    const existing = document.querySelector('[data-hub-fide-event-id]');
     if (!currentFideEventId) {
       existing?.remove();
       return;
@@ -57,28 +59,33 @@
     if (existing) {
       const value = existing.querySelector('[data-fide-event-value]');
       if (value) value.textContent = currentFideEventId;
+      if (existing.tagName === 'A') existing.href = fideEventUrl(currentFideEventId);
       return;
     }
 
     const host = findTitleHost();
     if (!host) return;
 
-    const badge = document.createElement('div');
-    badge.dataset.hubFideEventId = 'hub-fide-event-id-v1';
-    badge.setAttribute('aria-label', `FIDE Event ID ${currentFideEventId}`);
+    const badge = document.createElement('a');
+    badge.dataset.hubFideEventId = 'hub-fide-event-id-v2';
+    badge.href = fideEventUrl(currentFideEventId);
+    badge.target = '_blank';
+    badge.rel = 'noopener noreferrer';
+    badge.setAttribute('aria-label', `Open FIDE Event ID ${currentFideEventId} on ratings.fide.com`);
     badge.style.cssText = [
       'display:inline-flex',
       'align-items:center',
       'gap:7px',
       'margin-top:8px',
-      'padding:6px 10px',
-      'border:1px solid rgba(37,99,235,.18)',
+      'padding:6px 11px',
+      'border:1px solid rgba(37,99,235,.22)',
       'border-radius:999px',
-      'background:rgba(239,246,255,.92)',
+      'background:rgba(239,246,255,.95)',
       'color:#1e3a5f',
       'font-size:12px',
       'line-height:1',
-      'white-space:nowrap'
+      'white-space:nowrap',
+      'text-decoration:none'
     ].join(';');
 
     const label = document.createElement('span');
@@ -90,7 +97,12 @@
     value.textContent = currentFideEventId;
     value.style.cssText = 'font-weight:800;color:#163e70;letter-spacing:.01em';
 
-    badge.append(label, value);
+    const arrow = document.createElement('span');
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '↗';
+    arrow.style.cssText = 'font-size:11px;color:#2563eb;font-weight:700';
+
+    badge.append(label, value, arrow);
     host.appendChild(badge);
   };
 
