@@ -39,7 +39,14 @@ try {
     await page.goto(origin);
     await page.getByRole('link', { name: 'Sign in', exact: true }).waitFor();
     assert.ok(await macDownload.isVisible());
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const layout = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      overflowing: [...document.querySelectorAll('body *')]
+        .filter(element => element.getBoundingClientRect().right > innerWidth)
+        .slice(0, 8)
+        .map(element => element.id || element.className || element.tagName),
+    }));
+    assert.ok(layout.width <= width, `Homepage layout at ${width}px: ${JSON.stringify(layout)}`);
     if (width <= 740) {
       const menu = page.getByRole('button', { name: 'Menu' });
       assert.equal(await menu.getAttribute('aria-expanded'), 'false');

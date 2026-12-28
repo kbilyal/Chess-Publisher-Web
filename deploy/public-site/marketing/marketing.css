@@ -49,12 +49,20 @@
 }
 
 .cp-marketing .site-header .brand {
+  min-width: 0;
+  flex: 0 1 auto;
   gap: 5px;
   color: var(--ink);
 }
 
+.cp-marketing .site-header .brand img {
+  flex: none;
+}
+
 .cp-marketing .site-header .brand span {
+  overflow: hidden;
   font-size: 19px;
+  text-overflow: ellipsis;
 }
 
 .cp-marketing .site-header .site-nav {
@@ -88,6 +96,7 @@
 .cp-marketing .site-header .nav-toggle {
   display: none;
   order: 3;
+  flex: none;
   min-height: 36px;
   padding: 0 10px;
   border: 1px solid var(--line);
@@ -373,6 +382,11 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     padding-block: 28px 40px;
+  }
+
+  .cp-mac-copy h1 {
+    font-size: clamp(2.25rem, 10.6vw, 3.2rem);
+    overflow-wrap: anywhere;
   }
 
   .cp-hero-icon {
