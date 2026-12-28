@@ -70,6 +70,7 @@ SECTION = f"""<section class="macos-focus" id="macos" aria-labelledby="macos-foc
 NOTE = '<p class="macos-hero-note" id="macos-hero-note"><strong>New Apple Silicon preview:</strong> ChessPublisher for macOS 1.3.0 (Build 14) is now available. <a href="#macos">Download the DMG</a>.</p>'
 NAV = '<a data-macos-entry="nav" href="#macos">macOS</a>'
 FOOTER = '<a data-macos-entry="footer" href="#macos">macOS Download</a>'
+CLUB_NOTE = '<p id="club-affiliation">ChessPublisher is a free and open-source project of Chess Club Krumovgrad (SHAHMATEN CLUB KRUMOVGRAD), a nonprofit association registered in Bulgaria (UIC 207571765), based in Krumovgrad, Bulgaria.</p>'
 
 
 def once(html, old, new, label):
@@ -85,6 +86,16 @@ def metadata(html, attr, value, replacement):
     html, count = re.subn(pattern, lambda _: tag, html, flags=re.I)
     if count != 1:
         raise ValueError(f"Expected one {attr}={value} metadata tag; found {count}")
+    return html
+
+
+def patch_club_attribution(html):
+    # Keep the association visible in the existing homepage footer on every deployment.
+    html = re.sub(r'<p id="club-affiliation">.*?</p>', "", html, flags=re.S)
+    anchor = r'(<div\b(?=[^>]*\bclass=["\']footer-about["\'])[^>]*>.*?</p>)(\s*</div>)'
+    html, count = re.subn(anchor, lambda match: match.group(1) + CLUB_NOTE + match.group(2), html, flags=re.S)
+    if count != 1 or html.count('id="club-affiliation"') != 1:
+        raise ValueError("Missing or duplicated club attribution")
     return html
 
 
@@ -139,7 +150,7 @@ def patch(html):
     for marker in ('id="macos"', 'id="macos-hero-note"', 'id="macos-focus-styles"', 'data-macos-entry="nav"', 'data-macos-entry="footer"'):
         if html.count(marker) != 1:
             raise ValueError(f"Expected one Mac entry: {marker}")
-    return html
+    return patch_club_attribution(html)
 
 
 class HomepageGate(HTMLParser):
@@ -172,6 +183,8 @@ def validate(before, after):
     for token in ("Apple Silicon (ARM64)", "macOS 26 or later", "1.3.0", "ChessPublisher-macOS-1.3.0-14.dmg", "not notarized", SHA256):
         if token not in after:
             raise ValueError(f"Missing accurate release token: {token}")
+    if new.ids.count("club-affiliation") != 1 or CLUB_NOTE not in after:
+        raise ValueError("Missing official club attribution")
     if patch(after) != after:
         raise ValueError("Mac download patch is not idempotent")
 
