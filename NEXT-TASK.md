@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Compact public tournament detail views (2026-12-29)
+
+Complete public-site CI, verify versioned CSS/JS and public navigation on the live site, and compare unchanged organizer workspace assets. Check physical iPhone Safari when available. If layout regresses, restore the previous successful site's asset bundle (tournaments.js/html and hub-enhancements.js/css) and revert the patch commit; reverting the code alone does not undo a patch already materialized from production. Continue the separate real Google two-account isolation gate without modifying or migrating legacy ownership in this UI batch.
+
 ## Compact public Tournament Hub (2026-12-29)
 
 Complete public-site CI and verify the live compact list, filter and detail navigation, unchanged workspace assets and account sign-in guidance. Roll back by reverting the release commit if the new public layout or existing routes regress. This visual/copy-only release excludes the Worker test and any auth/credential changes. Separately complete real Google accounts A/B staging isolation and Worker source mapping before a backend/account security release; preserve legacy credentials until ownership migration is verified. Native macOS identity corrections require Xcode tests and account-scoped handling of existing local files.

@@ -1,5 +1,9 @@
 # Production Parity Matrix
 
+## Compact public tournament detail views (2026-12-29)
+
+Web main `bb59cc3` and Web Full `f7206796` checked before release. Six live workspace JS/CSS assets matched the existing source. Prior public workflow 52405320952 succeeded; Companion build metadata reported `96b1ffa`. Read-only detail views passed new browser smoke at five widths, plus actual public 228-player snapshot at 390px. Lint/build, architecture, pairing parity, transactions, finalization, FIDE, Desktop beta.34, snapshot/regulations/publication order and active SYNC Freeze Guard passed. No changes to protected paths. Production deployment requires PR CI and live version/hash checks. Scope excludes private account/access control changes and real Google verification; the existing full integration gate remains open. Restore previous successful site assets and revert the patch commit if necessary, since the deployment materializes live assets.
+
 ## Compact public Tournament Hub (2026-12-29)
 
 Public Web main `21b83d7` and Web Full `f7206796` checked before release. Local generated workspace and existing runtime passed Chromium and SYNC Freeze Guard. Public directory/test/marketing changes alone are released; no authentication, Worker, data migration, engines, Companion or native Mac change. A distinct two-account Worker fixture candidate remains local pending live auth acceptance. Public-site CI and post-deploy live asset/page verification are mandatory; revert this release commit if the new layout or any unchanged public entry regresses.

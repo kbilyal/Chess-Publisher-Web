@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Public Tournament Hub detail views (2026-12-29)
+
+Public read-only UI candidate on Web main `bb59cc3` (Web Full `f7206796`). All seven public detail views are compact and responsive: Starting list, Pairings, Standings, Schedule, Regulations, Alphabetical and Special Prizes. Mobile tabs wrap without overlapping results; player and board rows use continuous lists; the secondary event information is expandable. Desktop tables remain, including all tie-break columns. The round schedule displays recorded results rather than incorrectly labelling them Scheduled, and the completed heading counts actual published rounds. No chess computation, published records, account authorization, Cloud snapshots, API Worker, organizer workspace, native Mac or Companion source is changed.
+
+New Chromium regression passed at 320/390/430/768/1440 using 228 players, 114 boards, six tie-breaks, round switches, player history and FIDE links, search, Unicode, schedule, regulations, alphabetical list and shared special prizes. Real public World Rapid Test Tournament read-only snapshot passed layout checks at 390px. Existing directory, calendar and enhancement tests, lint, build, architecture 34/34, pairing parity, transactions, round finalization, FIDE, Desktop beta.34, public snapshot, regulation republish, publication order and SYNC Freeze Guard passed. Six live organizer assets matched source before changes. CI and live public-site verification are required. No account isolation or integration gate is newly closed.
+
 ## Public Tournament Hub compact list and sign-in guidance (2026-12-29)
 
 Public-site-only release candidate based on Web main `21b83d7`, with Web Full main verified at `f7206796`. The public directory has a compact responsive clickable list with dates, federation, location, players, rounds and explicit calendar status; search, filters, recency and event detail links remain. The Hub has no product download or portal calls to action. Contact and online manual guide organizers to account sign-in, not token requests. Public viewing and existing legacy account/device credentials stay compatible.
