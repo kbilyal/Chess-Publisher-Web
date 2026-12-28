@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Public website Tournament Hub header & macOS 1.3.0 (Build 15) refresh (2026-12-28)
+
+Updated the public website builder (`deploy/public-site/macos-focus.py`, `deploy/public-site/hub-header.py`, `deploy/public-site/hub-enhancements.css`, `.github/workflows/deploy-public-site.yml`) to add a prominent **Tournament Hub** header link/button across the website header, add a compact **ChessPublisher Hub** hero header on `/tournaments`, remove legacy `BETA` nav badges across subpages, and refresh the `#macos` download card to verified Apple Silicon preview **1.3.0 (Build 15)** (`macos-v1.3.0-b15`, `51,216,744` bytes, SHA-256 `c830b855d134405075ee5c6c09d060a1d97f0ea5d7233bbe43792772ef065065`). Idempotence, link preservation, and HTML validation checks ran locally against live `chess-publisher.org` pages; Web Portal, pairing engines, and Cloud/SYNC paths are unchanged.
+
 ## Official chess club attribution (2026-12-28)
 
 Homepage footer identifies Chess Club Krumovgrad (SHAHMATEN CLUB KRUMOVGRAD, Bulgarian UIC 207571765) as the organization responsible for ChessPublisher. The existing public-site builder inserts and validates the attribution idempotently; isolated checks on the live footer passed byte-preservation, duplicate/missing-footer rejection and repeated application. Operational links and protected runtime paths are unchanged. Production release remains pending existing CI and deployment checks. The custom contact email is not published until routing is verified.

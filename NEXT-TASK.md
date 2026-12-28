@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Public website Tournament Hub header & macOS 1.3.0 (Build 15) refresh (2026-12-28)
+
+Confirm the deployed `chess-publisher.org` homepage shows the Tournament Hub header button and macOS 1.3.0 (Build 15) preview DMG (`macos-v1.3.0-b15`) and that `/tournaments` renders the new ChessPublisher Hub header cleanly on desktop and mobile. This public-site update does not close any Web integration gate.
+
 ## Official chess club attribution (2026-12-28)
 
 Verify the club attribution appears exactly once on the deployed homepage and that existing public portal and download links are preserved. Publish a domain email only after successful routing verification. No Web integration gate is closed by this content-only update.

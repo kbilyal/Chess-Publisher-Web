@@ -1,4 +1,87 @@
-/* hub-enhancements-v1: Alphabetical list, Special Prizes, Final Standings badge & Live Broadcast link. */
+/* hub-enhancements-v1: Alphabetical list, Special Prizes, Final Standings badge, Live Broadcast link & Hub header. */
+.cp-hub-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  padding: 22px 26px;
+  border-radius: 18px;
+  border: 1px solid #244b71;
+  background: radial-gradient(circle at 92% 14%, rgba(56, 152, 255, 0.24), transparent 44%), linear-gradient(135deg, #0c2038 0%, #14365c 100%);
+  color: #f4f9ff;
+  box-shadow: 0 14px 36px rgba(12, 32, 56, 0.14);
+}
+
+.cp-hub-hero-copy {
+  max-width: 720px;
+}
+
+.cp-hub-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px 0;
+  color: #9dcaff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.cp-hub-hero h1 {
+  margin: 0 0 6px 0;
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.cp-hub-hero-lead {
+  margin: 0;
+  color: #cde0f5;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.cp-hub-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cp-hub-hero-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 10px;
+  border: 1px solid rgba(188, 218, 255, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f9ff;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cp-hub-hero-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.cp-hub-hero-btn.primary {
+  background: #1d74e8;
+  border-color: #2f86f6;
+  color: #ffffff;
+}
+
+.cp-hub-hero-btn.primary:hover {
+  background: #1461ca;
+}
+
 .cp-hub-ext-section {
   margin-top: 14px;
 }

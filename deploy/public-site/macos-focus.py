@@ -1,21 +1,69 @@
-"""Add an idempotent, public Apple Silicon macOS download and status section to the homepage."""
+"""Add an idempotent, public Apple Silicon macOS download section and Tournament Hub header entry to the homepage."""
 from html.parser import HTMLParser
 from pathlib import Path
 import re
 import sys
 
 RELEASE_CENTER = "https://github.com/kbilyal/ChessPublisher/blob/main/macOS/README.md"
-RELEASE_URL = "https://github.com/kbilyal/ChessPublisher/releases/tag/macos-v1.3.0-b14"
-DMG_URL = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.0-b14/ChessPublisher-macOS-1.3.0-14.dmg"
-SHA_URL = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.0-b14/ChessPublisher-macOS-1.3.0-14-SHA256.txt"
-SHA256 = "9873c817beb1bda323747339fed30a02ca8bcba0b7a2e0693e46fc4e8b4d9306"
+RELEASE_URL = "https://github.com/kbilyal/ChessPublisher/releases/tag/macos-v1.3.0-b15"
+DMG_URL = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.0-b15/ChessPublisher-macOS-1.3.0-15.dmg"
+SHA_URL = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.0-b15/ChessPublisher-macOS-1.3.0-15-SHA256.txt"
+SHA256 = "c830b855d134405075ee5c6c09d060a1d97f0ea5d7233bbe43792772ef065065"
 FEEDBACK = "https://github.com/kbilyal/ChessPublisher/issues/3"
-TITLE = "ChessPublisher | Chess Tournament Software for Web and macOS"
+TITLE = "ChessPublisher | Chess Tournament Software for Web, Hub and macOS"
 DESCRIPTION = (
-    "Download ChessPublisher 1.3.0 (Build 14) preview for native macOS on Apple Silicon (ARM64), "
-    "or manage tournaments in ChessPublisher Web and Windows."
+    "Download ChessPublisher 1.3.0 (Build 15) preview for native macOS on Apple Silicon (ARM64), "
+    "browse live public events in ChessPublisher Hub, or manage tournaments in ChessPublisher Web and Windows."
 )
 CSS = """<style id="macos-focus-styles">
+  .hub-header-btn {
+    flex: 0 0 auto;
+    order: 2;
+    white-space: nowrap;
+    min-height: 44px;
+    padding: 0 15px;
+    border-color: #93b4e8;
+    background: #eef5ff;
+    color: #0e468f;
+    font-weight: 750;
+  }
+  .hub-header-btn:hover {
+    background: #dcebff;
+    border-color: #6396e0;
+    color: #09356e;
+  }
+  .hub-header-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, .18);
+    flex: 0 0 auto;
+  }
+  .site-nav a.nav-hub-home {
+    color: #0e468f;
+    font-weight: 720;
+  }
+  @media (max-width: 1440px) {
+    .hub-header-btn {
+      order: 0;
+    }
+    .portal-nav + .hub-header-btn {
+      margin-left: 0;
+    }
+  }
+  @media (max-width: 760px) {
+    .hub-header-btn {
+      min-height: 40px;
+      padding: 0 11px;
+      font-size: .8125rem;
+    }
+  }
+  @media (max-width: 560px) {
+    .hub-header-btn {
+      display: none;
+    }
+  }
   .macos-hero-note { margin: 20px 0 0; color: #172f50; font-size: 15px; line-height: 1.6; }
   .macos-hero-note a { color: #1452aa; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
   .macos-focus { background: #0c203a; color: #f3f8ff; padding: 64px 0; scroll-margin-top: 90px; }
@@ -43,9 +91,9 @@ CSS = """<style id="macos-focus-styles">
 SECTION = f"""<section class="macos-focus" id="macos" aria-labelledby="macos-focus-title">
 <div class="shell macos-focus-grid">
 <div>
-<p class="macos-focus-label">First Apple Silicon preview release</p>
+<p class="macos-focus-label">Apple Silicon preview release · Build 15</p>
 <h2 id="macos-focus-title">ChessPublisher for macOS.<br/>Built natively for Apple Silicon.</h2>
-<p>Download the first preview installer of our native Swift application for M-series Macs, featuring ChessPublisher Online Hub publishing, DGT PGN skeleton preparation, fixed board assignments, special prizes, and bundled Gacrux and BBP engines.</p>
+<p>Download the native Swift application for M-series Macs, featuring live ChessPublisher Hub publishing, hardened FIDE rating list &amp; player updates, improved Chess-Results TNR handling, DGT PGN skeleton preparation, fixed board assignments, special prizes, and bundled Gacrux and BBP engines.</p>
 <div class="macos-focus-actions">
 <a class="button button-primary" href="{DMG_URL}">Download macOS DMG (v1.3.0)</a>
 <a class="macos-focus-secondary" href="{SHA_URL}">SHA-256 Checksum</a>
@@ -56,10 +104,10 @@ SECTION = f"""<section class="macos-focus" id="macos" aria-labelledby="macos-foc
 <aside class="macos-focus-card" aria-labelledby="macos-status-title">
 <h3 id="macos-status-title">Mac preview release</h3>
 <dl>
-<div><dt>Version</dt><dd>1.3.0 (Build 14)</dd></div>
+<div><dt>Version</dt><dd>1.3.0 (Build 15)</dd></div>
 <div><dt>Architecture</dt><dd>Apple Silicon (ARM64)</dd></div>
 <div><dt>Target system</dt><dd>macOS 26 or later</dd></div>
-<div><dt>Download size</dt><dd>51.6 MiB (54,114,582 bytes)</dd></div>
+<div><dt>Download size</dt><dd>48.8 MiB (51,216,744 bytes)</dd></div>
 <div><dt>Signing</dt><dd>Ad-hoc signed preview (not notarized)</dd></div>
 </dl>
 <p>SHA-256:<code class="macos-focus-sha">{SHA256}</code></p>
@@ -67,8 +115,9 @@ SECTION = f"""<section class="macos-focus" id="macos" aria-labelledby="macos-foc
 </aside>
 </div>
 </section>"""
-NOTE = '<p class="macos-hero-note" id="macos-hero-note"><strong>New Apple Silicon preview:</strong> ChessPublisher for macOS 1.3.0 (Build 14) is now available. <a href="#macos">Download the DMG</a>.</p>'
+NOTE = '<p class="macos-hero-note" id="macos-hero-note"><strong>Updated Apple Silicon preview:</strong> ChessPublisher for macOS 1.3.0 (Build 15) is now available with live Hub, Chess-Results, and FIDE rating-list fixes. <a href="#macos">Download the DMG</a>.</p>'
 NAV = '<a data-macos-entry="nav" href="#macos">macOS</a>'
+HUB_HEADER_BTN = '<a class="button button-secondary hub-header-btn" data-hub-entry="header" href="/tournaments"><span class="hub-header-dot" aria-hidden="true"></span>Tournament Hub</a>'
 FOOTER = '<a data-macos-entry="footer" href="#macos">macOS Download</a>'
 CLUB_NOTE = '<p id="club-affiliation">ChessPublisher is a free and open-source project of Chess Club Krumovgrad (SHAHMATEN CLUB KRUMOVGRAD), a nonprofit association registered in Bulgaria (UIC 207571765), based in Krumovgrad, Bulgaria.</p>'
 
@@ -99,6 +148,41 @@ def patch_club_attribution(html):
     return html
 
 
+def patch_hub_header(html):
+    # Remove any previous injected Hub header button before reinserting cleanly after Open Web Portal.
+    html = re.sub(r'\s*<a\b[^>]*\bdata-hub-entry="header"[^>]*>.*?</a>', "", html, flags=re.S)
+    portal_pattern = r'(<a\b(?=[^>]*\bdata-home-web-entry="nav")[^>]*>.*?</a>)'
+    if re.search(portal_pattern, html, flags=re.S):
+        html, count = re.subn(portal_pattern, lambda m: m.group(1) + "\n" + HUB_HEADER_BTN, html, count=1, flags=re.S)
+        if count != 1:
+            raise ValueError("Unable to insert Tournament Hub header button")
+
+    # Label the primary nav /tournaments entry clearly as Tournament Hub (no BETA badge).
+    def update_nav(match):
+        nav_html = match.group(0)
+        nav_html, replaced = re.subn(
+            r'<a\b[^>]*\bhref="/tournaments"[^>]*>.*?</a>',
+            '<a class="nav-hub-home" data-hub-entry="nav" href="/tournaments">Tournament Hub</a>',
+            nav_html,
+            count=1,
+            flags=re.S,
+        )
+        if replaced != 1:
+            raise ValueError("Missing /tournaments link inside #site-nav")
+        return nav_html
+
+    html, nav_count = re.subn(
+        r'<nav\b(?=[^>]*\bid="site-nav")[^>]*>.*?</nav>',
+        update_nav,
+        html,
+        count=1,
+        flags=re.S,
+    )
+    if nav_count != 1:
+        raise ValueError("Missing primary navigation block for Hub link")
+    return html
+
+
 def patch(html):
     html = re.sub(r'<style id="macos-focus-styles">.*?</style>\s*', "", html, flags=re.S)
     html = re.sub(r'<section class="macos-focus" id="macos".*?</section>\s*', "", html, flags=re.S)
@@ -123,6 +207,7 @@ def patch(html):
     html, count = re.subn(nav_pattern, lambda match: match.group(0) + NAV, html, count=1)
     if count != 1:
         raise ValueError("Missing main navigation")
+    html = patch_hub_header(html)
     hero_end = '<p class="portal-sign-in">Now with Google Sign-In</p>'
     if hero_end in html:
         html = once(html, hero_end, hero_end + "\n" + NOTE, "Web portal sign-in note")
@@ -147,9 +232,11 @@ def patch(html):
         "Chess tournament management on the web and Windows, with native macOS for Apple Silicon in development.",
         "Chess tournament management on the web, Windows, and native macOS for Apple Silicon.",
     )
-    for marker in ('id="macos"', 'id="macos-hero-note"', 'id="macos-focus-styles"', 'data-macos-entry="nav"', 'data-macos-entry="footer"'):
+    for marker in ('id="macos"', 'id="macos-hero-note"', 'id="macos-focus-styles"', 'data-macos-entry="nav"', 'data-macos-entry="footer"', 'data-hub-entry="nav"'):
         if html.count(marker) != 1:
-            raise ValueError(f"Expected one Mac entry: {marker}")
+            raise ValueError(f"Expected one Mac/Hub entry: {marker}")
+    if 'data-home-web-entry="nav"' in html and html.count('data-hub-entry="header"') != 1:
+        raise ValueError("Expected one Tournament Hub header button")
     return patch_club_attribution(html)
 
 
@@ -167,6 +254,13 @@ class HomepageGate(HTMLParser):
             self.hrefs.append(values["href"])
 
 
+def is_superseded_macos_release_url(url):
+    return (
+        url.startswith("https://github.com/kbilyal/ChessPublisher/releases/")
+        and "macos-v1.3.0-b" in url
+    )
+
+
 def validate(before, after):
     old, new = HomepageGate(), HomepageGate()
     old.feed(before)
@@ -178,15 +272,17 @@ def validate(before, after):
         if url not in new.hrefs:
             raise ValueError(f"Missing required link: {url}")
     for url in old.hrefs:
+        if is_superseded_macos_release_url(url):
+            continue
         if url not in new.hrefs:
             raise ValueError(f"Existing link lost: {url}")
-    for token in ("Apple Silicon (ARM64)", "macOS 26 or later", "1.3.0", "ChessPublisher-macOS-1.3.0-14.dmg", "not notarized", SHA256):
+    for token in ("Apple Silicon (ARM64)", "macOS 26 or later", "1.3.0 (Build 15)", "ChessPublisher-macOS-1.3.0-15.dmg", "not notarized", SHA256, "Tournament Hub"):
         if token not in after:
-            raise ValueError(f"Missing accurate release token: {token}")
+            raise ValueError(f"Missing accurate release/Hub token: {token}")
     if new.ids.count("club-affiliation") != 1 or CLUB_NOTE not in after:
         raise ValueError("Missing official club attribution")
     if patch(after) != after:
-        raise ValueError("Mac download patch is not idempotent")
+        raise ValueError("Mac download and Hub header patch is not idempotent")
 
 
 if __name__ == "__main__":
@@ -195,4 +291,4 @@ if __name__ == "__main__":
     after = patch(before)
     validate(before, after)
     page.write_text(after, encoding="utf-8")
-    print("macOS Apple Silicon homepage download, link preservation and idempotence: PASS")
+    print("macOS Apple Silicon Build 15 homepage download, Tournament Hub header, link preservation and idempotence: PASS")

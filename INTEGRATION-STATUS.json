@@ -1,7 +1,7 @@
 {
   "project": "Chess-Publisher-Web",
-  "macosPublicFocus": "Homepage-only Apple Silicon development announcement; actual homepage link-preservation and idempotence checks passed locally. No public DMG claimed. Production deployment subject to CI; existing gate status unchanged.",
-  "updated": "2026-12-26",
+  "macosPublicFocus": "Homepage refreshed to verified Apple Silicon preview 1.3.0 (Build 15) (macos-v1.3.0-b15, ad-hoc signed, not notarized) with Tournament Hub header across the public site and ChessPublisher Hub header on /tournaments. Local live-page link-preservation, HTML parse, and idempotence checks passed; existing gate status unchanged.",
+  "updated": "2026-12-28",
   "arbiterImport": "Web organizer Files menu opens registration, presets and reports. See docs/ARBITER-IMPORT.md for tests and limits.",
   "historicalCorrectionsWeb": "Local organizer checks and 1000 seeded Swiss fixtures passed. See docs/HISTORICAL-CORRECTIONS.md for coverage and limits.",
   "macOrganizerSignIn": "Isolated page and encrypted return fixtures passed. Live Google consent pending.",
