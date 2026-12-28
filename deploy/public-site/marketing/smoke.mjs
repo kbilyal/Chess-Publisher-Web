@@ -59,7 +59,8 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(new URL('/contact.html', origin).href);
   assert.equal(await page.getByRole('link', { name: 'contact@chess-publisher.org' }).getAttribute('href'), 'mailto:contact@chess-publisher.org');
-  assert.match(await page.getByRole('link', { name: 'Request an Organizer Token' }).getAttribute('href'), /^mailto:contact@chess-publisher\.org\?subject=/);
+  assert.equal(await page.getByRole('link', { name: 'Sign in to ChessPublisher' }).getAttribute('href'), '/app/');
+  assert.equal(await page.getByText('Request an Organizer Token', { exact: true }).count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
   await page.route('https://api.chess-publisher.org/api/auth/me?optional=1', route =>

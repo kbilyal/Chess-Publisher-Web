@@ -24,7 +24,7 @@ section = """<section class="section" id="chesspublisher-web" aria-labelledby="c
 <div class="shell">
 <div class="section-heading compact">
 <h2 id="chesspublisher-web-title">ChessPublisher Web</h2>
-<p>Open the tournament workspace in your browser to manage players, pairings, results, standings and reports. Sign in with your Organizer Token.</p>
+<p>Open the tournament workspace in your browser to manage players, pairings, results, standings and reports. Sign in to your account.</p>
 <a class="button button-primary" data-desktop-web="section" href="/app/">Open the web application</a>
 </div>
 </div>

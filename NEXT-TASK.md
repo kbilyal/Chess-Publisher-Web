@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Compact public Tournament Hub (2026-12-29)
+
+Complete public-site CI and verify the live compact list, filter and detail navigation, unchanged workspace assets and account sign-in guidance. Roll back by reverting the release commit if the new public layout or existing routes regress. This visual/copy-only release excludes the Worker test and any auth/credential changes. Separately complete real Google accounts A/B staging isolation and Worker source mapping before a backend/account security release; preserve legacy credentials until ownership migration is verified. Native macOS identity corrections require Xcode tests and account-scoped handling of existing local files.
+
 ## Mac-first public website (2026-12-28)
 
 Verify the homepage, contact page, app icon and existing Web Portal and Tournament Hub routes on the deployed Cloudflare version. Keep Mac release metadata aligned with the published preview and retain the marketing browser check in the public deployment workflow.

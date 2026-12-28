@@ -1,7 +1,9 @@
 {
   "project": "Chess-Publisher-Web",
   "macosPublicFocus": "The public homepage leads with the native Apple Silicon 1.3.0 build 15 preview and Mac app icon. Public pages use contact@chess-publisher.org. Marketing HTML and Chromium regression checks run in the public-site deployment. Existing integration gate status is unchanged.",
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
+  "compactPublicHub": "Public-site-only candidate. Chromium 320/390/768/1440, marketing, calendar, filters, detail navigation and unchanged full workspace tests PASS. Public deployment and live verification pending; no account or Worker implementation change.",
+  "accountOnlyOrganizerAccess": "Contact and current online manual guide users to Google sign-in. Existing legacy device credentials remain. Two-account Worker fixtures passed separately; actual Google staging verification and production source mapping remain open. No backend deployment in this release.",
   "arbiterImport": "Web organizer Files menu opens registration, presets and reports. See docs/ARBITER-IMPORT.md for tests and limits.",
   "historicalCorrectionsWeb": "Local organizer checks and 1000 seeded Swiss fixtures passed. See docs/HISTORICAL-CORRECTIONS.md for coverage and limits.",
   "macOrganizerSignIn": "Isolated page and encrypted return fixtures passed. Live Google consent pending.",
