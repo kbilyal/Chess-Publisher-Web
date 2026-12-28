@@ -1,9 +1,9 @@
 # Public tournament lifecycle deployment
 
-Checked at (UTC): 2026-12-28T22:07:04Z
+Checked at (UTC): 2026-12-28T22:11:26Z
 Production URL: https://chess-publisher.org/tournaments.js
 JavaScript HTTP response: 200
 HTML HTTP response: 200
 Calendar status correction on live site: PASS
-Deploy workflow conclusion: failure
-Deploy workflow run: https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/52395218489
+Deploy workflow conclusion: success
+Deploy workflow run: https://github.com/kbilyal/Chess-Publisher-Web/actions/runs/52395768276
