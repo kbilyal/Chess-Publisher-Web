@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Mac-first public website (2026-12-28)
+
+The public homepage uses the icon from the macOS 1.3.0 build 15 preview, with the Apple Silicon download and system requirements above other platforms. Mac signing, checksum and release notes are grouped under installation details. Web Portal, Tournament Hub, stable Windows downloads, release history and arbiter invitations remain available. Public contact and Organizer Token requests use `contact@chess-publisher.org`. The homepage and contact page are now maintained as source HTML in `deploy/public-site/marketing/`.
+
 ## Public website Tournament Hub header & macOS 1.3.0 (Build 15) refresh (2026-12-28)
 
 Updated the public website builder (`deploy/public-site/macos-focus.py`, `deploy/public-site/hub-header.py`, `deploy/public-site/hub-enhancements.css`, `.github/workflows/deploy-public-site.yml`) to add a prominent **Tournament Hub** header link/button across the website header, add a compact **ChessPublisher Hub** hero header on `/tournaments`, remove legacy `BETA` nav badges across subpages, and refresh the `#macos` download card to verified Apple Silicon preview **1.3.0 (Build 15)** (`macos-v1.3.0-b15`, `51,216,744` bytes, SHA-256 `c830b855d134405075ee5c6c09d060a1d97f0ea5d7233bbe43792772ef065065`). Idempotence, link preservation, and HTML validation checks ran locally against live `chess-publisher.org` pages; Web Portal, pairing engines, and Cloud/SYNC paths are unchanged.

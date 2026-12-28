@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Mac-first public website (2026-12-28)
+
+Verify the homepage, contact page, app icon and existing Web Portal and Tournament Hub routes on the deployed Cloudflare version. Keep Mac release metadata aligned with the published preview and retain the marketing browser check in the public deployment workflow.
+
 ## Public website Tournament Hub header & macOS 1.3.0 (Build 15) refresh (2026-12-28)
 
 Confirm the deployed `chess-publisher.org` homepage shows the Tournament Hub header button and macOS 1.3.0 (Build 15) preview DMG (`macos-v1.3.0-b15`) and that `/tournaments` renders the new ChessPublisher Hub header cleanly on desktop and mobile. This public-site update does not close any Web integration gate.

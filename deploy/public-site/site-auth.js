@@ -96,6 +96,7 @@
 
     const organizerId = currentUser.organizerId;
     const displayName = String(currentUser.name || currentUser.email || 'Account').trim();
+    btn.setAttribute('aria-label', `Account for ${displayName}`);
     if (typeof currentUser.avatarUrl === 'string' && currentUser.avatarUrl.startsWith('https://')) {
       const img = makeEl('img', 'cp-site-auth-avatar');
       img.src = currentUser.avatarUrl;

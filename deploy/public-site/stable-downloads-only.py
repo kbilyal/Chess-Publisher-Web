@@ -34,7 +34,9 @@ history.write_text(source, encoding="utf-8")
 )
 assert "pre-fide-r12.js" not in html
 assert "/releases/tags/v1.06.00" in app.read_text()
-download_ids = ("installerDownload", "portableDownload") if 'data-site-build="2026-11-23-web-portal"' in html else ("heroDownload", "installerDownload", "portableDownload")
+download_ids = ("installerDownload", "portableDownload")
+if not any(f'data-site-build="{build}"' in html for build in ("2026-11-23-web-portal", "macos-first")):
+    download_ids = ("heroDownload", *download_ids)
 for name in download_ids:
     match = re.search(r'<a\b[^>]*\bid="' + name + r'"[^>]*>', html)
     if not match or "/releases/download/v1.06.00/" not in match[0]:
