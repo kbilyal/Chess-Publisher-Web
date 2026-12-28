@@ -1,15 +1,19 @@
-"""Add an idempotent, public Apple Silicon development announcement to the homepage."""
+"""Add an idempotent, public Apple Silicon macOS download and status section to the homepage."""
 from html.parser import HTMLParser
 from pathlib import Path
 import re
 import sys
 
 RELEASE_CENTER = "https://github.com/kbilyal/ChessPublisher/blob/main/macOS/README.md"
+RELEASE_URL = "https://github.com/kbilyal/ChessPublisher/releases/tag/macos-v1.3.0-b14"
+DMG_URL = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.0-b14/ChessPublisher-macOS-1.3.0-14.dmg"
+SHA_URL = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.0-b14/ChessPublisher-macOS-1.3.0-14-SHA256.txt"
+SHA256 = "9873c817beb1bda323747339fed30a02ca8bcba0b7a2e0693e46fc4e8b4d9306"
 FEEDBACK = "https://github.com/kbilyal/ChessPublisher/issues/3"
 TITLE = "ChessPublisher | Chess Tournament Software for Web and macOS"
 DESCRIPTION = (
-    "ChessPublisher is focusing on native macOS for Apple Silicon (ARM64). "
-    "Manage tournaments in ChessPublisher Web today and follow Mac development and release updates."
+    "Download ChessPublisher 1.3.0 (Build 14) preview for native macOS on Apple Silicon (ARM64), "
+    "or manage tournaments in ChessPublisher Web and Windows."
 )
 CSS = """<style id="macos-focus-styles">
   .macos-hero-note { margin: 20px 0 0; color: #172f50; font-size: 15px; line-height: 1.6; }
@@ -25,10 +29,11 @@ CSS = """<style id="macos-focus-styles">
   .macos-focus-card { background: #132d4b; border: 1px solid #3b5674; border-radius: 18px; padding: clamp(18px, 3vw, 30px); }
   .macos-focus-card h3 { font-size: 20px; margin: 0 0 15px; color: #fff; }
   .macos-focus-card dl { margin: 0; }
-  .macos-focus-card dl div { border-top: 1px solid #3b5674; padding: 13px 0; }
+  .macos-focus-card dl div { border-top: 1px solid #3b5674; padding: 12px 0; }
   .macos-focus-card dt { color: #afc8e4; font-size: 13px; font-weight: 650; }
   .macos-focus-card dd { color: #fff; margin: 4px 0 0; font-size: 16px; font-weight: 700; }
   .macos-focus-card p { margin: 12px 0 0; font-size: 14px; }
+  .macos-focus-sha { display: block; margin-top: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; line-height: 1.45; color: #dbeaff; overflow-wrap: anywhere; }
   @media (max-width: 760px) {
     .macos-focus { padding: 40px 0; }
     .macos-focus-grid { grid-template-columns: minmax(0, 1fr); }
@@ -38,28 +43,33 @@ CSS = """<style id="macos-focus-styles">
 SECTION = f"""<section class="macos-focus" id="macos" aria-labelledby="macos-focus-title">
 <div class="shell macos-focus-grid">
 <div>
-<p class="macos-focus-label">Our primary desktop development focus</p>
+<p class="macos-focus-label">First Apple Silicon preview release</p>
 <h2 id="macos-focus-title">ChessPublisher for macOS.<br/>Built natively for Apple Silicon.</h2>
-<p>We are investing heavily in a native Swift application for Mac computers with M-series chips. Our objective is a reliable, uncluttered tournament workspace designed around the real needs of arbiters: player registration, pairings, results, standings, reports and rating workflows.</p>
+<p>Download the first preview installer of our native Swift application for M-series Macs, featuring ChessPublisher Online Hub publishing, DGT PGN skeleton preparation, fixed board assignments, special prizes, and bundled Gacrux and BBP engines.</p>
 <div class="macos-focus-actions">
-<a class="button button-primary" href="{RELEASE_CENTER}">macOS release center</a>
+<a class="button button-primary" href="{DMG_URL}">Download macOS DMG (v1.3.0)</a>
+<a class="macos-focus-secondary" href="{SHA_URL}">SHA-256 Checksum</a>
+<a class="macos-focus-secondary" href="{RELEASE_CENTER}">macOS release center</a>
 <a class="macos-focus-secondary" href="{FEEDBACK}">Share arbiter feedback</a>
 </div>
 </div>
 <aside class="macos-focus-card" aria-labelledby="macos-status-title">
-<h3 id="macos-status-title">Mac release status</h3>
+<h3 id="macos-status-title">Mac preview release</h3>
 <dl>
+<div><dt>Version</dt><dd>1.3.0 (Build 14)</dd></div>
 <div><dt>Architecture</dt><dd>Apple Silicon (ARM64)</dd></div>
 <div><dt>Target system</dt><dd>macOS 26 or later</dd></div>
-<div><dt>Availability</dt><dd>In active development and testing</dd></div>
+<div><dt>Download size</dt><dd>51.6 MiB (54,114,582 bytes)</dd></div>
+<div><dt>Signing</dt><dd>Ad-hoc signed preview (not notarized)</dd></div>
 </dl>
-<p>A public DMG is not yet available. We will publish release and installation details here when the first verified installer is ready. No FIDE endorsement is claimed.</p>
+<p>SHA-256:<code class="macos-focus-sha">{SHA256}</code></p>
+<p>Drag ChessPublisher.app to Applications. Because this preview is not notarized yet, right-click it and choose <strong>Open</strong> (or use System Settings → Privacy &amp; Security → Open Anyway). <a class="macos-focus-secondary" href="{RELEASE_URL}">Release notes</a>. No FIDE endorsement is claimed.</p>
 </aside>
 </div>
 </section>"""
-NOTE = '<p class="macos-hero-note" id="macos-hero-note"><strong>Our main desktop development focus:</strong> native macOS on Apple Silicon. <a href="#macos">Explore the Mac project</a>.</p>'
+NOTE = '<p class="macos-hero-note" id="macos-hero-note"><strong>New Apple Silicon preview:</strong> ChessPublisher for macOS 1.3.0 (Build 14) is now available. <a href="#macos">Download the DMG</a>.</p>'
 NAV = '<a data-macos-entry="nav" href="#macos">macOS</a>'
-FOOTER = '<a data-macos-entry="footer" href="#macos">macOS development</a>'
+FOOTER = '<a data-macos-entry="footer" href="#macos">macOS Download</a>'
 
 
 def once(html, old, new, label):
@@ -82,7 +92,8 @@ def patch(html):
     html = re.sub(r'<style id="macos-focus-styles">.*?</style>\s*', "", html, flags=re.S)
     html = re.sub(r'<section class="macos-focus" id="macos".*?</section>\s*', "", html, flags=re.S)
     html = re.sub(r'<p class="macos-hero-note" id="macos-hero-note">.*?</p>\s*', "", html, flags=re.S)
-    html = html.replace(NAV, "").replace(FOOTER, "")
+    html = html.replace(NAV, "")
+    html = re.sub(r'<a data-macos-entry="footer"[^>]*>.*?</a>', "", html, flags=re.S)
 
     html, count = re.subn(r'<title>.*?</title>', f"<title>{TITLE}</title>", html, count=1, flags=re.S)
     if count != 1:
@@ -119,7 +130,11 @@ def patch(html):
         raise ValueError("Missing existing footer download link")
     html = html.replace(
         "Open-source chess tournament management for the web and Windows.",
+        "Chess tournament management on the web, Windows, and native macOS for Apple Silicon.",
+    )
+    html = html.replace(
         "Chess tournament management on the web and Windows, with native macOS for Apple Silicon in development.",
+        "Chess tournament management on the web, Windows, and native macOS for Apple Silicon.",
     )
     for marker in ('id="macos"', 'id="macos-hero-note"', 'id="macos-focus-styles"', 'data-macos-entry="nav"', 'data-macos-entry="footer"'):
         if html.count(marker) != 1:
@@ -148,16 +163,17 @@ def validate(before, after):
     for id_ in ("chesspublisher-web", "installerDownload", "portableDownload", "releaseNotesContent"):
         if old.ids.count(id_) != 1 or new.ids.count(id_) != 1:
             raise ValueError(f"Missing or duplicated existing element {id_}")
-    for url in ("/app/", "/tournaments", "#download", RELEASE_CENTER, FEEDBACK):
+    for url in ("/app/", "/tournaments", "#download", DMG_URL, SHA_URL, RELEASE_URL, RELEASE_CENTER, FEEDBACK):
         if url not in new.hrefs:
             raise ValueError(f"Missing required link: {url}")
     for url in old.hrefs:
         if url not in new.hrefs:
             raise ValueError(f"Existing link lost: {url}")
-    if not all(token in after for token in ("Apple Silicon (ARM64)", "macOS 26 or later", "A public DMG is not yet available")):
-        raise ValueError("Missing accurate platform or release status")
+    for token in ("Apple Silicon (ARM64)", "macOS 26 or later", "1.3.0", "ChessPublisher-macOS-1.3.0-14.dmg", "not notarized", SHA256):
+        if token not in after:
+            raise ValueError(f"Missing accurate release token: {token}")
     if patch(after) != after:
-        raise ValueError("Mac announcement patch is not idempotent")
+        raise ValueError("Mac download patch is not idempotent")
 
 
 if __name__ == "__main__":
@@ -166,4 +182,4 @@ if __name__ == "__main__":
     after = patch(before)
     validate(before, after)
     page.write_text(after, encoding="utf-8")
-    print("macOS Apple Silicon homepage focus, link preservation and idempotence: PASS")
+    print("macOS Apple Silicon homepage download, link preservation and idempotence: PASS")
