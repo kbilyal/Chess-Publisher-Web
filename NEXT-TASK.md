@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Shared publishing tab, public player performance and homepage (2026-12-29)
+
+Complete public-site CI and live asset verification for the combined publishing tab, mobile player history and homepage. Check real iPhone Safari and real Google two-account publishing in staging before making any account isolation claim. Roll back by restoring the previous successful site's public assets and reverting the release; the live-source materializer means revert alone does not undo patched JS. Do not alter legacy authority or publish mutations on real tournaments during visual verification.
+
 ## Compact public tournament detail views (2026-12-29)
 
 Complete public-site CI, verify versioned CSS/JS and public navigation on the live site, and compare unchanged organizer workspace assets. Check physical iPhone Safari when available. If layout regresses, restore the previous successful site's asset bundle (tournaments.js/html and hub-enhancements.js/css) and revert the patch commit; reverting the code alone does not undo a patch already materialized from production. Continue the separate real Google two-account isolation gate without modifying or migrating legacy ownership in this UI batch.

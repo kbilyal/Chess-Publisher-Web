@@ -100,6 +100,19 @@ try {
       await page.locator('#playerHistoryModal').waitFor({state:'visible'});
       assert.match(await page.locator('#playerModalTitle').textContent(),/Alex Baker/);
       assert.ok(await page.locator('#playerHistoryModal a[href*="ratings.fide.com/profile/"]').first().isVisible());
+      const modal=page.locator('#playerHistoryModal');
+      const history=width<=760?modal.locator('.cp-player-round'):modal.locator('.player-history-table tbody tr');
+      assert.equal(await history.count(),2);
+      assert.match(await history.first().textContent(),/Zeynep Demir/);
+      assert.ok(await history.first().isVisible());
+      assert.equal(await modal.locator('.player-modal-rank').getByText('Points',{exact:true}).isVisible(),true);
+      assert.equal(await modal.locator('.player-modal').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,'No horizontal overflow in player performance');
+      if(width<=760){
+        assert.equal(await modal.locator('.player-history-table-wrap').isVisible(),false);
+        assert.equal(await modal.locator('.cp-player-history-mobile').isVisible(),true);
+      }
+      await history.first().getByRole('button',{name:/Zeynep Demir/}).click();
+      assert.match(await page.locator('#playerModalTitle').textContent(),/Zeynep Demir/);
       await page.locator('.player-modal-close').click();
     }
     await clickTab('pairings');
@@ -150,6 +163,11 @@ try {
       await panel.getByRole('searchbox').fill('Zeynep');
       assert.equal(await visible(alphaRows).count(),1);
       assert.match(await visible(alphaRows).first().textContent(),/Zeynep Demir/);
+      await visible(alphaRows).first().getByRole('button',{name:/Zeynep Demir/}).click();
+      assert.match(await page.locator('#playerModalTitle').textContent(),/Zeynep Demir/);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#playerHistoryModal').isVisible(),false);
+
     }
     if(!previewPath){
       await clickTab('extra:special-prizes');

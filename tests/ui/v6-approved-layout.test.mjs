@@ -18,7 +18,7 @@ assert.doesNotMatch(main, /<App\b|<CompanionWorkspace\b|<OnlineCloudProvider\b/)
 assert.ok(app.includes('<CompanionWorkspace cloud={companionCloud} />'));
 for (const marker of [
   "tabMain: 'Setup'", "tabRegistration: 'Players'", "tabPairings: 'Pairings'",
-  "tabStandings: 'Standings'", "tabChessResults: 'Chess-Results'",
+  "tabStandings: 'Standings'", "tabChessResults: 'Publish'", "desktopLabel.textContent = 'Hub & Chess-Results'",
   "setAttribute('role', 'tablist')", "setAttribute('aria-selected', String(active))",
   "event.key === 'ArrowRight'", "event.key === 'ArrowLeft'", 'tabs[nextIdx].click()'
 ]) assert.ok(organizer.includes(marker), 'Missing Web navigation behavior: ' + marker);

@@ -248,10 +248,10 @@
         </section>
 
         <section class="manual-section" id="chessresults">
-          <div class="manual-section-head"><span class="manual-section-number">10</span><div><h2>Chess-Results publishing</h2><p>Chess-Results integration remains completely separate from the Chess-Publisher Online Hub.</p></div></div>
+          <div class="manual-section-head"><span class="manual-section-number">10</span><div><h2>Chess-Results publishing</h2><p>Publish to Chess-Results and the Online Hub from the same Web tab; their services remain independent.</p></div></div>
           <figure class="manual-shot screenshot-frame" data-lightbox-src="/assets/screenshots/chess-results.png"><img src="/assets/screenshots/chess-results.png" alt="Chess-Publisher Chess-Results publishing interface" loading="lazy"><figcaption><strong>Chess-Results</strong><span>Create or update an external Chess-Results event through the dedicated integration.</span></figcaption></figure>
           <h3>Create and publish</h3>
-          <p>Use the Chess-Results tab to create or update the external Chess-Results event. Monitor the <b>Live Publish Log</b> to verify upload completion and diagnose any network or validation errors.</p>
+          <p>In Chess-Publisher for Web, open the <b>Hub &amp; Chess-Results</b> tab (<b>Publish</b> on phones) to create or update the external Chess-Results event. In legacy desktop versions, use the Chess-Results tab. Monitor the <b>Live Publish Log</b> to verify upload completion and diagnose any network or validation errors.</p>
           <h3>TNR handling</h3>
           <p>Once created, Chess-Publisher stores the returned Chess-Results tournament number (TNR) so later updates publish to the same event rather than creating duplicates.</p>
           <h3>Quick links</h3>
@@ -277,15 +277,15 @@
           <h3>First publish</h3>
           <ol class="manual-steps">
             <li>Open the tournament you want to publish.</li>
-            <li>Open the <b>Online Hub</b> tab (or <b>ChessPublisher Hub</b> on macOS).</li>
+            <li>In Chess-Publisher for Web, open <b>Hub &amp; Chess-Results</b> (<b>Publish</b> on phones). On macOS, use <b>ChessPublisher Hub</b>; in legacy desktop versions, use the Online Hub tab.</li>
             <li>Confirm that you are signed in to the correct organizer account (or connected in a legacy desktop version).</li>
-            <li>Press <b>Publish</b>.</li>
-            <li>Wait for the Hub log to confirm the new public revision was created.</li>
-            <li>Open the public tournament link in a browser to verify the published views.</li>
+            <li>Press <b>Publish to Hub</b> in Web, or the corresponding Publish button on your desktop.</li>
+            <li>Wait for the publication status or Hub log to confirm the new public revision.</li>
+            <li>Use <b>Open Public Page</b> or copy the tournament link to verify the published views.</li>
           </ol>
           <p>The first successful publish assigns the event's public Hub identity. Subsequent publishes increment the revision on that same public page.</p>
           <h3>Publish after each important update</h3>
-          <p>Publish again whenever new pairings, results, standings, schedule adjustments, or regulations updates should appear online. The Hub publisher synchronizes current Tournament Setup, Schedule, and Regulations fields before creating the snapshot.</p>
+          <p>In Web, use <b>Update Hub</b> and expand <b>Manage Hub publication</b> for regulations and other management actions. Publish again whenever new pairings, results, standings, schedule adjustments, or regulations updates should appear online. The Hub publisher synchronizes current Tournament Setup, Schedule, and Regulations fields before creating the snapshot.</p>
           <h3>Hub log</h3>
           <p>Check the Hub log first if a publish fails. Never alter pairing or tie-break logic to work around an online connectivity or account error.</p>
           <div class="manual-note"><strong>Local-first operation:</strong> Chess-Publisher keeps working offline even if the Hub is unreachable. The Hub only renders published snapshots and never alters pairings or tie-breaks.</div>
@@ -309,7 +309,7 @@
             </tbody></table>
           </div>
           <h3>Mobile browsing</h3>
-          <p>The public Tournament Hub adapts cleanly to phones and tablets so players can look up boards, pairings, and standings in the playing hall without installing an app.</p>
+          <p>The public Tournament Hub adapts to phones and tablets so players can look up boards, pairings, and standings without installing an app. Select a player's name to see published rank, points, estimated rating impact, and round history. Select an opponent in that history to view their performance.</p>
           <h3>What the public platform does not do</h3>
           <p>The public Hub is read-only for spectators: it never generates pairings, edits results, or recalculates tie-breaks—it displays the latest snapshot published by the organizer.</p>
           <div class="manual-tip"><strong>Share one link:</strong> once verified, share the tournament URL with players. The same link automatically shows each new round as you publish updates.</div>

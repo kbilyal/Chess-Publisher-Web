@@ -83,6 +83,17 @@
   let renderQueued = false;
 
   const esc = core.esc;
+  const historyName = (player, data, name) => {
+    const key = player?.key;
+    if (key == null || !data.players?.some(p => String(p.key) === String(key))) return esc(name);
+    return `<button class="player-link" type="button" data-cp-history-key="${esc(key)}">${esc(name)}</button>`;
+  };
+  document.addEventListener('click', event => {
+    const button = event.target.closest?.('[data-cp-history-key]');
+    if (!button) return;
+    document.dispatchEvent(new CustomEvent('cp:hub-player-selected', { detail: { key: button.dataset.cpHistoryKey } }));
+  });
+
 
   const formatPts = value => {
     const num = Number(value);
@@ -153,7 +164,7 @@
         : '—';
       return `<tr>
         <td class="num">${esc(p.startNo ?? '—')}</td>
-        <td><strong>${esc(fullName)}</strong></td>
+        <td><strong>${historyName(p,data,fullName)}</strong></td>
         <td>${esc(p.federation || 'FID')}</td>
         <td class="num">${Number(p.rating) > 0 ? esc(p.rating) : 'Unrated'}</td>
         <td>${fideCell}</td>
@@ -168,7 +179,7 @@
         : '';
       return `<div class="cp-compact-row" role="listitem">
         <span class="cp-compact-number">${esc(p.startNo ?? '—')}</span>
-        <div class="cp-compact-primary"><strong dir="auto">${esc(fullName)}</strong><span class="cp-compact-meta">${esc(p.federation || 'FID')} · ${Number(p.rating) > 0 ? esc(p.rating) : 'Unrated'}${fideCell}</span></div>
+        <div class="cp-compact-primary"><strong dir="auto">${historyName(p,data,fullName)}</strong><span class="cp-compact-meta">${esc(p.federation || 'FID')} · ${Number(p.rating) > 0 ? esc(p.rating) : 'Unrated'}${fideCell}</span></div>
         <span class="cp-compact-score" aria-label="${esc(formatPts(p.points))} points">${esc(formatPts(p.points))}</span>
       </div>`;
     }).join('');
@@ -227,7 +238,7 @@
         const fullName = p.title ? `${p.title} ${p.name}` : (p.name || '');
         return `<tr>
           <td class="num"><strong>${esc(place)}</strong></td>
-          <td>${esc(fullName)}</td>
+          <td>${historyName(p,data,fullName)}</td>
           <td>${esc(p.federation || 'FID')}</td>
           <td class="num">${Number(p.rating) > 0 ? esc(p.rating) : '—'}</td>
           <td class="num"><strong>${esc(formatPts(p.points))}</strong></td>
@@ -238,7 +249,7 @@
         const fullName = p.title ? `${p.title} ${p.name}` : (p.name || '');
         return `<div class="cp-compact-row" role="listitem">
           <span class="cp-compact-number">${esc(place)}</span>
-          <div class="cp-compact-primary"><strong dir="auto">${esc(fullName)}</strong><span class="cp-compact-meta">${esc(p.federation || 'FID')} · ${Number(p.rating) > 0 ? esc(p.rating) : '—'}</span></div>
+          <div class="cp-compact-primary"><strong dir="auto">${historyName(p,data,fullName)}</strong><span class="cp-compact-meta">${esc(p.federation || 'FID')} · ${Number(p.rating) > 0 ? esc(p.rating) : '—'}</span></div>
           <span class="cp-compact-score" aria-label="${esc(formatPts(p.points))} points">${esc(formatPts(p.points))}</span>
         </div>`;
       }).join('');

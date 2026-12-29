@@ -35,6 +35,8 @@ assert "macos-first" in home.values("html", "data-site-build")
 assert home.values("h1", "id") == ["mac-title"]
 assert "macOS, Web, Hub, and Windows" in home.html
 assert "Chess-Publisher for Web" in home.html
+assert "Hub &amp; Chess-Results" in manual.html and "Publish to Hub" in manual.html
+assert "Run the tournament." in home.html and "Share every result." in home.html
 assert "Chess-Publisher for Web" in contact.html
 assert "Chess-Publisher for Web" in manual.html
 assert "Chess-Publisher for Web" in macos_manual.html

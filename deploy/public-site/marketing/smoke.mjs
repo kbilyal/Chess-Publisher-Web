@@ -19,6 +19,11 @@ try {
   const macDownload = page.getByRole('link', { name: 'Download for macOS' });
   assert.match(await macDownload.getAttribute('href'), /ChessPublisher-macOS-1\.3\.0-15\.dmg$/);
   assert.ok(await macDownload.isVisible());
+  assert.equal(await page.locator('.cp-hero-secondary').getAttribute('href'), '/app/');
+  assert.equal(await page.locator('.cp-hero-secondary').textContent(), 'Chess-Publisher for Web');
+  assert.equal(await page.getByRole('link', {name:/Browse tournaments/}).getAttribute('href'), '/tournaments');
+  assert.match(await page.locator('#mac-title').textContent(), /Run the tournament.*Share every result/s);
+
   assert.ok(await page.locator('.cp-hero-icon').evaluate(image => image.complete && image.naturalWidth === 256));
   await page.getByText('Installation and release details', { exact: true }).click();
   assert.ok(await page.getByRole('link', { name: 'SHA-256 checksum' }).isVisible());

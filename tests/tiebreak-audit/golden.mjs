@@ -517,8 +517,28 @@ export async function runGolden(page, { setup, setRound, standings, recordFailur
   await check('a failed manual save rolls back places and audit history', async () => {
     await load(roster(4), [[[1, 2, '1 - 0'], [3, 4, '1 - 0']]]);
     const actual = await page.evaluate(async () => {
-      delete getCurrentTournament().finalTieResolution;
+      // Exercise exactly the manual commit retries, not an overlapping
+      // automatic checkpoint from a preceding synthetic scenario.
+      const scope = window.cpWebAutoSaveSyncScope;
+      const previousAutosave = window.cpWebAutoSaveSyncEnabled();
+      window.cpAutoSaveSync.setEnabled(scope, false);
+      await window.cpWebWaitAutosaveIdle();
+      await cpFlushPersistence();
+      if (window.cpWebAutoSaveSyncEnabled()) throw new Error('Manual save fault test requires paused autosave');
+      const t = getCurrentTournament();
+      delete t.finalTieResolution;
+      cpStateRevision++;
+      stateDirty = true;
       cpBeta69.openManualDialog();
+      // The setup mutates synthetic model data directly. Establish its own
+      // durable starting point rather than inheriting the prior case's save.
+      if (!await writePersistentState(false, true, { skipCloudAutosave: true })) {
+        throw new Error('Could not establish manual-save fault fixture checkpoint');
+      }
+      const baseline = lastCommittedSnapshot?.data?.tournaments?.[data.currentTournament]?.finalTieResolution;
+      if (!baseline || Object.keys(baseline.manual || {}).length || baseline.audit?.length) {
+        throw new Error('Manual-save fault fixture checkpoint is not clean');
+      }
       document.querySelector('#cpBeta69ManualRows [data-up="1"]').click();
       const original = window.writePersistentState, alert = window.appAlert;
       let rejected = 0;
@@ -538,6 +558,7 @@ export async function runGolden(page, { setup, setRound, standings, recordFailur
       } finally {
         window.writePersistentState = original;
         window.appAlert = alert;
+        window.cpAutoSaveSync.setEnabled(scope, previousAutosave);
       }
     });
     assert.deepEqual(actual, [2, {}, [], [1, 1, 3, 3], 0]);

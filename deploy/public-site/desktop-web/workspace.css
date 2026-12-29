@@ -4431,12 +4431,12 @@ button[onclick*="showFideComplianceLog"],
     overflow-wrap: anywhere;
     text-align: left;
   }
-  #appWindow #exportPage .cp-ws-hub-card .cp-ws-card-header-right {
+  #appWindow #chessresults .cp-ws-hub-card .cp-ws-card-header-right {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  #appWindow #exportPage #cpWsHubPublishBtn { grid-column: 1 / -1; }
+  #appWindow #chessresults #cpWsHubPublishBtn { grid-column: 1 / -1; }
   #appWindow #standings .special-prize-category-row {
     display: flex !important;
     flex-wrap: wrap !important;
@@ -4914,4 +4914,18 @@ button[onclick*="showFideComplianceLog"],
     width: auto !important;
     height: auto !important;
   }
+}
+
+/* Hub and Chess-Results share one publishing workspace. */
+#appWindow #chessresults #cpWsPublicHubCard { margin: 0 0 10px; min-width: 0; }
+#appWindow #chessresults #cpWsPublicHubCard .cp-ws-card-header { flex-wrap: wrap; gap: 8px; }
+#appWindow #chessresults #cpWsPublicHubCard .cp-ws-card-header-left { flex-wrap: wrap; }
+#appWindow #chessresults #cpWsPublicHubCard .cp-ws-card-body { padding: 5px 12px 9px; }
+#appWindow #chessresults #cpWsHubPublishBtn { font-weight: 700; }
+#appWindow #chessresults #cpWsPublicHubCard .cp-ws-hub-kv { grid-template-columns: minmax(95px, 145px) minmax(0, 1fr); }
+#appWindow #chessresults #cpWsPublicHubCard .cp-ws-hub-table-wrap { max-width: 100%; }
+@media (max-width: 620px) {
+  #appWindow #chessresults #cpWsPublicHubCard .cp-ws-card-header-right { width: 100%; min-width: 0; }
+  #appWindow #chessresults #cpWsPublicHubCard button { min-height: 42px; white-space: normal; }
+  #appWindow #chessresults #cpWsPublicHubCard .cp-ws-hub-table-wrap { overflow-x: auto; }
 }

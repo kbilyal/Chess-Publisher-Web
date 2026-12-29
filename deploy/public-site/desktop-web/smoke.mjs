@@ -1454,10 +1454,19 @@ try {
     delete window.cpSmokeProbeRemoteRevision;
   });
 
-  // Public Hub relocated controls in Other / Export + Guest Arbiter Access modal
-  await page.locator('#tabExport').click();
+  // Public Hub and Chess-Results now share the publishing tab.
+  await page.locator('#tabChessResults').click();
+  assert.equal(await page.locator('#chessresults #cpWsPublicHubCard').count(),1);
+  assert.equal(await page.locator('#exportPage #cpWsPublicHubCard').count(),0);
+  assert.ok(await page.locator('#crXmlPublishButton').isVisible());
   await page.locator('#cpWsHubPublishBtn').click();
   await page.locator('#cpWsHubStatusPill').filter({ hasText: /Published/ }).waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('#cpWsHubPublishBtn').textContent(), 'Update Hub');
+  assert.ok(await page.locator('#cpWsHubOpenBtn').isEnabled());
+  await page.locator('#cpWsPublicHubCard summary').click();
+  await page.locator('#cpWsPublicHubCard tbody').getByText('Browser workflow test', {exact:true}).waitFor();
+  await page.locator('#cpWsPublicHubCard summary').click();
+
 
   await page.locator('#cpArbiterCompanionBtn').click();
   await page.locator('#cpArbiterAccessModal').waitFor({ state: 'visible' });

@@ -880,7 +880,17 @@
       if (backupBtn) backupBtn.classList.add('cp-ws-btn-secondary');
     }
 
-    if (!byId('cpWsPublicHubCard')) {
+
+    if (logBox) {
+      logBox.classList.add('cp-ws-card', 'cp-ws-syslog-card');
+    }
+  }
+
+  // Public Hub uses its own existing adapter, actions and publication receipts.
+  function enhanceHubPublishing() {
+    const publishing = byId('chessresults');
+    if (!publishing || byId('cpWsPublicHubCard')) return;
+    {
       const hubCard = make('div', 'groupbox cp-ws-card cp-ws-hub-card');
       hubCard.id = 'cpWsPublicHubCard';
 
@@ -920,7 +930,7 @@
 
       const body = make('div', 'cp-ws-card-body');
       const details = make('details', 'cp-ws-hub-details');
-      details.appendChild(make('summary', null, 'Public Hub Options & Published Tournaments'));
+      details.appendChild(make('summary', null, 'Manage Hub publication'));
 
       const kv = make('div', 'cp-ws-hub-kv');
       const slugVal = make('span', null, '—');
@@ -970,12 +980,14 @@
       body.appendChild(details);
       hubCard.append(header, body);
 
-      if (logBox && logBox.parentElement) logBox.parentElement.insertBefore(hubCard, logBox);
-      else exp.appendChild(hubCard);
+      const commandStrip = qs(':scope > .cp-ws-command-strip', publishing);
+      if (commandStrip) commandStrip.insertAdjacentElement('afterend', hubCard);
+      else publishing.prepend(hubCard);
 
       const syncHubCard = () => {
+        if (!window.cpDesktopWebAllowed) return;
         const st = window.cpHubGetState?.();
-        if (!st) return;
+        if (!st) { pubBtn.disabled = openBtn.disabled = copyBtn.disabled = true; return; }
         const label = !st.linked ? 'Not published' : (st.deleted ? 'Deleted (recoverable)' : `Published · Rev ${st.revision}`);
         statusPill.textContent = label;
         statusPill.className = `cp-ws-hub-status-pill ${!st.linked ? 'cp-ws-hub-status-neutral' : (st.deleted ? 'cp-ws-hub-status-warn' : 'cp-ws-hub-status-ok')}`;
@@ -983,6 +995,7 @@
         idVal.textContent = st.hubTournamentId || 'Not linked';
         revVal.textContent = String(st.revision || 0);
         regsVal.textContent = st.regulationsFileLabel || 'No regulations file uploaded.';
+        pubBtn.textContent = st.linked && !st.deleted ? 'Update Hub' : 'Publish to Hub';
         pubBtn.disabled = st.busy || !st.hasTournament || st.deleted;
         openBtn.disabled = st.busy || !st.publicUrl || st.deleted;
         copyBtn.disabled = st.busy || !st.publicUrl || st.deleted;
@@ -991,11 +1004,20 @@
         deleteBtn.disabled = st.busy || !st.linked || st.deleted;
       };
 
+      let listRequest = 0;
+      const clearList = message => {
+        const row = document.createElement('tr');
+        const cell = make('td', 'muted', message);
+        cell.colSpan = 4; row.append(cell); tbody.replaceChildren(row);
+      };
       const loadPublicList = async () => {
-        if (typeof window.cpHubListOrganizerTournaments !== 'function') return;
+        if (!window.cpDesktopWebAllowed || typeof window.cpHubListOrganizerTournaments !== 'function') return;
+        const request = ++listRequest;
         refreshBtn.disabled = true;
+        clearList('Loading published tournaments…');
         try {
           const result = await window.cpHubListOrganizerTournaments();
+          if (request !== listRequest) return;
           const rows = Array.isArray(result?.tournaments) ? result.tournaments : [];
           tbody.replaceChildren();
           if (!rows.length) {
@@ -1025,6 +1047,7 @@
             tbody.appendChild(tr);
           });
         } catch (err) {
+          if (request !== listRequest) return;
           tbody.replaceChildren();
           const tr = document.createElement('tr');
           const td = make('td', 'muted', err?.message || 'Could not load public tournaments.');
@@ -1032,7 +1055,7 @@
           tr.appendChild(td);
           tbody.appendChild(tr);
         } finally {
-          refreshBtn.disabled = false;
+          if (request === listRequest) refreshBtn.disabled = false;
         }
       };
 
@@ -1040,14 +1063,20 @@
       details.addEventListener('toggle', () => { if (details.open) void loadPublicList(); });
       document.addEventListener('cp:hub-ui-updated', syncHubCard);
       document.addEventListener('cp:cloud-status-updated', syncHubCard);
-      byId('tabExport')?.addEventListener('click', () => setTimeout(syncHubCard, 0));
-      byId('exportTournamentSelect')?.addEventListener('change', () => setTimeout(syncHubCard, 0));
+      byId('tabChessResults')?.addEventListener('click', () => setTimeout(syncHubCard, 0));
+      byId('chessResultsTournamentSelect')?.addEventListener('change', () => setTimeout(syncHubCard, 0));
+      window.cpWebOnAuthCleared?.(() => {
+        ++listRequest;
+        details.open = false;
+        clearList('Sign in to view your published tournaments.');
+        statusPill.textContent = 'Not connected';
+        statusPill.className = 'cp-ws-hub-status-pill cp-ws-hub-status-neutral';
+        slugVal.textContent = idVal.textContent = revVal.textContent = regsVal.textContent = '—';
+        [pubBtn, openBtn, copyBtn, uploadRegsBtn, restoreBtn, deleteBtn, refreshBtn].forEach(button => button.disabled = true);
+      });
       syncHubCard();
     }
 
-    if (logBox) {
-      logBox.classList.add('cp-ws-card', 'cp-ws-syslog-card');
-    }
   }
 
   function enhanceNavigationAndMenus() {
@@ -1059,17 +1088,18 @@
       const phoneLabels = {
         tabMain: 'Setup', tabRegistration: 'Players', tabPairings: 'Pairings',
         tabStandings: 'Standings', tabExport: 'Export', tabSchedule: 'Schedule',
-        tabChessResults: 'Chess-Results'
+        tabChessResults: 'Publish'
       };
       Object.entries(phoneLabels).forEach(([id, label]) => {
         const tab = byId(id);
         if (!tab) return;
         tab.dataset.cpPhoneTab = label;
-        const fullLabel = tab.textContent.trim();
+        const fullLabel = id === 'tabChessResults' ? 'Publishing · Hub & Chess-Results' : tab.textContent.trim();
         tab.setAttribute('aria-label', fullLabel);
         const desktopLabel = make('span', 'cp-tab-desktop-label');
         // Keep the original label nodes and the existing tab click handler.
-        desktopLabel.append(...Array.from(tab.childNodes));
+        if (id === 'tabChessResults') { tab.replaceChildren(); desktopLabel.textContent = 'Hub & Chess-Results'; }
+        else desktopLabel.append(...Array.from(tab.childNodes));
         const mobileLabel = make('span', 'cp-tab-phone-label', label);
         mobileLabel.setAttribute('aria-hidden', 'true');
         tab.append(desktopLabel, mobileLabel);
@@ -1338,6 +1368,7 @@
     enhanceStandings();
     enhanceMainSetup();
     enhanceChessResults();
+    enhanceHubPublishing();
     enhanceRoundLogChessResults();
     enhanceSchedule();
     enhanceExportPage();
