@@ -54,6 +54,46 @@
       return `https://ratings.fide.com/tournament_information.phtml?event=${encodeURIComponent(clean)}`;
     },
 
+    extractPinBoard(data) {
+      if (!data || typeof data !== 'object') return null;
+      const candidates = [
+        data.pinBoard,
+        data.tournament?.pinBoard,
+        data.regulations?.pinBoard,
+        data.tournament?.regulations?.pinBoard
+      ];
+      for (const candidate of candidates) {
+        if (!candidate) continue;
+        if (typeof candidate === 'string') {
+          const text = candidate.replace(/^\s*#+\s*/, '').trim();
+          if (text) return { text, updatedAt: null };
+          continue;
+        }
+        if (typeof candidate === 'object' && !Array.isArray(candidate)) {
+          if (candidate.enabled === false) continue;
+          const text = String(candidate.text ?? '').replace(/^\s*#+\s*/, '').trim();
+          if (text) {
+            return {
+              text,
+              updatedAt: typeof candidate.updatedAt === 'string' && candidate.updatedAt.trim() ? candidate.updatedAt.trim() : null
+            };
+          }
+        }
+      }
+      return null;
+    },
+
+    formatPinBoardHtml(rawText) {
+      const escaped = core.esc(String(rawText ?? ''));
+      return escaped.replace(/\bhttps?:\/\/[^\s<>"']+/gi, match => {
+        const trimmed = match.replace(/[.,;:!?)]+$/, '');
+        const trailing = match.slice(trimmed.length);
+        const safe = core.safeHttpUrl(trimmed);
+        if (!safe) return match;
+        return `<a href="${core.esc(safe)}" target="_blank" rel="noopener noreferrer">${trimmed} ↗</a>${trailing}`;
+      });
+    },
+
     esc(value) {
       return String(value ?? '').replace(/[&<>"']/g, ch => ({
         '&': '&amp;',
@@ -128,6 +168,35 @@
     btn.rel = 'noopener noreferrer';
     btn.innerHTML = '<span class="cp-hub-live-dot" aria-hidden="true"></span>Live Broadcast <span aria-hidden="true">↗</span>';
     host.appendChild(btn);
+  };
+
+  const renderPinBoardBanner = data => {
+    const pin = core.extractPinBoard(data);
+    const existing = document.querySelector('[data-cp-hub-pin-board]');
+    if (!pin) {
+      existing?.remove();
+      return;
+    }
+    const header = document.querySelector('#tournamentDetail .detail-header');
+    if (!header || !header.parentElement) return;
+    if (existing && existing.dataset.cpPinText === pin.text) return;
+
+    const section = existing || document.createElement('section');
+    section.dataset.cpHubPinBoard = 'v1';
+    section.dataset.cpPinText = pin.text;
+    section.className = 'cp-hub-pinboard';
+    section.setAttribute('role', 'region');
+    section.setAttribute('aria-label', 'Pin board');
+    section.innerHTML = `
+      <div class="cp-hub-pinboard-head">
+        <span class="cp-hub-pinboard-icon" aria-hidden="true">📌</span>
+        <strong>Pin Board</strong>
+      </div>
+      <div class="cp-hub-pinboard-body" dir="auto">${core.formatPinBoardHtml(pin.text)}</div>
+    `;
+    if (!existing) {
+      header.insertAdjacentElement('afterend', section);
+    }
   };
 
   const renderFinalStandingsBadge = data => {
@@ -327,6 +396,7 @@
     renderQueued = false;
     if (!currentData) return;
     renderLiveBroadcastBadge(currentData);
+    renderPinBoardBanner(currentData);
     ensureExtraTabs(currentData);
     if (!activeExtraTab) {
       renderFinalStandingsBadge(currentData);

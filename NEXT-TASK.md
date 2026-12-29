@@ -1,5 +1,11 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## macOS 1.3.2 (Build 18) preview & Public Hub schedule/Officials/Pin Board deployment check (2026-12-29)
+
+After pushing to `main` and confirming `Deploy Public Website` succeeds:
+1. Verify the live homepage and manuals against GitHub release `macos-v1.3.2-b18` (`50.3 MiB`, SHA-256 `fd7c8e917781a4b13c1740c3f39a72505d6abde1b35dc879535b76491d2579dd`). Keep Sparkle distribution separate from the preview download.
+2. Republish `fide-world-rapid-championship-2026-425b5ab0` from ChessPublisher for macOS `1.3.2 (Build 18)` (so the live snapshot contains wall-clock round schedules, `deputyArbiter`, `arbiter`, and optional Pin Board) and verify live rendering on desktop and mobile. Protected SYNC, Worker, and `production-web` hashes remain unchanged.
+
 ## macOS 1.3.1 (Build 17) preview (2026-12-29)
 
 Verify the live homepage and manuals against GitHub release `macos-v1.3.1-b17` after deployment. Keep Sparkle distribution separate from the preview download.

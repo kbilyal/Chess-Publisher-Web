@@ -250,6 +250,7 @@ export interface ScheduleRow {
 export interface TournamentSettings {
   organizer: string;
   chiefArbiter: string;
+  deputyArbiter?: string;
   arbiter: string;
   director: string;
   tnr: string;

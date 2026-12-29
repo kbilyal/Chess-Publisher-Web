@@ -92,9 +92,39 @@ function testMalformedWebCorrectionFailsBeforeHubOverwrite() {
   );
 }
 
+function testWallClockScheduleArbitersAndPinBoard() {
+  const tournament = tournamentFixture();
+  tournament.settings.deputyArbiter = 'IA Caliskan, Ismail 6301258; IA de San Vicente, Sabrina 3003973';
+  tournament.settings.arbiter = 'PO: IA Srebrnic, Ana 14603314; PO: IA Bansod Swapnil 25017993';
+  tournament.schedule.rows = [
+    { no: '1', dateTime: '2026-12-26 14:00 Hrs', event: 'Round 1', description: '' },
+    { no: '2', dateTime: '2026-12-27 16.10 sati', event: 'Round 2', description: '' },
+    { no: '3', dateTime: '2026-12-28', event: 'Round 3', description: '' },
+    { no: '4', dateTime: '18:35 Hrs', event: 'Round 4', description: '' }
+  ];
+  tournament.chessResults = { pinBoardEnabled: false, pinBoardText: 'Private draft' };
+
+  const draftSnap: any = buildPublicHubSnapshot(tournament, { hubTournamentId: 'hub_test123', revision: 5 });
+  assert.equal(draftSnap.tournament.staff.deputyArbiter, tournament.settings.deputyArbiter);
+  assert.equal(draftSnap.tournament.staff.arbiter, tournament.settings.arbiter);
+  assert.equal(draftSnap.tournament.pinBoard, null);
+  assert.equal(draftSnap.regulations.pinBoard, null);
+  assert.equal(draftSnap.schedule[0].dateTime, '2026-12-26T14:00:00');
+  assert.equal(draftSnap.schedule[1].dateTime, '2026-12-27T16:10:00');
+  assert.equal(draftSnap.schedule[2].dateTime, '2026-12-28');
+  assert.equal(draftSnap.schedule[3].dateTime, '18:35');
+
+  tournament.chessResults = { pinBoardEnabled: true, pinBoardText: '#Round 2 starts at 15:30\nHall B' };
+  const liveSnap: any = buildPublicHubSnapshot(tournament, { hubTournamentId: 'hub_test123', revision: 5 });
+  assert.equal(liveSnap.tournament.pinBoard.enabled, true);
+  assert.equal(liveSnap.tournament.pinBoard.text, 'Round 2 starts at 15:30\nHall B');
+  assert.equal(liveSnap.regulations.pinBoard.text, 'Round 2 starts at 15:30\nHall B');
+}
+
 function main() {
   testDesktopCompatibleSchemaAfterWebEdit();
   testMalformedWebCorrectionFailsBeforeHubOverwrite();
+  testWallClockScheduleArbitersAndPinBoard();
   console.log('Public Hub snapshot Desktop/Web parity regression: PASS');
 }
 

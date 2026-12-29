@@ -209,7 +209,7 @@ export function buildChessResultsXml(tournament: Tournament, options: { requireK
     attr('timecontrol', text(settings.timeControl, 100)), attr('homecolor', ''), attr('samecolor', ''), attr('playerperteam', ''),
     attr('category', 0), attr('ratingavg', ratingAverage), attr('endstatus', endStatus),
     attr('tb1_detail', ''), attr('tb2_detail', ''), attr('tb3_detail', ''), attr('tb4_detail', ''), attr('tb5_detail', ''),
-    attr('chiefarbiter', text(settings.chiefArbiter, 120)), attr('deputyarbiter', ''), attr('homepageorganiser', text(settings.website, 80)), attr('mail', text(settings.email, 80)),
+    attr('chiefarbiter', text(settings.chiefArbiter, 120)), attr('deputyarbiter', text(settings.deputyArbiter, 500)), attr('homepageorganiser', text(settings.website, 80)), attr('mail', text(settings.email, 80)),
     attr('federation', federation), attr('creator', cr.creatorId || 100)
   ];
   lines.push(`<tournament ${tournamentAttrs.join(' ')} />`, '</tournamentdata>', '<rounds>');

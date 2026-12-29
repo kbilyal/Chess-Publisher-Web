@@ -1,5 +1,17 @@
 # Chess-Publisher Web — Project State
 
+## macOS 1.3.2 (Build 18) preview (2026-12-29)
+
+The homepage, manuals, and deployment checks now reference the ad-hoc signed Apple Silicon preview `macos-v1.3.2-b18` (`52,792,082` bytes / `50.3 MiB`, SHA-256 `fd7c8e917781a4b13c1740c3f39a72505d6abde1b35dc879535b76491d2579dd`). Sparkle distribution remains separate from this preview download.
+
+## Public Hub schedule, Officials & Pin Board parity (2026-12-29)
+
+Added idempotent Hub public-site patch `deploy/public-site/patch-hub-schedule-info.py` (with regression suite `deploy/public-site/test-hub-schedule-info.cjs`) and extended `deploy/public-site/hub-enhancements.js` / `hub-enhancements.css` / `test-hub-enhancements.cjs` / `hub-detail-smoke.mjs` and `.github/workflows/deploy-public-site.yml`:
+- **Schedule formatting:** `scheduleTime()` now formats timezone-neutral wall-clock round schedules (`2026-12-26T14:00:00`), real-world TUNX suffixes (`14:00 Hrs`, `10:00h`, `16.10 sati`, `26.12.2026 9:30`), date-only values (`2026-12-28`), and time-only values (`18:35`) accurately without falling back to `—` or shifting local venue times across timezones.
+- **Officials & Official Website:** `Tournament information` now surfaces the **Officials** card (`Organizer`, `Tournament director`, `Chief arbiter`, `Deputy chief arbiter`, `Arbiter`) from `data.staff` and exposes `data.links.website` in **Contact**.
+- **Hub Pin Board:** Renders a prominent, XSS-safe, responsive Pin Board announcement banner above the tournament tabs whenever `pinBoard` (from top-level or `regulations.pinBoard`) is enabled and non-empty, preserving newlines and linkifying safe `http`/`https` URLs only.
+- **Web parity:** Updated `src/types.ts`, `src/components/TournamentSetupTab.tsx`, `src/chessResults/publication.ts`, `src/cloud/publicHubSnapshot.ts`, and `src/cloud/tests/runPublicHubSnapshotParityTests.ts` with `deputyArbiter`, wall-clock schedule normalization, and Hub Pin Board projection while keeping all protected SYNC/Worker/production-web baselines untouched.
+
 ## macOS 1.3.1 (Build 17) preview (2026-12-29)
 
 The homepage and manuals now reference the ad-hoc signed Apple Silicon preview `macos-v1.3.1-b17` (51,594,683 bytes, SHA-256 `a5e85dc0d87c22d43cc7c01c87c31aec151c7c12d85d312e3890f30529db51ab`). Release checks cover both download links and the manual checksum. The Web application, Cloud, Hub and pairing engines are unchanged.

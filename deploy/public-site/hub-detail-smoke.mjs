@@ -20,10 +20,13 @@ const fixture={
   id:'detail-fixture', slug:'detail-fixture', hubTournamentId:'detail-fixture', name:'International Open — Published results',
   federation:'BUL', location:'Kardzhali', status:'live', date:'29 Dec 2026', format:'Individual Swiss', timeControl:'15+10',
   players, playerCount:players.length, rounds:13,currentRound:2, pairings:{'1':round1,'2':pairs},
+  staff:{organizer:'FIDE',director:'Director Name',chiefArbiter:'IA Syrovy, Ivan 14904195',deputyArbiter:'IA Caliskan, Ismail 6301258; IA de San Vicente, Sabrina 3003973',arbiter:'PO: IA Srebrnic, Ana 14603314; PO: IA Bansod Swapnil 25017993'},
+  contact:{email:'worldrapidandblitz@fide.com'},
+  links:{website:'https://worldrapidandblitz.fide.com/'},
   tieBreaks:['Buchholz (BH)','Sonneborn-Berger (SB)','Direct encounter (DE)','Progressive (PS)','Wins (WIN)','Average rating (ARO)'].map((label,i)=>({key:'tb'+i,label})),
-  schedule:Array.from({length:13},(_,i)=>({no:i+1,event:'Round '+(i+1),dateTime:'2026-12-29T10:00:00Z',description:i===1?'Round two — Зала A\nPlease arrive early.':''})),
-  scheduleInfo:{registrationOpens:'2026-12-28T09:00:00Z',notes:'Schedule notes — Зала A'},
-  regulations:{eligibility:'Open to all players — текст на български.',entryFee:'25 EUR',tieBreaks:['Buchholz','Direct encounter'],additional:'Rules\n第二行',attachment:{name:'Regulations.pdf',contentType:'application/pdf',size:2000},
+  schedule:Array.from({length:13},(_,i)=>({no:i+1,event:'Round '+(i+1),dateTime:i===0?'2026-12-26T14:00:00':i===1?'2026-12-26 15:30 Hrs':'2026-12-29T10:00:00Z',description:i===1?'Round two — Зала A\nPlease arrive early.':''})),
+  scheduleInfo:{registrationOpens:'2026-12-28T09:00:00',notes:'Schedule notes — Зала A'},
+  regulations:{eligibility:'Open to all players — текст на български.',entryFee:'25 EUR',tieBreaks:['Buchholz','Direct encounter'],additional:'Rules\n第二行',pinBoard:{enabled:true,text:'Round 2 starts at 15:30 in Hall A.\nOfficial site: https://worldrapidandblitz.fide.com/',updatedAt:'2026-12-29T00:00:00Z'},attachment:{name:'Regulations.pdf',contentType:'application/pdf',size:2000},
     specialPrizeGroups:[{name:'U18',note:'Shared places',players:[{...players[0],place:1,tied:true},{...players[1],place:1,tied:true},{...players[2],place:3}]}]},
   updatedAt:'2026-12-29T00:00:00Z', revision:42
 };
@@ -68,12 +71,26 @@ try {
     if(!previewPath)await page.locator('[data-cp-extra-tab="special-prizes"]').waitFor();
     await navFits();
     await pageFits('Starting list '+width);
+    if(!previewPath){
+      const pinBoard=page.locator('[data-cp-hub-pin-board="v1"]');
+      await pinBoard.waitFor({state:'visible'});
+      assert.match(await pinBoard.textContent(),/Round 2 starts at 15:30 in Hall A/);
+      assert.ok(await pinBoard.locator('a[href="https://worldrapidandblitz.fide.com/"]').isVisible());
+    }
     const information=page.locator('.cp-detail-extra');
     if(await information.count()){
       assert.equal(await information.evaluate(e=>e.open),false);
       await information.locator('summary').click();
       assert.equal(await information.evaluate(e=>e.open),true);
       assert.ok(await information.getByText('Registration opens',{exact:true}).isVisible());
+      if(!previewPath){
+        assert.ok(await information.getByText('Chief arbiter',{exact:true}).isVisible());
+        assert.ok(await information.getByText('Deputy chief arbiter',{exact:true}).isVisible());
+        assert.ok(await information.getByText('Arbiter',{exact:true}).isVisible());
+        assert.match(await information.textContent(),/IA Caliskan, Ismail/);
+        assert.match(await information.textContent(),/IA Srebrnic, Ana/);
+        assert.ok(await information.locator('a[href="https://worldrapidandblitz.fide.com/"]').isVisible());
+      }
       await information.locator('summary').click();
     }
     if(width<=860){
@@ -145,8 +162,11 @@ try {
     await clickTab('schedule');
     await pageFits('Schedule '+width);
     if(!previewPath){
-      assert.equal(await visible(width<=860?'.cp-schedule-row':'.schedule-public-table tbody tr').count(),13);
-      assert.match(await visible(width<=860?'.cp-schedule-row':'.schedule-public-table tbody tr').nth(1).textContent(),/Round two — Зала A/);
+      const schedSel=width<=860?'.cp-schedule-row':'.schedule-public-table tbody tr';
+      assert.equal(await visible(schedSel).count(),13);
+      assert.match(await visible(schedSel).nth(0).textContent(),/Sat, 26 Dec 2026, 14:00/);
+      assert.match(await visible(schedSel).nth(1).textContent(),/Sat, 26 Dec 2026, 15:30/);
+      assert.match(await visible(schedSel).nth(1).textContent(),/Round two — Зала A/);
     }
     await clickTab('regulations');
     await pageFits('Regulations '+width);

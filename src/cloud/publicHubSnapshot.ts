@@ -38,6 +38,56 @@ const isoOrNull = (value: unknown) => {
   const date = new Date(raw);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
+const isValidGregorianDay = (y: number, m: number, d: number) => {
+  if (y < 1800 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+};
+const scheduleDateTimeOrNull = (value: unknown) => {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  const raw = text(value);
+  if (!raw) return null;
+  // Explicit timezone offset ISO strings stay normalized to UTC ISO for Desktop/Web parity.
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    return isoOrNull(raw);
+  }
+  let y = 0; let m = 0; let d = 0; let rest = '';
+  const isoMatch = raw.match(/^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:$|[T\s]+([\s\S]*)$)/);
+  const euroMatch = !isoMatch && raw.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:$|[T\s]+([\s\S]*)$)/);
+  if (isoMatch) {
+    y = Number(isoMatch[1]); m = Number(isoMatch[2]); d = Number(isoMatch[3]); rest = text(isoMatch[4]);
+  } else if (euroMatch) {
+    d = Number(euroMatch[1]); m = Number(euroMatch[2]); y = Number(euroMatch[3]); rest = text(euroMatch[4]);
+  }
+  if (y && isValidGregorianDay(y, m, d)) {
+    const isoDay = `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    if (!rest) return isoDay;
+    const tm = rest.match(/^([01]?\d|2[0-3])[:.](\d{2})(?::(\d{2}))?(?=$|\s|[A-Za-z.])/);
+    if (tm) {
+      return `${isoDay}T${String(Number(tm[1])).padStart(2, '0')}:${tm[2]}:${tm[3] || '00'}`;
+    }
+    return raw.slice(0, 120);
+  }
+  const timeOnly = raw.match(/^([01]?\d|2[0-3])[:.](\d{2})(?::\d{2})?(?:\s*[A-Za-z.]{1,8})?$/);
+  if (timeOnly) return `${String(Number(timeOnly[1])).padStart(2, '0')}:${timeOnly[2]}`;
+  return raw.slice(0, 120);
+};
+const normalizePinBoard = (tournament: Tournament | any, generatedAt: string) => {
+  const cr = tournament?.chessResults || {};
+  const hubEnabled = typeof tournament?.hub?.pinBoardEnabled === 'boolean'
+    ? tournament.hub.pinBoardEnabled
+    : cr.pinBoardEnabled === true;
+  if (!hubEnabled) return null;
+  const raw = String(cr.pinBoardText ?? '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/^\s*#+\s*/, '')
+    .trim()
+    .slice(0, 2000);
+  if (!raw) return null;
+  return { enabled: true, text: raw, updatedAt: generatedAt };
+};
 const fed = (value: unknown) => {
   const code = text(value).toUpperCase();
   if (!code || code === 'FIDE') return 'FID';
@@ -141,7 +191,7 @@ function normalizeRegulationsFile(tournament: Tournament | any) {
   };
 }
 
-function normalizeRegulations(tournament: Tournament | any) {
+function normalizeRegulations(tournament: Tournament | any, pinBoard: { enabled: boolean; text: string; updatedAt: string } | null = null) {
   const regulations = tournament?.regulations || {};
   return {
     eligibility: text(regulations.eligibility),
@@ -163,6 +213,7 @@ function normalizeRegulations(tournament: Tournament | any) {
     specialPrizes: text(regulations.specialPrizes),
     categoryPrizes: text(regulations.categoryPrizes),
     additional: text(regulations.additional),
+    pinBoard,
     file: normalizeRegulationsFile(tournament)
   };
 }
@@ -171,7 +222,7 @@ function normalizeSchedule(tournament: Tournament | any) {
   const rows = Array.isArray(tournament?.schedule?.rows) ? tournament.schedule.rows : [];
   return rows.map((row: any) => ({
     no: text(row?.no),
-    dateTime: isoOrNull(row?.dateTime),
+    dateTime: scheduleDateTimeOrNull(row?.dateTime),
     event: text(row?.event),
     description: text(row?.description)
   }));
@@ -244,6 +295,9 @@ export function buildPublicHubSnapshot(tournament: Tournament | any, publication
   const internalId = chooseInternalTournamentId(tournament, [publication.hubTournamentId]);
   const fideEventId = /^\d+$/.test(text(settings.fideEventId)) ? text(settings.fideEventId).slice(0, 20) : null;
 
+  const generatedAt = new Date().toISOString();
+  const pinBoard = normalizePinBoard(tournament, generatedAt);
+
   const snapshot = {
     schemaVersion: SCHEMA_VERSION,
     client: {
@@ -254,7 +308,7 @@ export function buildPublicHubSnapshot(tournament: Tournament | any, publication
       hubTournamentId: nullableText(publication.hubTournamentId),
       publicSlug: nullableText(publication.publicSlug),
       revision: currentRevision + 1,
-      generatedAt: new Date().toISOString(),
+      generatedAt,
       previousRevision: currentRevision === 0 ? null : currentRevision,
       checksum: null
     },
@@ -277,9 +331,11 @@ export function buildPublicHubSnapshot(tournament: Tournament | any, publication
       staff: {
         organizer: text(settings.organizer),
         chiefArbiter: text(settings.chiefArbiter),
+        deputyArbiter: text(settings.deputyArbiter),
         arbiter: text(settings.arbiter),
         director: text(settings.director)
       },
+      pinBoard,
       dates: {
         start: isoOrNull(settings.startDate),
         end: isoOrNull(settings.endDate),
@@ -310,7 +366,7 @@ export function buildPublicHubSnapshot(tournament: Tournament | any, publication
         tieBreakValues: tieList.map((tie: string) => stableDecimal(getStandingTieBreakValue(player, tie)))
       }))
     },
-    regulations: normalizeRegulations(tournament),
+    regulations: normalizeRegulations(tournament, pinBoard),
     schedule: normalizeSchedule(tournament)
   };
 

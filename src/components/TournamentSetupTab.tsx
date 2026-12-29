@@ -239,14 +239,26 @@ export const TournamentSetupTab: React.FC<TournamentSetupTabProps> = ({
             />
           </div>
 
-          {/* Deputy Arbiter */}
+          {/* Deputy Chief Arbiter */}
           <div className="space-y-1">
-            <label className="font-semibold text-slate-700">Deputy / Arbiter</label>
+            <label className="font-semibold text-slate-700">Deputy Chief Arbiter</label>
+            <input
+              type="text"
+              value={settings.deputyArbiter || ''}
+              onChange={e => updateSetting('deputyArbiter', e.target.value)}
+              placeholder="Deputy Chief Arbiter Name"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none transition"
+            />
+          </div>
+
+          {/* Arbiter(s) */}
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-700">Arbiter(s)</label>
             <input
               type="text"
               value={settings.arbiter}
               onChange={e => updateSetting('arbiter', e.target.value)}
-              placeholder="Arbiter Name"
+              placeholder="Arbiter Names"
               className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none transition"
             />
           </div>

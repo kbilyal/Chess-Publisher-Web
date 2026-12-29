@@ -46,4 +46,25 @@ assert.equal(ext.fideEventUrl('invalid<script>'), '');
 // 6. HTML escaping
 assert.equal(ext.esc('<a href="x">&\'</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;');
 
+// 7. Pin Board extraction across top-level and regulations.pinBoard + privacy suppression
+assert.equal(ext.extractPinBoard({ pinBoard: { enabled: false, text: 'Private draft' } }), null);
+assert.equal(ext.extractPinBoard({ regulations: { pinBoard: { enabled: true, text: '   ' } } }), null);
+const pinFromReg = ext.extractPinBoard({
+  regulations: {
+    pinBoard: {
+      enabled: true,
+      text: '## Round 2 starts at 15:30\nSee https://worldrapidandblitz.fide.com/',
+      updatedAt: '2026-12-29T12:00:00Z'
+    }
+  }
+});
+assert.ok(pinFromReg);
+assert.equal(pinFromReg.text, 'Round 2 starts at 15:30\nSee https://worldrapidandblitz.fide.com/');
+
+// 8. Pin Board HTML formatting escapes XSS and safely linkifies http/https URLs only
+const formattedPin = ext.formatPinBoardHtml('<script>alert(1)</script> Visit https://worldrapidandblitz.fide.com/ and javascript:alert(2)');
+assert.ok(formattedPin.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+assert.ok(formattedPin.includes('<a href="https://worldrapidandblitz.fide.com/" target="_blank" rel="noopener noreferrer">https://worldrapidandblitz.fide.com/ ↗</a>'));
+assert.ok(!formattedPin.includes('href="javascript:'));
+
 console.log('HUB_ENHANCEMENTS_TESTS=PASS');
