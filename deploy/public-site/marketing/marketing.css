@@ -420,3 +420,46 @@
     padding-inline: 8px;
   }
 }
+
+/* A distinctive gold-and-navy chess motif using the actual ChessPublisher icon. */
+.cp-marketing .cp-mac-hero {
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 82% 45%, #254e74 0%, transparent 58%),
+    linear-gradient(126deg, #0b1528 12%, #172e4a 100%);
+}
+.cp-marketing .cp-mac-grid { grid-template-columns: minmax(0, 1.24fr) minmax(0, .76fr); gap: clamp(20px,4vw,70px); padding-block: clamp(44px,6.8vw,92px); }
+.cp-marketing .cp-mac-copy h1 { font-size: clamp(2.6rem, 5.5vw, 4.65rem); line-height: 1.04; letter-spacing: -.055em; }
+.cp-marketing .cp-mac-copy h1 em { font-style: normal; color: #efc776; }
+.cp-marketing .cp-mac-copy .cp-hero-platform { color: #bbd5ed; font-size: .85rem; font-weight: 650; letter-spacing: .025em; margin: 0 0 13px; }
+.cp-marketing .cp-mac-copy > p:not(.cp-hero-platform,.cp-requirements) { max-width: 46ch; margin: 17px 0 24px; }
+.cp-hero-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.cp-marketing .cp-download { background: #f0c878; color: #17283e; box-shadow: 0 5px 16px #0a162b55; }
+.cp-marketing .cp-download:hover { background: #ffda92; color: #17283e; }
+.cp-marketing .cp-hero-secondary { display: inline-flex; min-height: 48px; align-items: center; padding: 0 19px; border: 1px solid #7998b9; border-radius: 10px; text-decoration: none; font-weight: 650; color: #f8fbff; }
+.cp-marketing .cp-hero-secondary:hover { color: white!important; background: #ffffff19; }
+.cp-marketing .cp-hero-browse { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; margin-top: 6px; font-size: .96rem; font-weight: 700; color: #f5d894; }
+.cp-marketing .cp-hero-browse:hover { color: #fff!important; }
+.cp-marketing .cp-mac-copy .cp-requirements { margin-top: 4px; font-size: .82rem; }
+.cp-hero-art { position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 1; }
+.cp-art-board { position: absolute; width: 82%; aspect-ratio: 1; transform: rotate(-12deg); border: 2px solid #a9c5e463; border-radius: 18px; background: conic-gradient(from 90deg,#c9d9e91b 25%,#101e3550 0 50%,#c9d9e91b 0 75%,#101e3550 0) 0 0/25% 25%; box-shadow: 0 24px 70px #080f2366; }
+.cp-hero-art .cp-hero-icon { position: relative; width: min(76%,256px); filter: drop-shadow(0 22px 18px #060e227d); }
+.cp-marketing #workflow > div { border: 1px solid #dfe7ef; border-top: 3px solid #d5ab61; border-radius: 10px; background: #fbfcfe; padding: 17px; }
+.cp-marketing #workflow { gap: 14px; }
+.cp-marketing .cp-platforms .cp-feature-grid > div { padding: 15px; border: 1px solid #d9e3ef; background: #fff; border-radius: 10px; }
+.cp-marketing .cp-platforms .cp-feature-grid { gap: 12px; }
+@media (max-width: 740px) {
+  .cp-marketing .cp-mac-grid { grid-template-columns: minmax(0,1fr) minmax(0,.60fr); gap: 15px; padding-block: 34px; }
+  .cp-marketing .cp-mac-copy h1 { font-size: clamp(2.4rem,6.2vw,3.8rem); }
+}
+@media (max-width: 560px) {
+  .cp-marketing .cp-mac-grid { grid-template-columns: minmax(0,1fr); gap: 9px; padding-block: 25px 32px; }
+  .cp-marketing .cp-mac-copy h1 { font-size: clamp(2.35rem,9.5vw,3.2rem); }
+  .cp-hero-art { grid-row: 1; width: 98px; aspect-ratio: 1; justify-self: start; }
+  .cp-hero-art .cp-hero-icon { width: 94px; grid-row: auto; margin: 0; justify-self: center; }
+  .cp-art-board { width: 83%; border-radius: 8px; }
+  .cp-marketing .cp-mac-copy .cp-hero-platform { margin-bottom: 8px; font-size: .76rem; }
+  .cp-marketing .cp-mac-copy > p:not(.cp-hero-platform,.cp-requirements) { margin: 13px 0 18px; font-size: 1rem; }
+  .cp-hero-actions { gap: 7px; }
+  .cp-marketing .cp-hero-secondary, .cp-marketing .cp-download { min-height: 44px; padding: 0 12px; font-size: .9rem; }
+}

@@ -7,7 +7,7 @@ import sys
 SOURCE = Path(__file__).resolve().parent
 OLD_EMAIL = "kyamranbilyal@gmail.com"
 CONTACT_EMAIL = "contact@chess-publisher.org"
-BRAND_STYLES = '<link rel="stylesheet" href="/marketing.css?v=macos-first">'
+BRAND_STYLES = '<link rel="stylesheet" href="/marketing.css?v=macos-first-publishing-v2">'
 ICON = "/assets/chesspublisher-mac.png"
 
 
@@ -35,6 +35,7 @@ def brand_page(html):
         return tag[:body_class.end(2)] + " cp-public-brand" + tag[body_class.end(2):]
 
     html = re.sub(r"<body\b[^>]*>", add_brand_class, html, count=1)
+    html = re.sub(r'<link\b[^>]*href="/marketing[.]css(?:\?[^"]*)?"[^>]*>', BRAND_STYLES, html)
     if BRAND_STYLES not in html:
         html = html.replace("</head>", f"  {BRAND_STYLES}\n</head>", 1)
     return html
