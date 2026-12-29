@@ -166,7 +166,7 @@ jobs:
           PY
           grep -q 'tournaments.js?v=20261229-calendar-v3-compact-directory-v1-detail-v2-player-v1' site/tournaments.html
 
-      - name: Update sitemap for WEB Companion news
+      - name: Update sitemap for WEB Companion news and macOS User Manual
         shell: bash
         run: |
           set -euo pipefail
@@ -174,11 +174,14 @@ jobs:
           from pathlib import Path
           p = Path('site/sitemap.xml')
           text = p.read_text(encoding='utf-8')
-          url = 'https://chess-publisher.org/news-web-companion-linux-2026.html'
-          if url not in text and '</urlset>' in text:
-              block = '  <url>\n    <loc>' + url + '</loc>\n  </url>\n'
-              text = text.replace('</urlset>', block + '</urlset>')
-              p.write_text(text, encoding='utf-8')
+          for url in (
+              'https://chess-publisher.org/news-web-companion-linux-2026.html',
+              'https://chess-publisher.org/macos-user-manual.html',
+          ):
+              if url not in text and '</urlset>' in text:
+                  block = '  <url>\n    <loc>' + url + '</loc>\n  </url>\n'
+                  text = text.replace('</urlset>', block + '</urlset>')
+          p.write_text(text, encoding='utf-8')
           PY
 
       - name: Build and test the desktop web workspace
@@ -277,7 +280,7 @@ jobs:
           from pathlib import Path
           class Gate(HTMLParser):
               pass
-          for name in ('index.html', 'news-web-companion-linux-2026.html', 'tournaments.html', 'user-manual.html'):
+          for name in ('index.html', 'news-web-companion-linux-2026.html', 'tournaments.html', 'user-manual.html', 'macos-user-manual.html'):
               parser = Gate()
               parser.feed(Path('site', name).read_text(encoding='utf-8'))
               parser.close()
@@ -316,6 +319,8 @@ jobs:
             cb="${GITHUB_SHA}-${attempt}-$(date +%s)"
             home="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/?cb=${cb}" || true)"
             contact="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/contact?cb=${cb}" || true)"
+            manual="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/user-manual.html?cb=${cb}" || true)"
+            macos_manual="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/macos-user-manual.html?cb=${cb}" || true)"
             news="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/news-web-companion-linux-2026.html?cb=${cb}" || true)"
             tournaments="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/tournaments.html?cb=${cb}" || true)"
             fide_badge="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-fide-event-id.js?cb=${cb}" || true)"
@@ -328,13 +333,24 @@ jobs:
               && grep -q 'data-site-build="macos-first"' <<<"$home" \
               && grep -q '/site-auth.js' <<<"$home" \
               && grep -q '/site-auth.css' <<<"$home" \
-              && grep -q '/marketing.css?v=macos-first-publishing-v2' <<<"$home" \
+              && grep -q '/marketing.css?v=macos-first-publishing-v3' <<<"$home" \
               && grep -q 'cp-hero-browse' <<<"$home" \
               && grep -q 'Share every result' <<<"$home" \
               && grep -q '/assets/chesspublisher-mac.png' <<<"$home" \
               && grep -q 'href="/tournaments"' <<<"$home" \
               && grep -q 'mailto:contact@chess-publisher.org' <<<"$home" \
+              && grep -q 'Chess-Publisher for Web' <<<"$home" \
+              && grep -q 'macOS, Web, Hub, and Windows' <<<"$home" \
+              && ! grep -qi 'Web Portal' <<<"$home" \
               && grep -q 'mailto:contact@chess-publisher.org' <<<"$contact" \
+              && grep -q 'Chess-Publisher for Web' <<<"$contact" \
+              && ! grep -qi 'Web Portal' <<<"$contact" \
+              && grep -q 'Chess-Publisher for Web' <<<"$manual" \
+              && grep -q '/macos-user-manual.html' <<<"$manual" \
+              && ! grep -qi 'Web Portal' <<<"$manual" \
+              && grep -q 'ChessPublisher for macOS' <<<"$macos_manual" \
+              && grep -q 'Chess-Publisher for Web' <<<"$macos_manual" \
+              && grep -q '/user-manual.html' <<<"$macos_manual" \
               && ! grep -q 'kyamranbilyal@gmail.com' <<<"$contact" \
               && ! grep -qi 'Request an Organizer Token' <<<"$contact" \
               && ! grep -q 'href="https://web.chess-publisher.org' <<<"$home" \

@@ -7,7 +7,7 @@ import sys
 SOURCE = Path(__file__).resolve().parent
 OLD_EMAIL = "kyamranbilyal@gmail.com"
 CONTACT_EMAIL = "contact@chess-publisher.org"
-BRAND_STYLES = '<link rel="stylesheet" href="/marketing.css?v=macos-first-publishing-v2">'
+BRAND_STYLES = '<link rel="stylesheet" href="/marketing.css?v=macos-first-publishing-v3">'
 ICON = "/assets/chesspublisher-mac.png"
 
 
@@ -59,7 +59,7 @@ def account_manual(html):
           <div class="manual-section-head"><span class="manual-section-number">11</span><div><h2>Online Tournament Hub and account access</h2><p>Sign in to manage your tournaments.</p></div></div>
           <p>Public visitors can browse published tournaments without signing in. To manage private tournaments and publish updates, <a href="/app/">sign in to ChessPublisher</a>.</p>
           <ol class="manual-steps">
-            <li>Sign in to your own account in the Web Portal, or choose Sign in with Google in the current Mac application.</li>
+            <li>Sign in to your own account in Chess-Publisher for Web, or choose Sign in with Google in the current Mac application.</li>
             <li>Open My Tournaments to find tournaments linked to your account.</li>
             <li>Sign out when using a shared device.</li>
           </ol>
@@ -83,7 +83,7 @@ def install(site):
     (site / "assets").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(SOURCE / "chesspublisher-mac.png", site / ICON.lstrip("/"))
     shutil.copyfile(SOURCE / "marketing.css", site / "marketing.css")
-    for name in ("index.html", "contact.html"):
+    for name in ("index.html", "contact.html", "user-manual.html", "macos-user-manual.html"):
         shutil.copyfile(SOURCE / name, site / name)
     for page in site.glob("*.html"):
         html = page.read_text(encoding="utf-8")

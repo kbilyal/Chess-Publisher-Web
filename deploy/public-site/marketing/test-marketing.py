@@ -26,10 +26,28 @@ class Page(HTMLParser):
 site = Path(sys.argv[1])
 home = Page(site / "index.html")
 contact = Page(site / "contact.html")
+manual = Page(site / "user-manual.html")
+macos_manual = Page(site / "macos-user-manual.html")
 hrefs = home.values("a", "href")
 assert "/app/" in hrefs and "/tournaments" in hrefs and "/contact" in hrefs
+assert "/user-manual.html" in hrefs and "/macos-user-manual.html" in hrefs
 assert "macos-first" in home.values("html", "data-site-build")
 assert home.values("h1", "id") == ["mac-title"]
+assert "macOS, Web, Hub, and Windows" in home.html
+assert "Chess-Publisher for Web" in home.html
+assert "Hub &amp; Chess-Results" in manual.html and "Publish to Hub" in manual.html
+assert "Run the tournament." in home.html and "Share every result." in home.html
+assert "Chess-Publisher for Web" in contact.html
+assert "Chess-Publisher for Web" in manual.html
+assert "Chess-Publisher for Web" in macos_manual.html
+for page_name, page_obj in (
+    ("index.html", home),
+    ("contact.html", contact),
+    ("user-manual.html", manual),
+    ("macos-user-manual.html", macos_manual),
+):
+    assert "web portal" not in page_obj.html.lower(), f"Unexpected 'Web Portal' in {page_name}"
+    assert "__CF$cv$params" not in page_obj.html, f"Stale Cloudflare challenge script in {page_name}"
 assert [url for url in hrefs if url.endswith(".dmg")] == [
     "https://github.com/kbilyal/ChessPublisher/releases/download/"
     "macos-v1.3.0-b15/ChessPublisher-macOS-1.3.0-15.dmg"
@@ -40,13 +58,46 @@ assert any(url.endswith("15-SHA256.txt") for url in hrefs)
 ids = Counter(attrs["id"] for _, attrs in home.tags if "id" in attrs)
 assert all(count == 1 for count in ids.values())
 assert all(url[1:] in ids for url in hrefs if url.startswith("#"))
-assert {"macos", "chesspublisher-web", "installerDownload", "portableDownload",
+assert {"macos", "chesspublisher-macos", "chesspublisher-web", "installerDownload", "portableDownload",
         "checksumDownload", "releaseNotesContent", "lightbox", "club-affiliation"} <= ids.keys()
 assert len(home.values("button", "data-lightbox-src")) == 4
 assert "mailto:" + CONTACT_EMAIL in hrefs
 assert "/app/" in contact.values("a", "href")
 assert "Sign in to ChessPublisher" in contact.html
 assert "Organizer Token" not in contact.html and "Organizer%20Token" not in contact.html
+
+for manual_name, manual_page, required_ids, cross_link in (
+    (
+        "user-manual.html",
+        manual,
+        {
+            "about", "install", "interface", "tournament", "players", "pairings",
+            "standings", "schedule", "regulations", "chessresults", "hub-access",
+            "hub-publish", "hub-public", "dgt", "export", "backup",
+            "tournament-day", "troubleshooting", "contact-support",
+        },
+        "/macos-user-manual.html",
+    ),
+    (
+        "macos-user-manual.html",
+        macos_manual,
+        {
+            "macos-overview", "macos-install", "macos-setup", "macos-fide",
+            "macos-players", "macos-participation", "macos-pairings",
+            "macos-results", "macos-standings", "macos-schedule-export",
+            "macos-dgt", "macos-publishing", "macos-backups",
+            "macos-scenarios", "macos-shortcuts", "macos-troubleshooting",
+        },
+        "/user-manual.html",
+    ),
+):
+    m_ids = Counter(attrs["id"] for _, attrs in manual_page.tags if "id" in attrs)
+    assert all(count == 1 for count in m_ids.values()), manual_name
+    m_hrefs = manual_page.values("a", "href")
+    assert all(url[1:] in m_ids for url in m_hrefs if url.startswith("#")), manual_name
+    assert required_ids <= m_ids.keys(), manual_name
+    assert cross_link in m_hrefs, manual_name
+    assert "/app/" in m_hrefs, manual_name
 
 for file in sorted(site.glob("*.html")):
     page = Page(file)
@@ -61,7 +112,7 @@ for file in sorted(site.glob("*.html")):
         path = urlsplit(url).path
         if path in (ICON, "/marketing.css"):
             assert (site / path.lstrip("/")).stat().st_size > 0, url
-    if file.name in {"index.html", "contact.html", "support.html", "tournaments.html", "user-manual.html"}:
+    if file.name in {"index.html", "contact.html", "support.html", "tournaments.html", "user-manual.html", "macos-user-manual.html"}:
         assert ICON in page.values("link", "href"), file.name
         assert any(url.startswith("/site-auth.js") for url in page.values("script", "src")), file.name
 

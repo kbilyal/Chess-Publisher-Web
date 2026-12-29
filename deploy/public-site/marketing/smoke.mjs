@@ -19,7 +19,8 @@ try {
   const macDownload = page.getByRole('link', { name: 'Download for macOS' });
   assert.match(await macDownload.getAttribute('href'), /ChessPublisher-macOS-1\.3\.0-15\.dmg$/);
   assert.ok(await macDownload.isVisible());
-  assert.equal(await page.getByRole('link', {name:'Open Web Portal',exact:true}).getAttribute('href'), '/app/');
+  assert.equal(await page.locator('.cp-hero-secondary').getAttribute('href'), '/app/');
+  assert.equal(await page.locator('.cp-hero-secondary').textContent(), 'Chess-Publisher for Web');
   assert.equal(await page.getByRole('link', {name:/Browse tournaments/}).getAttribute('href'), '/tournaments');
   assert.match(await page.locator('#mac-title').textContent(), /Run the tournament.*Share every result/s);
 
@@ -28,8 +29,11 @@ try {
   assert.ok(await page.getByRole('link', { name: 'SHA-256 checksum' }).isVisible());
 
   const nav = page.getByRole('navigation', { name: 'Primary navigation' });
-  assert.equal(await nav.getByRole('link', { name: 'Web Portal' }).getAttribute('href'), '/app/');
+  assert.equal(await nav.getByRole('link', { name: 'Chess-Publisher for Web' }).getAttribute('href'), '/app/');
   assert.equal(await nav.getByRole('link', { name: 'Tournament Hub' }).getAttribute('href'), '/tournaments');
+  assert.equal(await page.locator('#platforms-title').textContent(), 'macOS, Web, Hub, and Windows');
+  assert.equal(await page.locator('#chesspublisher-web h3 a').textContent(), 'Chess-Publisher for Web');
+  assert.equal(await page.locator('#chesspublisher-macos h3 a').getAttribute('href'), '#macos');
   assert.match(await page.getByRole('link', { name: /Installer/ }).getAttribute('href'), /v1\.06\.00/);
   await page.getByText('Windows screenshots', { exact: true }).click();
   await page.getByRole('button', { name: 'Enlarge Tournament setup' }).press('Enter');
@@ -51,7 +55,7 @@ try {
         .map(element => element.id || element.className || element.tagName),
     }));
     assert.ok(layout.width <= width, `Homepage layout at ${width}px: ${JSON.stringify(layout)}`);
-    if (width <= 740) {
+    if (width <= 900) {
       const menu = page.getByRole('button', { name: 'Menu' });
       assert.equal(await menu.getAttribute('aria-expanded'), 'false');
       await menu.click();
@@ -66,6 +70,17 @@ try {
   assert.equal(await page.getByRole('link', { name: 'Sign in to ChessPublisher' }).getAttribute('href'), '/app/');
   assert.equal(await page.getByText('Request an Organizer Token', { exact: true }).count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+  for (const manualPath of ['/user-manual.html', '/macos-user-manual.html']) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(new URL(manualPath, origin).href);
+    assert.equal(await nav.getByRole('link', { name: 'Chess-Publisher for Web' }).getAttribute('href'), '/app/');
+    assert.ok(await nav.getByRole('link', { name: 'Chess-Publisher for Web' }).isVisible());
+    assert.equal(await page.getByText('Web Portal', { exact: false }).count(), 0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const manualOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    assert.ok(manualOverflow, `Manual horizontal overflow at 390px on ${manualPath}`);
+  }
 
   await page.route('https://api.chess-publisher.org/api/auth/me?optional=1', route =>
     route.fulfill({ json: { ok: true, authenticated: true, user: {

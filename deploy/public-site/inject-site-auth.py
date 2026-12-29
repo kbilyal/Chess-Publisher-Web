@@ -12,6 +12,7 @@ pages = [
     site_dir / "tournaments.html",
     site_dir / "tournaments" / "index.html",
     site_dir / "user-manual.html",
+    site_dir / "macos-user-manual.html",
     site_dir / "support.html",
     site_dir / "contact.html",
     site_dir / "news-october-2026.html",

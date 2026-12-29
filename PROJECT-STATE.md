@@ -8,6 +8,8 @@ Local Chromium marketing (320/390/768/1440), public Hub detail (320/390/430/768/
 
 Standings CI exposed overlapping autosave during the injected manual-save fault test (three observed writes instead of two, rollback state correct). The test now pauses account autosave, drains persistence, establishes and checks an independent durable synthetic checkpoint, and restores the preference in its fixture; the original retry count and rollback/rank assertions remain unchanged. Candidate golden tests passed 27/27 at desktop and mobile widths. No production save code changed.
 
+PR #191 passed all six checks, including randomized standings audit and three-browser golden cases. Main meanwhile gained #192 (updated manuals and Web product name). The combined candidate preserves #192 pages and naming, updates the shared publishing instructions, and must pass fresh CI and live verification. Organizer runtime code is byte-identical to the already-audited #191 candidate.
+
 ## Public Tournament Hub detail views (2026-12-29)
 
 Public read-only UI candidate on Web main `bb59cc3` (Web Full `f7206796`). All seven public detail views are compact and responsive: Starting list, Pairings, Standings, Schedule, Regulations, Alphabetical and Special Prizes. Mobile tabs wrap without overlapping results; player and board rows use continuous lists; the secondary event information is expandable. Desktop tables remain, including all tie-break columns. The round schedule displays recorded results rather than incorrectly labelling them Scheduled, and the completed heading counts actual published rounds. No chess computation, published records, account authorization, Cloud snapshots, API Worker, organizer workspace, native Mac or Companion source is changed.

@@ -139,7 +139,7 @@ def main(site_dir: Path) -> None:
             raise ValueError("tournaments.html Hub header patch is not idempotent")
         tournaments.write_text(after, encoding="utf-8")
 
-    for name in ("user-manual.html", "support.html", "contact.html", "news-web-companion-linux-2026.html"):
+    for name in ("user-manual.html", "macos-user-manual.html", "support.html", "contact.html", "news-web-companion-linux-2026.html"):
         page = site_dir / name
         if not page.exists():
             continue

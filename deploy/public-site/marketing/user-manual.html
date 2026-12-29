@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en" data-site-build="macos-first">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d1a31">
+  <title>Chess-Publisher User Manual | ChessPublisher</title>
+  <meta name="description" content="Official Chess-Publisher user manual for Windows, Chess-Publisher for Web, and the Online Tournament Hub: installation, setup, players, pairings, tie-breaks, Chess-Results, regulations, DGT boards, exports, backups, and troubleshooting. Includes a dedicated macOS User Manual.">
+  <link rel="canonical" href="https://chess-publisher.org/user-manual.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ChessPublisher">
+  <meta property="og:title" content="Chess-Publisher User Manual">
+  <meta property="og:description" content="Tournament-day, Chess-Publisher for Web, and Online Tournament Hub documentation for arbiters and organizers, with a dedicated macOS User Manual.">
+  <meta property="og:url" content="https://chess-publisher.org/user-manual.html">
+  <meta property="og:image" content="https://chess-publisher.org/assets/screenshots/tournament-setup.png">
+  <link rel="icon" href="/assets/chesspublisher-mac.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css?v=20260902-37">
+  <link rel="stylesheet" href="/release-live.css?v=20260831-26">
+  <link rel="stylesheet" href="/marketing.css?v=macos-first">
+  <link rel="stylesheet" href="/manual.css?v=20260831-28">
+  <script defer src="/app.js?v=20261118-10600"></script>
+  <script defer src="/manual.js?v=20260831-27"></script>
+</head>
+<body class="cp-marketing manual-page cp-public-brand" data-site-build="macos-first">
+  <a class="skip-link" href="#manual-content">Skip to manual</a>
+
+  <header class="site-header" id="top">
+    <div class="nav-shell">
+      <a class="brand" href="/" aria-label="ChessPublisher home">
+        <img src="/assets/chesspublisher-mac.png" width="38" height="38" alt="">
+        <span>ChessPublisher</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false">Menu</button>
+      <nav class="site-nav" id="site-nav" aria-label="Primary navigation">
+        <a href="/#macos">macOS</a>
+        <a href="/app/">Chess-Publisher for Web</a>
+        <a href="/tournaments">Tournament Hub</a>
+        <a href="/contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="manual-content">
+    <section class="manual-header-band">
+      <div class="shell manual-header-grid">
+        <div>
+          <div class="manual-kicker">Official product documentation</div>
+          <h1>Chess-Publisher <br>User Manual</h1>
+          <p>A practical guide for arbiters and organizers covering Windows desktop operation, Chess-Publisher for Web, and the Online Tournament Hub: setup, players, pairings, results, tie-breaks, Chess-Results, schedules, regulations, exports, backups, and troubleshooting.</p>
+          <div class="manual-edition">
+            <span>Manual edition 2.1</span>
+            <span>Windows stable: <b data-release-version>v1.06.00</b></span>
+            <span>macOS preview: <b>1.3.0 (Build 15)</b></span>
+            <span>Chess-Publisher for Web &amp; Online Hub</span>
+          </div>
+          <nav class="cp-manual-switcher" aria-label="Manual editions">
+            <a href="/user-manual.html" aria-current="page">Windows &amp; Web Manual</a>
+            <a href="/macos-user-manual.html">macOS User Manual (Preview 1.3.0)</a>
+            <a href="/app/">Open Chess-Publisher for Web</a>
+          </nav>
+        </div>
+        <div class="manual-actions">
+          <a class="button button-white" href="/macos-user-manual.html">Read macOS User Manual</a>
+          <a class="button button-outline-light" href="/#download">Windows Downloads</a>
+          <button class="button button-outline-light" type="button" onclick="window.print()">Print / Save as PDF</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="shell manual-layout">
+      <aside class="manual-toc" aria-label="Manual contents">
+        <div class="manual-toc-title">Contents</div>
+        <nav>
+          <a href="#about"><b>01</b> About this manual</a>
+          <a href="#install"><b>02</b> Install &amp; first launch</a>
+          <a href="#interface"><b>03</b> Interface overview</a>
+          <a href="#tournament"><b>04</b> Tournament setup</a>
+          <a href="#players"><b>05</b> Players &amp; FIDE data</a>
+          <a href="#pairings"><b>06</b> Pairings &amp; results</a>
+          <a href="#standings"><b>07</b> Standings &amp; tie-breaks</a>
+          <a href="#schedule"><b>08</b> Tournament schedule</a>
+          <a href="#regulations"><b>09</b> Regulations</a>
+          <a href="#chessresults"><b>10</b> Chess-Results</a>
+          <a href="#hub-access"><b>11</b> Hub &amp; account access</a>
+          <a href="#hub-publish"><b>12</b> Publish to Online Hub</a>
+          <a href="#hub-public"><b>13</b> Public platform guide</a>
+          <a href="#dgt"><b>14</b> DGT Boards</a>
+          <a href="#export"><b>15</b> Export &amp; reports</a>
+          <a href="#backup"><b>16</b> Save, backup &amp; recovery</a>
+          <a href="#tournament-day"><b>17</b> Tournament-day workflow</a>
+          <a href="#troubleshooting"><b>18</b> Troubleshooting</a>
+          <a href="#contact-support"><b>19</b> Contact &amp; support</a>
+        </nav>
+      </aside>
+
+      <article class="manual-content">
+        <div class="manual-intro-card">
+          <article>
+            <span>Platforms</span>
+            <strong>Windows, macOS &amp; Web</strong>
+            <p>This manual covers Windows (<code>v1.06.00</code>), Chess-Publisher for Web, and Tournament Hub. On Apple Silicon Mac, see the dedicated <a href="/macos-user-manual.html">macOS User Manual</a>.</p>
+          </article>
+          <article>
+            <span>Pairing workflow</span>
+            <strong>Gacrux 1.11.65 / 1.12.66</strong>
+            <p>Authoritative FIDE Swiss Dutch pairings locally on Windows (<code>1.11.65</code>) and macOS (<code>1.12.66</code> + BBP <code>6.0.0</code>), plus browser management in Chess-Publisher for Web.</p>
+          </article>
+          <article>
+            <span>Publishing</span>
+            <strong>Local-first + Online Hub</strong>
+            <p>Tournaments remain locally operable even offline. Publish independently to Tournament Hub and Chess-Results.</p>
+          </article>
+        </div>
+
+        <section class="manual-section" id="about">
+          <div class="manual-section-head"><span class="manual-section-number">01</span><div><h2>About this manual</h2><p>Understand how the desktop applications, Chess-Publisher for Web, and the Online Tournament Hub fit together.</p></div></div>
+          <p>Chess-Publisher is a local-first tournament management ecosystem built for arbiters and organizers. On desktop, the active tournament is shared across the workspace tabs so switching events updates every view consistently.</p>
+          <p>You can run an entire tournament offline on desktop. Online services are optional: classic <b>Chess-Results</b> publishing, the public <b>Online Tournament Hub</b> (<a href="/tournaments">chess-publisher.org/tournaments</a>), and your browser workspace in <a href="/app/">Chess-Publisher for Web</a> operate as independent layers.</p>
+          <div class="manual-tip"><strong>Using ChessPublisher on macOS?</strong> The native Apple Silicon app (Preview 1.3.0, macOS 26 or later) has its own menus, shortcuts, dual-engine Gacrux + BBP verification, fixed board assignment, and DGT PGN skeleton export. Read the complete <a href="/macos-user-manual.html">ChessPublisher for macOS User Manual</a>.</div>
+          <div class="manual-warning"><strong>Keep organizer credentials private.</strong> Sign in to your own organizer account. The application handles private device and tournament-management credentials. Never share credentials or private tournament data.</div>
+          <h3>Main workspace areas</h3>
+          <ul class="manual-checklist">
+            <li>Tournament Setup</li><li>Lists &amp; Players</li><li>Pairings and result entry</li><li>Standings &amp; Tie-Breaks</li><li>Tournament Schedule</li><li>Regulations</li><li>Chess-Results</li><li>Online Tournament Hub</li><li>DGT Boards &amp; PGN export</li><li>Other / Export &amp; Cloud</li>
+          </ul>
+        </section>
+
+        <section class="manual-section" id="install">
+          <div class="manual-section-head"><span class="manual-section-number">02</span><div><h2>Installation and first launch</h2><p>Choose Windows desktop, native macOS on Apple Silicon, or browser access via Chess-Publisher for Web.</p></div></div>
+          <h3>Windows installer (stable v1.06.00)</h3>
+          <ol class="manual-steps">
+            <li>Download the stable Windows installer from the <a href="/#download">official download section</a> or GitHub Releases.</li>
+            <li>Verify the SHA-256 checksum if required by your venue policy, then run the installer.</li>
+            <li>Start Chess-Publisher from its desktop or Start Menu shortcut.</li>
+            <li>Create a new tournament or open an existing one.</li>
+          </ol>
+          <h3>Windows portable ZIP</h3>
+          <ol class="manual-steps">
+            <li>Download the matching portable ZIP from <a href="/#download">Windows downloads</a>.</li>
+            <li>Extract the complete archive into a normal writable folder.</li>
+            <li>Keep the application, local service, pairing engine, and support files together in that folder.</li>
+            <li>Start Chess-Publisher from the extracted folder.</li>
+          </ol>
+          <h3>macOS (Apple Silicon) &amp; Chess-Publisher for Web</h3>
+          <ul>
+            <li><b>macOS (Apple Silicon, macOS 26.0+):</b> Download the Preview 1.3.0 (Build 15) DMG from the <a href="/#macos">homepage</a> and follow the SHA-256 and Gatekeeper steps in the <a href="/macos-user-manual.html#macos-install">macOS User Manual</a>.</li>
+            <li><b>Chess-Publisher for Web:</b> Open <a href="/app/">chess-publisher.org/app/</a> in any modern browser to manage tournaments online, sync Cloud tournaments, or accept an Arbiter Companion invitation without installing desktop software.</li>
+          </ul>
+          <div class="manual-tip"><strong>Windows tournament storage:</strong> normal tournament data is stored separately from the application under your Windows <code>Documents</code> folder, so upgrading the app preserves your existing tournament files.</div>
+          <div class="manual-warning"><strong>Never run an isolated executable directly from inside a ZIP archive.</strong> Always extract the full portable package first.</div>
+        </section>
+
+        <section class="manual-section" id="interface">
+          <div class="manual-section-head"><span class="manual-section-number">03</span><div><h2>Interface overview</h2><p>The active tournament, menus, tabs, Autosave, and status indicators form the normal working environment.</p></div></div>
+          <figure class="manual-shot screenshot-frame" data-lightbox-src="/assets/screenshots/tournament-setup.png"><img src="/assets/screenshots/tournament-setup.png" alt="Chess-Publisher Tournament Setup interface" loading="lazy"><figcaption><strong>Tournament Setup</strong><span>The central event configuration workspace on Windows.</span></figcaption></figure>
+          <h3>Title bar and save state</h3>
+          <p>The title area displays the current version and save state. Keep <b>Autosave</b> enabled during normal tournament work unless you specifically need manual save control.</p>
+          <h3>Files menu</h3>
+          <p>Use <b>Files</b> to create, open, save, and close tournaments, access recent events, and run supported import/export actions.</p>
+          <h3>Pairings menu</h3>
+          <p>The <b>Pairings</b> menu provides quick access to round generation, manual pairing, pairing standings, next-round player availability, round review, and export tools.</p>
+          <div class="manual-note"><strong>Historical rounds:</strong> treat finalized earlier rounds as tournament history. Review them through Round / History and avoid retroactive edits after a round has been completed and published.</div>
+        </section>
+
+        <section class="manual-section" id="tournament">
+          <div class="manual-section-head"><span class="manual-section-number">04</span><div><h2>Tournament Setup</h2><p>Complete the event definition before importing the final player list or generating Round 1.</p></div></div>
+          <h3>Create a new event</h3>
+          <ol class="manual-steps">
+            <li>Choose <b>Files → New Tournament</b>.</li>
+            <li>Enter the tournament name and core event details.</li>
+            <li>Select the tournament format, number of rounds, and time control.</li>
+            <li>Complete dates, city, federation, and rating type (Standard, Rapid, or Blitz) as applicable.</li>
+            <li>Review schedule and regulations before publishing publicly.</li>
+            <li>Save the tournament before starting the pairing workflow.</li>
+          </ol>
+          <h3>Important fields</h3>
+          <div class="manual-table-wrap">
+            <table class="manual-table"><thead><tr><th>Field</th><th>Purpose</th></tr></thead><tbody>
+              <tr><td>Tournament Name</td><td>Public and internal event name used throughout reports and publishing.</td></tr>
+              <tr><td>Tournament Format</td><td>Defines the competition format (e.g. Individual Swiss or Round Robin). Set it correctly before pairing.</td></tr>
+              <tr><td>Rounds</td><td>Total planned rounds for the event.</td></tr>
+              <tr><td>Time Control</td><td>Displayed in tournament information, reports, and public publication.</td></tr>
+              <tr><td>Start / End Date</td><td>Used by event metadata, schedule matching, calendar status, and public Hub display.</td></tr>
+              <tr><td>FIDE Event ID</td><td>Optional FIDE identifier; also displayed in the Tournament Hub and used by Chess-Results.</td></tr>
+            </tbody></table>
+          </div>
+          <div class="manual-tip"><strong>Before Round 1:</strong> verify format, rounds, time control, dates, and rating category. Fixing setup metadata is cleanest before any round history exists.</div>
+        </section>
+
+        <section class="manual-section" id="players">
+          <div class="manual-section-head"><span class="manual-section-number">05</span><div><h2>Lists &amp; Players</h2><p>Build the participant list, verify FIDE data, and prepare the Starting Rank List.</p></div></div>
+          <figure class="manual-shot screenshot-frame" data-lightbox-src="/assets/screenshots/lists-players.png"><img src="/assets/screenshots/lists-players.png" alt="Chess-Publisher Lists and Players interface" loading="lazy"><figcaption><strong>Lists &amp; Players</strong><span>Import, search, editing, and starting-list preparation.</span></figcaption></figure>
+          <h3>Import players</h3>
+          <p>The unified Players Import workflow supports common organizer formats including Chess-Results XLSX, registration CSV, Swiss-Manager XML, Players XML (for smooth exchange between Chess-Publisher for Web, macOS, and Windows), TRF16/TRF26/TRF(x), TUNx, and BAK where supported by your release.</p>
+          <h3>FIDE data</h3>
+          <p>Use the local FIDE rating database tools to look up and verify names, titles, federations, birth years, and ratings. Confirm that the selected rating list matches the event's rating type and effective period.</p>
+          <h3>Manual entry</h3>
+          <p>Use manual entry for late registrations or unrated players not in an imported list. Keep name spelling consistent and include the player's FIDE ID whenever one exists.</p>
+          <h3>Starting Rank List / Resort</h3>
+          <p>Before pairing Round 1, verify the final starting order. If players were added or updated after an initial import, run the resort action so starting numbers reflect the configured FIDE ranking rules.</p>
+          <div class="manual-warning"><strong>After pairing starts:</strong> starting numbers and player identity keys become part of tournament history. Avoid replacing or reassigning identities in ways that break existing round records.</div>
+        </section>
+
+        <section class="manual-section" id="pairings">
+          <div class="manual-section-head"><span class="manual-section-number">06</span><div><h2>Pairings and result entry</h2><p>The Pairings tab is the main round-control workspace.</p></div></div>
+          <figure class="manual-shot screenshot-frame" data-lightbox-src="/assets/screenshots/pairings.png"><img src="/assets/screenshots/pairings.png" alt="Chess-Publisher Pairings and result entry interface" loading="lazy"><figcaption><strong>Pairings</strong><span>Generate, review, and record the round from one workspace.</span></figcaption></figure>
+          <h3>Generate the next round</h3>
+          <ol class="manual-steps">
+            <li>Confirm that all required results from the previous round are recorded and verified.</li>
+            <li>Review unavailable players, withdrawals, half-point or zero-point byes, and late-entry status.</li>
+            <li>Generate the next pairing from the Pairings tab or Pairings menu.</li>
+            <li>Review board order, colors, and pairing status.</li>
+            <li>Run independent pairing verification when required by your tournament rules.</li>
+            <li>Publish only after the arbiter has accepted the pairing.</li>
+          </ol>
+          <h3>Enter results</h3>
+          <p>Record played results and forfeits in the current editable round. Completed results immediately feed into standings, tie-breaks, and subsequent round preparation.</p>
+          <h3>Public Hub behavior</h3>
+          <p>On the public Tournament Hub there is no separate Results tab. <b>Pairings includes the results</b>: each board row displays the board number, players, and recorded result, along with the matching round date and time from the published Schedule.</p>
+          <div class="manual-note"><strong>Pairing search:</strong> visitors can search the public Pairings view by player name, federation, board number, rating, FIDE ID, or result.</div>
+        </section>
+
+        <section class="manual-section" id="standings">
+          <div class="manual-section-head"><span class="manual-section-number">07</span><div><h2>Standings and tie-breaks</h2><p>Review rankings after completed rounds and before final publication.</p></div></div>
+          <p>The Standings tab shows current and final rankings, points, and configured tie-break values. Set the tie-break priority order in accordance with the official tournament regulations before Round 1.</p>
+          <h3>Independent tie-break validation</h3>
+          <p>Where available, the Gacrux/FIDE Tie-Break Checker validates completed-round rankings independently from pairing generation without altering pairing logic.</p>
+          <h3>Public standings</h3>
+          <p>When published to the Online Tournament Hub, all tie-break columns included in the published snapshot appear to spectators. The Hub displays the authoritative values produced by Chess-Publisher rather than recalculating them on the client.</p>
+          <h3>Exports and special prizes</h3>
+          <p>Generate final standings in TXT, PDF, or FIDE export formats as needed, and verify special-prize categories against the tournament regulations before awarding prizes.</p>
+        </section>
+
+        <section class="manual-section" id="schedule">
+          <div class="manual-section-head"><span class="manual-section-number">08</span><div><h2>Tournament Schedule</h2><p>Publish a clear timetable for players and spectators.</p></div></div>
+          <figure class="manual-shot screenshot-frame" data-lightbox-src="/assets/screenshots/tournament-schedule.png"><img src="/assets/screenshots/tournament-schedule.png" alt="Chess-Publisher Tournament Schedule" loading="lazy"><figcaption><strong>Tournament Schedule</strong><span>Round times and event-program information.</span></figcaption></figure>
+          <p>Enter dates, times, and labels for registration, technical meeting, rounds, and closing ceremony. Use consistent round naming such as <b>Round 1</b>, <b>Round 2</b>, and so on.</p>
+          <div class="manual-tip"><strong>Online Hub integration:</strong> when a visitor selects a round in Pairings, the Hub matches it against the corresponding round entry in the Schedule and displays the date and time above the board list.</div>
+          <p>Whenever round times change, update the schedule and publish a new Hub revision so spectators see the revised timetable.</p>
+        </section>
+
+        <section class="manual-section" id="regulations">
+          <div class="manual-section-head"><span class="manual-section-number">09</span><div><h2>Regulations</h2><p>Keep the public rules and organizer information attached to the event.</p></div></div>
+          <p>Tournament Setup supports structured regulations fields including entry fee, registration deadline, maximum players, FIDE rating details, prize fund, main prizes, special/category prizes, and additional regulations text.</p>
+          <h3>Regulations file attachment</h3>
+          <p>Builds with Online Hub support allow uploading a regulations document (up to 20 MiB, preserving Unicode and Cyrillic filenames) from Tournament Setup / Additional Regulations or the Online Hub panel.</p>
+          <p>After uploading a regulations file, the Hub workflow updates the public Regulations, Schedule, and attachment metadata together so visitors can download the document right away.</p>
+          <div class="manual-warning"><strong>Verify the public Regulations tab after upload.</strong> Confirm that both structured details and the attached document load properly before sharing the tournament link.</div>
+        </section>
+
+        <section class="manual-section" id="chessresults">
+          <div class="manual-section-head"><span class="manual-section-number">10</span><div><h2>Chess-Results publishing</h2><p>Publish to Chess-Results and the Online Hub from the same Web tab; their services remain independent.</p></div></div>
+          <figure class="manual-shot screenshot-frame" data-lightbox-src="/assets/screenshots/chess-results.png"><img src="/assets/screenshots/chess-results.png" alt="Chess-Publisher Chess-Results publishing interface" loading="lazy"><figcaption><strong>Chess-Results</strong><span>Create or update an external Chess-Results event through the dedicated integration.</span></figcaption></figure>
+          <h3>Create and publish</h3>
+          <p>In Chess-Publisher for Web, open the <b>Hub &amp; Chess-Results</b> tab (<b>Publish</b> on phones) to create or update the external Chess-Results event. In legacy desktop versions, use the Chess-Results tab. Monitor the <b>Live Publish Log</b> to verify upload completion and diagnose any network or validation errors.</p>
+          <h3>TNR handling</h3>
+          <p>Once created, Chess-Publisher stores the returned Chess-Results tournament number (TNR) so later updates publish to the same event rather than creating duplicates.</p>
+          <h3>Quick links</h3>
+          <ul><li>Open Tournament</li><li>Open Admin</li><li>Open Upload Section</li><li>Open calendar and tournament links where available</li></ul>
+          <div class="manual-note"><strong>Independent channels:</strong> Chess-Results publishing and Online Tournament Hub publishing are decoupled. A temporary issue in one service does not interrupt local tournament work or the other channel.</div>
+        </section>
+
+        <section class="manual-section" id="hub-access">
+          <div class="manual-section-head"><span class="manual-section-number">11</span><div><h2>Online Tournament Hub and account access</h2><p>Sign in to manage your tournaments.</p></div></div>
+          <p>Public visitors can browse published tournaments without signing in. To manage private tournaments and publish updates, <a href="/app/">sign in to ChessPublisher</a>.</p>
+          <ol class="manual-steps">
+            <li>Sign in to your own account in Chess-Publisher for Web, or choose Sign in with Google in the current Mac application.</li>
+            <li>Open My Tournaments to find tournaments linked to your account.</li>
+            <li>Sign out when using a shared device.</li>
+          </ol>
+          <div class="manual-note"><strong>Existing organizers:</strong> If you used a legacy organizer credential and cannot see your previous tournaments, contact support for help recovering your existing account. Do not create duplicate publications or send credentials by email.</div>
+        </section>
+
+        <section class="manual-section" id="hub-publish">
+          <div class="manual-section-head"><span class="manual-section-number">12</span><div><h2>Publish a tournament to the Online Hub</h2><p>Keep your local or Cloud organizer workspace authoritative; the Hub presents each published snapshot.</p></div></div>
+          <h3>Before first publication</h3>
+          <ul class="manual-checklist"><li>Verify Tournament Setup</li><li>Verify player list and starting order</li><li>Complete current Schedule</li><li>Review Regulations</li><li>Enter completed results</li><li>Review current Standings</li></ul>
+          <h3>First publish</h3>
+          <ol class="manual-steps">
+            <li>Open the tournament you want to publish.</li>
+            <li>In Chess-Publisher for Web, open <b>Hub &amp; Chess-Results</b> (<b>Publish</b> on phones). On macOS, use <b>ChessPublisher Hub</b>; in legacy desktop versions, use the Online Hub tab.</li>
+            <li>Confirm that you are signed in to the correct organizer account (or connected in a legacy desktop version).</li>
+            <li>Press <b>Publish to Hub</b> in Web, or the corresponding Publish button on your desktop.</li>
+            <li>Wait for the publication status or Hub log to confirm the new public revision.</li>
+            <li>Use <b>Open Public Page</b> or copy the tournament link to verify the published views.</li>
+          </ol>
+          <p>The first successful publish assigns the event's public Hub identity. Subsequent publishes increment the revision on that same public page.</p>
+          <h3>Publish after each important update</h3>
+          <p>In Web, use <b>Update Hub</b> and expand <b>Manage Hub publication</b> for regulations and other management actions. Publish again whenever new pairings, results, standings, schedule adjustments, or regulations updates should appear online. The Hub publisher synchronizes current Tournament Setup, Schedule, and Regulations fields before creating the snapshot.</p>
+          <h3>Hub log</h3>
+          <p>Check the Hub log first if a publish fails. Never alter pairing or tie-break logic to work around an online connectivity or account error.</p>
+          <div class="manual-note"><strong>Local-first operation:</strong> Chess-Publisher keeps working offline even if the Hub is unreachable. The Hub only renders published snapshots and never alters pairings or tie-breaks.</div>
+        </section>
+
+        <section class="manual-section" id="hub-public">
+          <div class="manual-section-head"><span class="manual-section-number">13</span><div><h2>How to use the public Chess-Publisher platform</h2><p>A guide for organizers, players, parents, and spectators.</p></div></div>
+          <h3>Tournament directory</h3>
+          <p>Open <a href="/tournaments">chess-publisher.org/tournaments</a> to browse published events. Visitors can search by tournament name, city, or federation and filter by event status.</p>
+          <h3 id="federations">Federation tournament directory</h3>
+          <p>The Online Tournament Hub groups public tournaments by federation. Use the federation selector on the Tournaments page to open a federation-specific view (for example Bulgaria, <code>BUL</code>). Federation views can be bookmarked and shared via the <code>?fed=XXX</code> URL parameter.</p>
+          <h3>Public tournament page</h3>
+          <div class="manual-table-wrap">
+            <table class="manual-table"><thead><tr><th>Tab</th><th>What visitors see</th></tr></thead><tbody>
+              <tr><td>Overview</td><td>Event summary, current round, player count, format, time control, and key tournament metadata.</td></tr>
+              <tr><td>Starting List</td><td>Published starting order and participant details.</td></tr>
+              <tr><td>Pairings</td><td>Round selector, board pairings, and results together in one view, with matching Schedule date/time above the table and instant player/board search.</td></tr>
+              <tr><td>Standings</td><td>Current or final rankings with points and all published tie-break columns.</td></tr>
+              <tr><td>Schedule</td><td>Event program and round times published by the organizer.</td></tr>
+              <tr><td>Regulations</td><td>Structured regulations and any uploaded regulations document.</td></tr>
+            </tbody></table>
+          </div>
+          <h3>Mobile browsing</h3>
+          <p>The public Tournament Hub adapts to phones and tablets so players can look up boards, pairings, and standings without installing an app. Select a player's name to see published rank, points, estimated rating impact, and round history. Select an opponent in that history to view their performance.</p>
+          <h3>What the public platform does not do</h3>
+          <p>The public Hub is read-only for spectators: it never generates pairings, edits results, or recalculates tie-breaks—it displays the latest snapshot published by the organizer.</p>
+          <div class="manual-tip"><strong>Share one link:</strong> once verified, share the tournament URL with players. The same link automatically shows each new round as you publish updates.</div>
+        </section>
+
+        <section class="manual-section" id="dgt">
+          <div class="manual-section-head"><span class="manual-section-number">14</span><div><h2>DGT Boards</h2><p>Hardware diagnostics on Windows and DGT PGN skeleton exports on macOS.</p></div></div>
+          <figure class="manual-shot screenshot-frame" data-lightbox-src="/assets/screenshots/dgt-boards.png"><img src="/assets/screenshots/dgt-boards.png" alt="Chess-Publisher DGT Boards diagnostics interface" loading="lazy"><figcaption><strong>DGT Boards</strong><span>Direct serial/USB diagnostics and board mapping foundation on Windows.</span></figcaption></figure>
+          <h3>Windows DGT hardware detection</h3>
+          <ol class="manual-steps">
+            <li>Connect and power the DGT e-Board hardware.</li>
+            <li>Open the <b>DGT Boards</b> tab.</li>
+            <li>Enter the expected number of boards if helpful.</li>
+            <li>Press <b>Connect / Detect</b> and review detected Windows/DGT devices.</li>
+            <li>Use the diagnostic output to verify board mapping and connectivity.</li>
+          </ol>
+          <h3>macOS DGT PGN Skeleton export</h3>
+          <p>On macOS (Preview 1.3.0), use <b>Other → DGT PGN Skeleton…</b> (<code>⇧⌘D</code>) to generate UTF-8 skeleton PGNs (<code>Round-XX.pgn</code> and optional <code>games.pgn</code>) ready for DGT LiveChess and Lichess Broadcaster. See <a href="/macos-user-manual.html#macos-dgt">DGT PGN Skeleton Export in the macOS User Manual</a>.</p>
+          <div class="manual-note"><strong>Current scope:</strong> treat DGT tooling as a broadcast/diagnostics helper rather than an independent source of official tournament results.</div>
+        </section>
+
+        <section class="manual-section" id="export">
+          <div class="manual-section-head"><span class="manual-section-number">15</span><div><h2>Other / Export and interoperability</h2><p>Generate reports, broadcast files, and standard tournament exchange formats.</p></div></div>
+          <h3>Telegram</h3>
+          <p>Where configured, post selected tournament updates—such as starting lists, pairings, schedule, regulations, and standings—directly to your Telegram channel.</p>
+          <h3>TXT / PDF</h3>
+          <p>Generate clean printable and PDF outputs for event summaries, starting lists, pairings, schedules, regulations, and standings.</p>
+          <h3>TRF &amp; Swiss-Manager interoperability</h3>
+          <p>Choose the right export for the stage of the tournament: a Starting List export before Round 1 differs from a full tournament-history TRF16/TRF26 export after rounds have been played.</p>
+          <h3>System Log</h3>
+          <p>Check the System Log when diagnosing a reproducible issue—an exact log excerpt is far more actionable than a generic screenshot.</p>
+        </section>
+
+        <section class="manual-section" id="backup">
+          <div class="manual-section-head"><span class="manual-section-number">16</span><div><h2>Save, backup and recovery</h2><p>Protect every tournament with multiple independent recovery layers.</p></div></div>
+          <h3>Autosave</h3>
+          <p>Keep Autosave enabled during normal operation and trigger a manual Save before critical transitions such as generating or publishing a round.</p>
+          <h3>Per-tournament storage</h3>
+          <p>On Windows, each event is stored in the Chess-Publisher tournament-storage area under your <code>Documents</code> folder, separate from installed application binaries. On macOS, see <a href="/macos-user-manual.html#macos-backups">Workspace Storage &amp; Backups</a>.</p>
+          <h3>TRF backup</h3>
+          <p>Latest TRF backups provide an interoperable recovery snapshot that can be audited or imported into standard FIDE tools.</p>
+          <h3>Complete Backup / Restore</h3>
+          <p>Use Backup / Restore before major tournament transitions or software upgrades to capture a complete restorable archive.</p>
+          <div class="manual-warning"><strong>Do not rely on a single copy.</strong> For official tournaments, keep at least one extra copy on external storage or a trusted backup location.</div>
+        </section>
+
+        <section class="manual-section" id="tournament-day">
+          <div class="manual-section-head"><span class="manual-section-number">17</span><div><h2>Recommended tournament-day workflow</h2><p>A practical end-to-end checklist for running a Swiss event smoothly.</p></div></div>
+          <ol class="manual-steps">
+            <li><b>Open the correct tournament</b> and verify the application version.</li>
+            <li><b>Review Tournament Setup</b>: dates, rounds, time control, format, rating type, and FIDE Event ID.</li>
+            <li><b>Prepare the player list</b>: imports, FIDE lookup, attendance, late entries, and official starting order.</li>
+            <li><b>Complete Schedule and Regulations</b> before distributing public links.</li>
+            <li><b>Generate Round 1</b>, review, and validate it before publication.</li>
+            <li><b>Publish</b> through the channels you use: local print/PDF, Telegram, Chess-Results, and/or Online Hub.</li>
+            <li><b>Enter results</b> as games finish and verify every board before generating the next round.</li>
+            <li><b>Review standings and tie-breaks</b> after each completed round.</li>
+            <li><b>Generate the next round</b> only after the previous round state is verified.</li>
+            <li><b>Publish the Hub revision</b> after each pairing, result, or standings update that spectators should see.</li>
+            <li><b>Back up</b> the event at key checkpoints throughout the day.</li>
+            <li><b>Before prizes</b>, audit final results, standings, tie-break order, and special-prize categories.</li>
+          </ol>
+        </section>
+
+        <section class="manual-section" id="troubleshooting">
+          <div class="manual-section-head"><span class="manual-section-number">18</span><div><h2>Troubleshooting</h2><p>Start with the narrowest safe check and keep local tournament logic separate from online transport problems.</p></div></div>
+          <div class="manual-table-wrap">
+            <table class="manual-table"><thead><tr><th>Problem</th><th>First checks</th></tr></thead><tbody>
+              <tr><td>Cannot find a tournament</td><td>Use <b>Files → Recent Tournaments</b> or <b>Open Tournament</b>. Confirm the tournament folder exists under your Chess-Publisher storage area in Windows <code>Documents</code> (or check Cloud Tournaments in <a href="/app/">Chess-Publisher for Web</a>).</td></tr>
+              <tr><td>Pairing will not generate</td><td>Check round state, missing results, player availability, byes/withdrawals, and the pairing log. Do not switch pairing engines to work around an unrelated UI or network issue.</td></tr>
+              <tr><td>Chess-Results publish fails</td><td>Read the Chess-Results Live Publish Log, verify event metadata and internet connectivity, then retry only after identifying the cause.</td></tr>
+              <tr><td>Cannot sign in</td><td>Confirm the correct account and internet connection. If you cannot access your existing tournaments, contact support.</td></tr>
+              <tr><td>Hub publish fails</td><td>Read the Hub log first. Verify account sign-in, internet connectivity, and that the intended tournament is active. Local tournament work can continue uninterrupted.</td></tr>
+              <tr><td>Regulations not public</td><td>Confirm the upload succeeded, a new Hub revision was published, and the public Regulations tab shows the latest revision.</td></tr>
+              <tr><td>Public pairing is old</td><td>Confirm the latest round was published to the Hub and refresh the public page. The website always displays the most recently published snapshot.</td></tr>
+              <tr><td>DGT board not detected</td><td>Check USB/serial cabling, drivers, power, and Windows device visibility, then run <b>Connect / Detect</b> again.</td></tr>
+            </tbody></table>
+          </div>
+          <h3>When reporting a bug</h3>
+          <p>Include your platform (Windows, macOS, or Web), exact Chess-Publisher version, tournament format, round number, steps to reproduce, visible error text, and relevant log excerpts. If reporting a public Hub issue, include the public tournament URL, but never include credentials.</p>
+        </section>
+
+        <section class="manual-section" id="contact-support">
+          <div class="manual-section-head"><span class="manual-section-number">19</span><div><h2>Contact and support</h2><p>Direct project contact for organizers, arbiters, account help, and technical feedback.</p></div></div>
+          <div class="manual-contact-card">
+            <div>
+              <h3>Kyamran Bilyal</h3>
+              <p class="manual-contact-role">Arbiter and Organizer</p>
+              <p><a href="mailto:contact@chess-publisher.org">contact@chess-publisher.org</a></p>
+              <p><a href="https://t.me/chesspublisher" target="_blank" rel="noopener">Telegram @chesspublisher ↗</a></p>
+              <p><a href="https://github.com/kbilyal/ChessPublisher/issues" target="_blank" rel="noopener">Report a reproducible bug on GitHub Issues ↗</a></p>
+            </div>
+          </div>
+          <h3>Organizer account access</h3>
+          <p><a href="/app/">Sign in to ChessPublisher</a> to manage your own tournaments in Chess-Publisher for Web. Contact support if an existing tournament is missing from your account.</p>
+          <p>For macOS preview feedback, use the dedicated <a href="https://github.com/kbilyal/ChessPublisher/issues/3" target="_blank" rel="noopener">Mac preview feedback thread ↗</a> or review the <a href="/macos-user-manual.html">macOS User Manual</a>. To support ongoing development, visit <a href="/support.html">Support the project</a>.</p>
+        </section>
+
+        <p class="manual-footer-note">Chess-Publisher User Manual · Manual edition 2.1 · Windows, Chess-Publisher for Web &amp; Online Tournament Hub</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="cp-footer">
+    <div class="cp-width">
+      <ul class="cp-link-list">
+        <li><a href="/">Home</a></li>
+        <li><a href="/user-manual.html">User Manual</a></li>
+        <li><a href="/macos-user-manual.html">macOS User Manual</a></li>
+        <li><a href="/support.html">Support the project</a></li>
+        <li><a href="/contact">Contact</a></li>
+        <li><a href="mailto:contact@chess-publisher.org">contact@chess-publisher.org</a></li>
+      </ul>
+      <ul class="cp-link-list">
+        <li><a href="https://github.com/kbilyal/ChessPublisher">GitHub</a></li>
+        <li><a href="https://github.com/kbilyal/ChessPublisher/issues">Report an issue</a></li>
+        <li><a href="https://github.com/kbilyal/ChessPublisher/blob/main/SECURITY.md">Security</a></li>
+        <li><a href="https://github.com/kbilyal/ChessPublisher/blob/main/PRIVACY.md">Privacy</a></li>
+      </ul>
+      <p>ChessPublisher is a project of Chess Club Krumovgrad (SHAHMATEN CLUB KRUMOVGRAD), a nonprofit registered in Bulgaria (UIC 207571765).</p>
+      <p>© <span id="year"></span> ChessPublisher · No FIDE endorsement is claimed.</p>
+    </div>
+  </footer>
+
+  <dialog class="lightbox" id="lightbox" aria-label="Screenshot preview">
+    <button class="lightbox-close" type="button" aria-label="Close screenshot">×</button>
+    <img alt="">
+  </dialog>
+</body>
+</html>
