@@ -6,7 +6,7 @@ Based on Web main `f52505d`; Web Full `f7206796` checked. The existing Hub publi
 
 Local Chromium marketing (320/390/768/1440), public Hub detail (320/390/430/768/1440), and actual read-only 228-player public snapshot (390px) passed. Pinned Desktop workspace FIDE cache, PDF export, full organizer browser smoke including combined Hub/Chess-Results publishing with fixture services, TRF26/FIDE eligibility, architecture 34/34, pairing, transactions, round finalization, FIDE, desktop beta.34, Cloud roundtrip and Freeze Guard passed. The full integration gate remains open: no real Google sign-in or live tournament mutation was performed; no authorization, Worker, data migration, engine, native Mac or Companion source changed. Release requires PR CI and live page/asset verification.
 
-Standings CI exposed overlapping autosave during the injected manual-save fault test (three observed writes instead of two, rollback state correct). The test now pauses account autosave, drains persistence, and restores the preference in its fixture; the original retry count and rollback/rank assertions remain unchanged. Candidate golden tests passed 27/27 at desktop and mobile widths. No production save code changed.
+Standings CI exposed overlapping autosave during the injected manual-save fault test (three observed writes instead of two, rollback state correct). The test now pauses account autosave, drains persistence, establishes and checks an independent durable synthetic checkpoint, and restores the preference in its fixture; the original retry count and rollback/rank assertions remain unchanged. Candidate golden tests passed 27/27 at desktop and mobile widths. No production save code changed.
 
 ## Public Tournament Hub detail views (2026-12-29)
 
