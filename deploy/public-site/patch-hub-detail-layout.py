@@ -47,7 +47,12 @@ def once(source, old, new):
 
 def patch(source):
     if MARKER in source:
-        for expected in [SCHEDULE_NEW,PAIRS_NEW,ROUND_NEW,DETAILS_NEW,DETAIL_STATUS_NEW,PAIR_STATUS_NEW,INFO_HEAD_NEW]:
+        required = (
+            [SCHEDULE_NEW, PAIRS_NEW, PAIR_STATUS_NEW, INFO_HEAD_NEW]
+            if "// hub-header-v2" in source
+            else [SCHEDULE_NEW, PAIRS_NEW, ROUND_NEW, DETAILS_NEW, DETAIL_STATUS_NEW, PAIR_STATUS_NEW, INFO_HEAD_NEW]
+        )
+        for expected in required:
             if source.count(expected)!=1:
                 raise ValueError("Existing detail patch is incomplete or duplicated")
         return source

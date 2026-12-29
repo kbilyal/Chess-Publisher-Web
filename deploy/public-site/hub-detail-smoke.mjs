@@ -68,10 +68,22 @@ try {
     await page.goto(url);
     await page.locator('#tournamentDetail h1').waitFor();
     await page.locator('[data-cp-extra-tab="alphabetical"]').waitFor();
+    await page.locator('[data-cp-extra-tab="info"]').waitFor();
     if(!previewPath)await page.locator('[data-cp-extra-tab="special-prizes"]').waitFor();
     await navFits();
     await pageFits('Starting list '+width);
+    assert.ok(await page.locator('.detail-header.cp-header-v2').isVisible(),'Light header v2 card must render');
     if(!previewPath){
+      const quickBar=page.locator('.cp-header-info-bar');
+      await quickBar.waitFor({state:'visible'});
+      assert.match(await quickBar.textContent(),/FIDE/);
+      assert.match(await quickBar.textContent(),/IA Syrovy, Ivan/);
+      if(width>860){
+        assert.ok(await quickBar.locator('a[href="https://worldrapidandblitz.fide.com/"]').isVisible());
+        assert.doesNotMatch(await page.locator('.detail-round').textContent(),/\bFINAL\b/);
+      }else{
+        assert.ok(await page.locator('.cp-mobile-round-pill').isVisible());
+      }
       const pinBoard=page.locator('[data-cp-hub-pin-board="v1"]');
       await pinBoard.waitFor({state:'visible'});
       assert.match(await pinBoard.textContent(),/Round 2 starts at 15:30 in Hall A/);
@@ -195,6 +207,12 @@ try {
       const prizeRows=width<=860?'.cp-compact-mobile .cp-compact-row':'.cp-hub-ext-table tbody tr';
       assert.equal(await visible(prizeRows).count(),3);
       assert.match(await visible(prizeRows).first().textContent(),/=1/);
+      await clickTab('extra:info');
+      await pageFits('Info '+width);
+      assert.ok(await panel.getByText('Tournament information',{exact:true}).isVisible());
+      assert.ok(await panel.getByText('IA Syrovy, Ivan 14904195',{exact:true}).isVisible());
+      assert.equal(await panel.locator('.cp-arbiter-item').count(),2);
+      assert.ok(await panel.locator('a[href="https://worldrapidandblitz.fide.com/"]').isVisible());
       await clickTab('overview');
       assert.equal(await visible('#players [data-search-row]').count(),228);
     }

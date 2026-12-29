@@ -1,5 +1,12 @@
 # Chess-Publisher Web — Project State
 
+## Public Hub header v2 redesign, Info tab & Pin Board improvements (2026-12-29)
+
+Added idempotent patch `deploy/public-site/patch-hub-header-redesign.py` (`// hub-header-v2`, verified by `test-hub-header-redesign.cjs`) and updated `hub-enhancements.js`, `hub-enhancements.css`, `patch-hub-detail-layout.py`, `test-hub-enhancements.cjs`, `hub-detail-smoke.mjs`, and `.github/workflows/deploy-public-site.yml`:
+- **Clean light header card & truthful round progress:** Replaced the dark navy hero slab and redundant `STATUS / FINAL` box with a crisp light-surface header card showing **Rounds published** (`13 / 13`, `1 / 13`), **Current round** (live), or **Scheduled rounds** (upcoming), distinguishing calendar status (`Ended` / `Completed` / `Live` / `Upcoming`) from publication progress and preventing incomplete standings (`1 / 13` or unfinished last round) from ever being labelled `Final`.
+- **Always-visible Tournament Info + dedicated `Info` tab:** Surfaced `Organizer`, `Chief arbiter`, `Deputy arbiter`, clickable `Arbiters` count jump, `Website`, and `Contact` directly in the header card without clicking, formatted multi-entry officials cleanly, and added a first-class **Info** tab with full Event Details, Contact & Links, and a responsive Officials & Arbiter Team grid.
+- **Synchronous Pin Board rendering:** Published Pin Board banners now render directly inside `renderTournament()` between the header card and view tabs with zero layout shift while keeping unset/disabled Pin Boards hidden.
+
 ## macOS 1.3.2 (Build 18) preview (2026-12-29)
 
 The homepage, manuals, and deployment checks now reference the ad-hoc signed Apple Silicon preview `macos-v1.3.2-b18` (`52,792,082` bytes / `50.3 MiB`, SHA-256 `fd7c8e917781a4b13c1740c3f39a72505d6abde1b35dc879535b76491d2579dd`). Sparkle distribution remains separate from this preview download.

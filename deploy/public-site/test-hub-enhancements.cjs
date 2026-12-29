@@ -33,11 +33,20 @@ const groups = ext.extractSpecialPrizeGroups({
 assert.equal(groups.length, 1);
 assert.equal(groups[0].name, 'Best Female');
 
-// 4. Final standings detection
+// 4. Final standings detection (never marks partial rounds or unfinished final round as final)
 assert.equal(ext.isFinalStandings({ standingsFinal: true }), true);
 assert.equal(ext.isFinalStandings({ regulations: { finalStandings: true } }), true);
 assert.equal(ext.isFinalStandings({ status: 'completed' }), true);
 assert.equal(ext.isFinalStandings({ status: 'live' }), false);
+assert.equal(ext.isFinalStandings({ status: 'completed', rounds: 13, currentRound: 1, pairings: { '1': [{ result: '1 - 0' }] }, regulations: { finalStandings: true } }), false);
+assert.equal(ext.isFinalStandings({ status: 'completed', rounds: 2, pairings: { '1': [{ result: '1 - 0' }], '2': [{ result: '—' }] } }), false);
+assert.equal(ext.isFinalStandings({ status: 'completed', rounds: 2, pairings: { '1': [{ result: '1 - 0' }], '2': [{ result: '1 - 0' }] } }), true);
+
+// 4b. Multi-entry official splitting
+assert.deepEqual(
+  Array.from(ext.splitOfficials('IA One; IA Two;\nFA Three; ')),
+  ['IA One', 'IA Two', 'FA Three']
+);
 
 // 5. FIDE event URL generation
 assert.equal(ext.fideEventUrl('345678'), 'https://ratings.fide.com/tournament_information.phtml?event=345678');

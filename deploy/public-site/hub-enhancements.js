@@ -38,8 +38,37 @@
       return [];
     },
 
+    splitOfficials(raw) {
+      const value = String(raw ?? '').trim();
+      if (!value) return [];
+      return value
+        .split(/[;\n\r]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    },
+
+    isFinishedResult(result) {
+      const text = String(result ?? '').trim().toLowerCase();
+      if (!text) return false;
+      if (text === '-' || text === '—' || text === '–' || text === '*' || text === 'pending' || text === 'unplayed' || text === '?' || text === '0 - 0*') {
+        return false;
+      }
+      return true;
+    },
+
     isFinalStandings(data) {
       if (!data || typeof data !== 'object') return false;
+      const total = Number(data.rounds) || 0;
+      const pairings = data.pairings && typeof data.pairings === 'object' ? data.pairings : null;
+      const roundKeys = pairings
+        ? Object.keys(pairings).filter(k => /^\d+$/.test(k) && Array.isArray(pairings[k]) && pairings[k].length > 0).map(Number).sort((a, b) => a - b)
+        : [];
+      const publishedCount = roundKeys.length > 0 ? roundKeys.length : (Number(data.currentRound) || 0);
+      if (total > 0 && publishedCount < total) return false;
+      if (total > 0 && roundKeys.length > 0) {
+        const lastPairs = pairings[String(roundKeys[roundKeys.length - 1])] || [];
+        if (lastPairs.length > 0 && !lastPairs.every(p => core.isFinishedResult(p?.result))) return false;
+      }
       if (data.standingsFinal === true) return true;
       if (data.standings?.final === true) return true;
       if (data.regulations?.finalStandings === true) return true;
@@ -118,7 +147,7 @@
   if (!new URLSearchParams(window.location.search).get('id')) return;
 
   let currentData = null;
-  let activeExtraTab = null; // 'alphabetical' | 'special-prizes' | null
+  let activeExtraTab = null; // 'alphabetical' | 'special-prizes' | 'info' | null
   let alphaFilter = '';
   let renderQueued = false;
 
@@ -130,8 +159,21 @@
   };
   document.addEventListener('click', event => {
     const button = event.target.closest?.('[data-cp-history-key]');
-    if (!button) return;
-    document.dispatchEvent(new CustomEvent('cp:hub-player-selected', { detail: { key: button.dataset.cpHistoryKey } }));
+    if (button) {
+      document.dispatchEvent(new CustomEvent('cp:hub-player-selected', { detail: { key: button.dataset.cpHistoryKey } }));
+      return;
+    }
+    const openInfo = event.target.closest?.('[data-cp-open-info]');
+    if (openInfo) {
+      const infoTab = document.querySelector('.detail-tabs [data-cp-extra-tab="info"]');
+      if (infoTab) {
+        infoTab.click();
+        document.getElementById('detailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        const extra = document.querySelector('.cp-detail-extra');
+        if (extra) extra.open = true;
+      }
+    }
   });
 
 
@@ -344,6 +386,97 @@
       </div>`;
   };
 
+  const renderInfoPanel = (panel, data) => {
+    const staff = data?.staff && typeof data.staff === 'object' ? data.staff : {};
+    const reg = data?.regulations && typeof data.regulations === 'object' ? data.regulations : {};
+    const schedInfo = data?.scheduleInfo && typeof data.scheduleInfo === 'object' ? data.scheduleInfo : {};
+    const contact = data?.contact && typeof data.contact === 'object' ? data.contact : {};
+    const links = data?.links && typeof data.links === 'object' ? data.links : {};
+    const pairings = data?.pairings && typeof data.pairings === 'object' ? data.pairings : {};
+    const publishedRounds = Object.keys(pairings).filter(k => /^\d+$/.test(k) && Array.isArray(pairings[k]) && pairings[k].length > 0).length;
+    const totalRounds = Number(data?.rounds) || 0;
+    const roundsSummary = totalRounds
+      ? `${publishedRounds || Number(data?.currentRound) || 0} / ${totalRounds} published`
+      : (publishedRounds ? `${publishedRounds} published` : '—');
+
+    const fideId = String(reg.fideEventId ?? data?.fideEventId ?? '').trim();
+    const fideUrl = core.fideEventUrl(fideId);
+    const websiteUrl = core.safeHttpUrl(links.website || data?.website || data?.url);
+    const liveUrl = core.safeHttpUrl(links.live || data?.tournament?.links?.live);
+    const email = String(contact.email || data?.email || '').trim();
+    const phone = String(contact.phone || data?.phone || '').trim();
+    const pin = core.extractPinBoard(data);
+
+    const dlRows = items => items
+      .filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== '')
+      .map(([label, val, rawHtml]) => `<div class="cp-info-row"><dt>${esc(label)}</dt><dd dir="auto">${rawHtml ? val : esc(val)}</dd></div>`)
+      .join('');
+
+    const overviewRows = dlRows([
+      ['Tournament', data?.name],
+      ['Location', data?.location ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.location)}" target="_blank" rel="noopener noreferrer">${esc(data.location)} ↗</a>` : '', true],
+      ['Dates', data?.date],
+      ['Federation', data?.federation],
+      ['Players', data?.playerCount ?? data?.players?.length ?? ''],
+      ['Rounds', roundsSummary],
+      ['Format', data?.format || reg.format],
+      ['Pairing system', data?.pairingSystem || reg.pairingSystem],
+      ['Rating type', data?.ratingType],
+      ['FIDE rating', data?.fideRated === true ? 'FIDE Rated' : (reg.rating || '')],
+      ['FIDE Event ID', fideUrl ? `<a href="${esc(fideUrl)}" target="_blank" rel="noopener noreferrer">${esc(fideId)} ↗</a>` : '', true],
+      ['Time control', data?.timeControl || reg.timeControl],
+      ['Default time', reg.defaultTime],
+      ['Pairing-allocated bye', reg.pabPoints ? `${reg.pabPoints} pt` : '']
+    ]);
+
+    const tieBreakLabels = Array.isArray(data?.tieBreaks) && data.tieBreaks.length
+      ? data.tieBreaks.map(tb => (typeof tb === 'string' ? tb : tb?.label)).filter(Boolean)
+      : (Array.isArray(reg.tieBreaks) ? reg.tieBreaks.filter(Boolean) : []);
+    const tieBreaksHtml = tieBreakLabels.length
+      ? `<div class="cp-info-tb"><span class="cp-info-sublabel">Tie-breaks</span><div class="tiebreak-chips">${tieBreakLabels.map((label, i) => `<span>${i + 1}. ${esc(label)}</span>`).join('')}</div></div>`
+      : '';
+
+    const deputies = core.splitOfficials(staff.deputyArbiter || staff.deputyChiefArbiter);
+    const arbiters = core.splitOfficials(staff.arbiter || staff.arbiters);
+    const keyOfficialsRows = dlRows([
+      ['Organizer', staff.organizer],
+      ['Tournament director', staff.director],
+      ['Chief arbiter', staff.chiefArbiter],
+      ['Deputy chief arbiter', deputies.length > 1
+        ? `<ul class="cp-official-list">${deputies.map(d => `<li dir="auto">${esc(d)}</li>`).join('')}</ul>`
+        : (deputies[0] || ''), deputies.length > 1]
+    ]);
+    const arbitersHtml = arbiters.length
+      ? `<div class="cp-info-arbiters"><span class="cp-info-sublabel">Arbiters (${arbiters.length})</span><ul class="cp-arbiter-grid">${arbiters.map(a => `<li class="cp-arbiter-item" dir="auto">${esc(a)}</li>`).join('')}</ul></div>`
+      : '';
+    const hasOfficials = Boolean(keyOfficialsRows || arbitersHtml);
+
+    const contactRows = dlRows([
+      ['Official website', websiteUrl ? `<a href="${esc(websiteUrl)}" target="_blank" rel="noopener noreferrer">${esc(websiteUrl)} ↗</a>` : '', true],
+      ['Live broadcast', liveUrl ? `<a href="${esc(liveUrl)}" target="_blank" rel="noopener noreferrer">${esc(liveUrl)} ↗</a>` : '', true],
+      ['Email', email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : '', true],
+      ['Phone', phone],
+      ['Registration opens', schedInfo.registrationOpens],
+      ['Registration closes', schedInfo.registrationCloses || reg.registrationDeadline],
+      ['Entry fee', reg.entryFee],
+      ['Maximum players', reg.maximumPlayers]
+    ]);
+
+    panel.innerHTML = `
+      <div class="cp-hub-ext-section cp-info-panel">
+        <div class="panel-heading"><div><h2>Tournament information</h2></div></div>
+        <div class="cp-info-grid">
+          <article class="cp-info-card">
+            <h3>Event details</h3>
+            <dl class="cp-info-dl">${overviewRows}</dl>
+            ${tieBreaksHtml}
+          </article>
+          ${contactRows ? `<article class="cp-info-card"><h3>Contact &amp; links</h3><dl class="cp-info-dl">${contactRows}</dl></article>` : ''}
+        </div>
+        ${hasOfficials ? `<article class="cp-info-card cp-info-card-wide"><h3>Officials</h3>${keyOfficialsRows ? `<dl class="cp-info-dl cp-info-dl-officials">${keyOfficialsRows}</dl>` : ''}${arbitersHtml}</article>` : ''}
+      </div>`;
+  };
+
   const ensureExtraTabs = data => {
     const nav = document.querySelector('.detail-tabs');
     if (!nav) return;
@@ -367,6 +500,7 @@
         if (!panel) return;
         if (id === 'alphabetical') renderAlphabeticalPanel(panel, currentData);
         if (id === 'special-prizes') renderSpecialPrizesPanel(panel, currentData);
+        if (id === 'info') renderInfoPanel(panel, currentData);
       });
       nav.appendChild(btn);
     };
@@ -377,6 +511,7 @@
     if (core.extractSpecialPrizeGroups(data).length > 0) {
       addTab('special-prizes', 'Special Prizes');
     }
+    addTab('info', 'Info');
 
     if (!nav.dataset.cpNativeTabListener) {
       nav.dataset.cpNativeTabListener = 'true';
