@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## macOS 1.3.1 (Build 17) preview (2026-12-29)
+
+Verify the live homepage and manuals against GitHub release `macos-v1.3.1-b17` after deployment. Keep Sparkle distribution separate from the preview download.
+
 ## Public website refresh for macOS 1.3.0 (Build 16) preview (2026-12-29)
 
 Confirm `Deploy Public Website` succeeds on `main` and that live `https://chess-publisher.org/` and `https://chess-publisher.org/macos-user-manual.html` serve the `macos-v1.3.0-b16` DMG link (`49.2 MiB`), SHA-256 checksum, and release notes cleanly. This public-site release metadata update does not close any Web integration gate.

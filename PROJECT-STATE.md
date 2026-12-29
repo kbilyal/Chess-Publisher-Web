@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## macOS 1.3.1 (Build 17) preview (2026-12-29)
+
+The homepage and manuals now reference the ad-hoc signed Apple Silicon preview `macos-v1.3.1-b17` (51,594,683 bytes, SHA-256 `a5e85dc0d87c22d43cc7c01c87c31aec151c7c12d85d312e3890f30529db51ab`). Release checks cover both download links and the manual checksum. The Web application, Cloud, Hub and pairing engines are unchanged.
+
 ## Public website refresh for macOS 1.3.0 (Build 16) preview (2026-12-29)
 
 Updated the public marketing landing page, Windows & Web manual, macOS User Manual, regression scripts (`deploy/public-site/marketing/test-marketing.py`, `deploy/public-site/marketing/smoke.mjs`, `deploy/public-site/macos-focus.py`), and `.github/workflows/deploy-public-site.yml` to publish Apple Silicon preview **1.3.0 (Build 16)** (`macos-v1.3.0-b16`, `51,576,800` bytes / `49.2 MiB`, SHA-256 `f104677f6f1f78d579819306dc6acc41c21d239a1b34ff085d01451fdfb6bc5b`, ad-hoc signed, not notarized). Web Portal, pairing engines, Tournament Hub runtime, and Cloud/SYNC paths are untouched; existing integration gate status is unchanged.
