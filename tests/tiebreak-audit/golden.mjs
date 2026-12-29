@@ -520,6 +520,14 @@ export async function runGolden(page, { setup, setRound, standings, recordFailur
       delete getCurrentTournament().finalTieResolution;
       cpBeta69.openManualDialog();
       document.querySelector('#cpBeta69ManualRows [data-up="1"]').click();
+      // Exercise exactly the manual commit retries, not an overlapping
+      // automatic checkpoint that can also observe the injected failure.
+      const scope = window.cpWebAutoSaveSyncScope;
+      const previousAutosave = window.cpWebAutoSaveSyncEnabled();
+      window.cpAutoSaveSync.setEnabled(scope, false);
+      await window.cpWebWaitAutosaveIdle();
+      await cpFlushPersistence();
+      if (window.cpWebAutoSaveSyncEnabled()) throw new Error('Manual save fault test requires paused autosave');
       const original = window.writePersistentState, alert = window.appAlert;
       let rejected = 0;
       window.writePersistentState = async (...args) => {
@@ -538,6 +546,7 @@ export async function runGolden(page, { setup, setRound, standings, recordFailur
       } finally {
         window.writePersistentState = original;
         window.appAlert = alert;
+        window.cpAutoSaveSync.setEnabled(scope, previousAutosave);
       }
     });
     assert.deepEqual(actual, [2, {}, [], [1, 1, 3, 3], 0]);
