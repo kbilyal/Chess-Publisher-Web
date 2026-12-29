@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Public website refresh for macOS 1.3.0 (Build 16) preview (2026-12-29)
+
+Updated the public marketing landing page, Windows & Web manual, macOS User Manual, regression scripts (`deploy/public-site/marketing/test-marketing.py`, `deploy/public-site/marketing/smoke.mjs`, `deploy/public-site/macos-focus.py`), and `.github/workflows/deploy-public-site.yml` to publish Apple Silicon preview **1.3.0 (Build 16)** (`macos-v1.3.0-b16`, `51,576,800` bytes / `49.2 MiB`, SHA-256 `f104677f6f1f78d579819306dc6acc41c21d239a1b34ff085d01451fdfb6bc5b`, ad-hoc signed, not notarized). Web Portal, pairing engines, Tournament Hub runtime, and Cloud/SYNC paths are untouched; existing integration gate status is unchanged.
+
 ## Shared publishing tab, public player performance and homepage (2026-12-29)
 
 Based on Web main `f52505d`; Web Full `f7206796` checked. The existing Hub publishing card moved from Export to Hub & Chess-Results (Publish on phones). Primary publish/update, public link and copy actions are visible; regulation, restore/delete and account-scoped publication list are collapsed. Auth-clear discards the publication list and invalidates outstanding list requests; existing authorization and publication implementation remains unchanged. Public player history retains the existing rating analysis and desktop table, with a compact mobile round list including board, opponent, colour, result and rating delta; alphabetical and prize player links open the same inspection view where a published player ID is available. Redesigned homepage keeps Mac download, Web Portal and Browse tournaments prominent.

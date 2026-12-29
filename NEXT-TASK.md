@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Public website refresh for macOS 1.3.0 (Build 16) preview (2026-12-29)
+
+Confirm `Deploy Public Website` succeeds on `main` and that live `https://chess-publisher.org/` and `https://chess-publisher.org/macos-user-manual.html` serve the `macos-v1.3.0-b16` DMG link (`49.2 MiB`), SHA-256 checksum, and release notes cleanly. This public-site release metadata update does not close any Web integration gate.
+
 ## Shared publishing tab, public player performance and homepage (2026-12-29)
 
 Complete public-site CI and live asset verification for the combined publishing tab, mobile player history and homepage. Check real iPhone Safari and real Google two-account publishing in staging before making any account isolation claim. Roll back by restoring the previous successful site's public assets and reverting the release; the live-source materializer means revert alone does not undo patched JS. Do not alter legacy authority or publish mutations on real tournaments during visual verification.
