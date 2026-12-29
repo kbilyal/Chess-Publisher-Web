@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en" data-site-build="macos-first">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d1a31">
+  <title>ChessPublisher for macOS User Manual | ChessPublisher</title>
+  <meta name="description" content="Official ChessPublisher for macOS user manual (Preview 1.3.0 Build 15): Apple Silicon installation, Gatekeeper, Gacrux &amp; BBP pairings, offline FIDE lists, fixed boards, DGT PGN export, Online Hub, Chess-Results, Cloud sync, and keyboard shortcuts.">
+  <link rel="canonical" href="https://chess-publisher.org/macos-user-manual.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ChessPublisher">
+  <meta property="og:title" content="ChessPublisher for macOS User Manual">
+  <meta property="og:description" content="Complete arbiter and organizer guide for ChessPublisher for macOS on Apple Silicon (Preview 1.3.0 Build 15).">
+  <meta property="og:url" content="https://chess-publisher.org/macos-user-manual.html">
+  <meta property="og:image" content="https://chess-publisher.org/assets/chesspublisher-mac.png">
+  <link rel="icon" href="/assets/chesspublisher-mac.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css?v=20260902-37">
+  <link rel="stylesheet" href="/marketing.css?v=macos-first">
+  <link rel="stylesheet" href="/manual.css?v=20260831-28">
+  <script defer src="/app.js?v=20261118-10600"></script>
+  <script defer src="/manual.js?v=20260831-27"></script>
+</head>
+<body class="cp-marketing manual-page cp-public-brand" data-site-build="macos-first">
+  <a class="skip-link" href="#manual-content">Skip to manual</a>
+
+  <header class="site-header" id="top">
+    <div class="nav-shell">
+      <a class="brand" href="/" aria-label="ChessPublisher home">
+        <img src="/assets/chesspublisher-mac.png" width="38" height="38" alt="">
+        <span>ChessPublisher</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false">Menu</button>
+      <nav class="site-nav" id="site-nav" aria-label="Primary navigation">
+        <a href="/#macos">macOS</a>
+        <a href="/app/">Chess-Publisher for Web</a>
+        <a href="/tournaments">Tournament Hub</a>
+        <a href="/contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="manual-content">
+    <section class="manual-header-band">
+      <div class="shell manual-header-grid">
+        <div>
+          <div class="manual-kicker">Native Apple Silicon Arbiter's Manual</div>
+          <h1>ChessPublisher for macOS <br>User Manual</h1>
+          <p>Complete offline-first reference for ChessPublisher for macOS: installation and Gatekeeper verification, FIDE Swiss Dutch and Berger Round Robin workflows, dual-engine Gacrux + BBP pairing verification, offline FIDE rating databases, fixed boards, FIDE C.07 tie-breaks, DGT PGN skeleton exports, Online Hub, Chess-Results, and Cloud sync.</p>
+          <div class="manual-edition">
+            <span>Version <b>1.3.0 (Build 15)</b></span>
+            <span>Apple Silicon (<code>arm64</code>)</span>
+            <span>macOS 26.0 or later</span>
+            <span>Gacrux 1.12.66 + BBP 6.0.0</span>
+          </div>
+          <nav class="cp-manual-switcher" aria-label="Manual editions">
+            <a href="/macos-user-manual.html" aria-current="page">macOS User Manual (Preview 1.3.0)</a>
+            <a href="/user-manual.html">Windows &amp; Web Manual</a>
+            <a href="/app/">Open Chess-Publisher for Web</a>
+          </nav>
+        </div>
+        <div class="manual-actions">
+          <a class="button button-white" href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.0-b15/ChessPublisher-macOS-1.3.0-15.dmg">Download for macOS</a>
+          <a class="button button-outline-light" href="/user-manual.html">Windows &amp; Web Manual</a>
+          <button class="button button-outline-light" type="button" onclick="window.print()">Print / Save as PDF</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="shell manual-layout">
+      <aside class="manual-toc" aria-label="macOS manual contents">
+        <div class="manual-toc-title">macOS Contents</div>
+        <nav>
+          <a href="#macos-overview"><b>01</b> Overview &amp; quick start</a>
+          <a href="#macos-install"><b>02</b> Install &amp; Gatekeeper</a>
+          <a href="#macos-setup"><b>03</b> Setup &amp; systems</a>
+          <a href="#macos-fide"><b>04</b> Offline FIDE lists</a>
+          <a href="#macos-players"><b>05</b> Players &amp; import/export</a>
+          <a href="#macos-participation"><b>06</b> Byes, withdrawals &amp; boards</a>
+          <a href="#macos-pairings"><b>07</b> Pairings &amp; BBP check</a>
+          <a href="#macos-results"><b>08</b> Results &amp; corrections</a>
+          <a href="#macos-standings"><b>09</b> Standings, C.07 &amp; prizes</a>
+          <a href="#macos-schedule-export"><b>10</b> Schedule, reports &amp; TRF</a>
+          <a href="#macos-dgt"><b>11</b> Other menu &amp; DGT PGN</a>
+          <a href="#macos-publishing"><b>12</b> Hub, Chess-Results &amp; Cloud</a>
+          <a href="#macos-backups"><b>13</b> Backups, undo &amp; audit</a>
+          <a href="#macos-scenarios"><b>14</b> Arbiter playbook</a>
+          <a href="#macos-shortcuts"><b>15</b> Keyboard shortcuts</a>
+          <a href="#macos-troubleshooting"><b>16</b> Troubleshooting &amp; feedback</a>
+        </nav>
+      </aside>
+
+      <article class="manual-content">
+        <div class="manual-intro-card">
+          <article>
+            <span>System requirements</span>
+            <strong>Apple Silicon · macOS 26.0+</strong>
+            <p>Native Swift &amp; SwiftUI app for M-series Macs (<code>arm64</code>). Intel Macs are not currently announced.</p>
+          </article>
+          <article>
+            <span>Bundled pairing engines</span>
+            <strong>Gacrux 1.12.66 + BBP 6.0.0</strong>
+            <p>Authoritative FIDE Dutch &amp; Baku Acceleration pairings with independent native <code>arm64</code> BBP verification.</p>
+          </article>
+          <article>
+            <span>Offline-first architecture</span>
+            <strong>Local workspace + opt-in sync</strong>
+            <p>All core pairing, tie-breaks, PDF/Excel reports, and TRF exports run offline; Hub, Chess-Results, and Cloud are explicit.</p>
+          </article>
+        </div>
+
+        <section class="manual-section" id="macos-overview">
+          <div class="manual-section-head"><span class="manual-section-number">01</span><div><h2>Overview &amp; Five-Minute Quick Start</h2><p>Local-first tournament workstation designed by an arbiter for arbiters and organizers.</p></div></div>
+          <p>ChessPublisher for macOS runs all core operations—Swiss and Round Robin pairings, independent BBP verification, FIDE C.07 tie-breaks, Special Prizes, A4 PDF/Excel/CSV/HTML/TXT reporting, and TRF16/TRF26 exports—completely offline on your Mac. Online actions (downloading FIDE rating lists, publishing to ChessPublisher Hub or Chess-Results, and syncing Cloud Tournaments with <a href="/app/">Chess-Publisher for Web</a>) are strictly opt-in and never block offline round control.</p>
+          <h3>Five-minute quick start</h3>
+          <ol class="manual-steps">
+            <li>Create a tournament via <b>File → New Tournament…</b> (<code>⌘N</code>). Set the name, format, rounds, time control, dates, and FIDE-rated status.</li>
+            <li>Open <b>Players</b> (<code>⌘2</code>) and register participants with <b>FIDE Database Search…</b> (<code>⌥⌘F</code>), manual entry, or <b>File → Import</b> (Excel <code>⌥⇧⌘I</code>, Players XML <code>⇧⌘I</code>, or TRF/CSV).</li>
+            <li>Verify the official starting order with <b>Players → Resort Starting List</b> before pairing Round 1.</li>
+            <li>Open <b>Pairings &amp; Results</b> (<code>⌘3</code>) and press <code>F9</code> (<b>Round → Pair Next Round</b>) to run Gacrux with BBP verification.</li>
+            <li>Record results using board controls or keyboard hotkeys (<code>1</code>, <code>2</code>, <code>3</code>, <code>0</code>), finalize the round, and review <b>Standings</b> (<code>⌘4</code>) or <b>Export &amp; Print</b>.</li>
+          </ol>
+          <h3>Workspace sidebar sections</h3>
+          <ul class="manual-checklist">
+            <li><code>⌘1</code> Tournament Setup</li>
+            <li><code>⌘2</code> Players</li>
+            <li><code>⌘3</code> Pairings &amp; Results</li>
+            <li><code>⌘4</code> Standings</li>
+            <li><code>⌘5</code> Tie-Breaks</li>
+            <li><code>⌘6</code> Special Prizes</li>
+            <li><code>⌘7</code> Schedule</li>
+            <li><code>⌘8</code> Chess-Results</li>
+            <li><code>⌘9</code> ChessPublisher Hub</li>
+            <li><code>⌘0</code> Cloud Tournaments (also <code>⇧⌘O</code>)</li>
+            <li>Export &amp; Print (File → Export → Export &amp; Print Center…)</li>
+            <li><code>⌥⌘I</code> Inspector Pane &amp; Audit Log</li>
+          </ul>
+          <div class="manual-tip"><strong>Built-in offline manual:</strong> press <code>⌘?</code> (<b>Help → Arbiter's Manual</b>) inside ChessPublisher for macOS at any time for full-text offline search across all 27 chapters, sample XML templates, and 14 detailed arbiter case studies.</div>
+        </section>
+
+        <section class="manual-section" id="macos-install">
+          <div class="manual-section-head"><span class="manual-section-number">02</span><div><h2>Installation, SHA-256 Verification &amp; Gatekeeper</h2><p>How to install and open the Preview 1.3.0 (Build 15) Apple Silicon DMG safely.</p></div></div>
+          <div class="manual-table-wrap">
+            <table class="manual-table"><thead><tr><th>Item</th><th>Preview 1.3.0 (Build 15)</th></tr></thead><tbody>
+              <tr><td>Platform &amp; OS</td><td>Apple Silicon (M-series, <code>arm64</code>) · macOS 26.0 or later</td></tr>
+              <tr><td>DMG Download</td><td><a href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.0-b15/ChessPublisher-macOS-1.3.0-15.dmg">ChessPublisher-macOS-1.3.0-15.dmg</a> (48.8 MiB)</td></tr>
+              <tr><td>SHA-256 Checksum</td><td><a href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.0-b15/ChessPublisher-macOS-1.3.0-15-SHA256.txt">SHA-256 file</a> · <code>c830b855d134405075ee5c6c09d060a1d97f0ea5d7233bbe43792772ef065065</code></td></tr>
+              <tr><td>Signing status</td><td>Ad-hoc signed preview (not yet Apple Developer ID signed or notarized)</td></tr>
+              <tr><td>Updates</td><td>Sparkle <code>2.11.1</code> integrated with tournament-safe restart deferral (live <code>appcast.xml</code> held until Developer ID signing is active)</td></tr>
+            </tbody></table>
+          </div>
+          <h3>First-launch installation steps</h3>
+          <ol class="manual-steps">
+            <li>Download <a href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.0-b15/ChessPublisher-macOS-1.3.0-15.dmg">ChessPublisher-macOS-1.3.0-15.dmg</a> from the official GitHub Release.</li>
+            <li>Verify the SHA-256 checksum in Terminal:
+              <pre><code>shasum -a 256 ~/Downloads/ChessPublisher-macOS-1.3.0-15.dmg</code></pre>
+              Confirm the output matches <code>c830b855d134405075ee5c6c09d060a1d97f0ea5d7233bbe43792772ef065065</code>.
+            </li>
+            <li>Open the DMG and drag <b>ChessPublisher.app</b> into your <b>Applications</b> folder.</li>
+            <li>In <b>Applications</b>, Control-click (right-click) <b>ChessPublisher.app</b> → choose <b>Open</b> → click <b>Open</b>.</li>
+            <li>If macOS Gatekeeper still blocks launch because this preview is ad-hoc signed, open <b>System Settings → Privacy &amp; Security</b>, scroll to the notice for ChessPublisher, and click <b>Open Anyway</b>.</li>
+          </ol>
+          <div class="manual-note"><strong>Zero startup Keychain prompts:</strong> ChessPublisher never asks for macOS Keychain access on launch. Stored credentials are accessed only when you explicitly sign in, test a connection, publish to Chess-Results, or sync Cloud Tournaments.</div>
+        </section>
+
+        <section class="manual-section" id="macos-setup">
+          <div class="manual-section-head"><span class="manual-section-number">03</span><div><h2>Tournament Setup &amp; Pairing Systems</h2><p>Configure Swiss Dutch, Baku Acceleration, or Round Robin Berger events before Round 1.</p></div></div>
+          <h3>Creating and configuring a tournament</h3>
+          <p>Press <code>⌘N</code> (<b>File → New Tournament…</b>) or edit settings in <b>Tournament Setup</b> (<code>⌘1</code>). Enter the tournament name, city, federation, dates, time control, rating category (Standard, Rapid, or Blitz), and FIDE-rated status.</p>
+          <h3>Supported competition formats</h3>
+          <ul>
+            <li><b>Individual Swiss — FIDE Dutch System (C.04.3):</b> Standard FIDE Swiss pairings with Tournament Pairing Numbers (TPNs), scoregroups, floaters, and strict color-balance and no-rematch rules.</li>
+            <li><b>Baku Acceleration Method (C.04.7):</b> Supported for large Swiss tournaments using GA/GB splits, virtual points, and FIDE-compliant late-entry handling.</li>
+            <li><b>Individual Round Robin — Berger Tables (C.05 Annex 1):</b> Full Berger schedules for <code>1×</code> to <code>4×</code> cycles with automatic FIDE <code>&lt;50%</code> / <code>≥50%</code> withdrawal disposition.</li>
+          </ul>
+          <h3>Adjusting round count before or during play</h3>
+          <p>You can safely adjust Swiss round counts (<code>1–99</code>) or Round Robin Berger cycles (<code>1×–4×</code>) before or during an event. ChessPublisher blocks reductions below already paired, scored, or finalized rounds, asks for confirmation before reopening a completed tournament, and preserves existing pairings, results, and publication identities (local UUID, Cloud ID, and Chess-Results TNR).</p>
+          <div class="manual-tip"><strong>Pre-tournament check:</strong> verify format, rounds, rating period, tie-break order (<code>⌘5</code>), and result-correction policy (<b>Tournament → Correction Policy &amp; Deadlines…</b>) before generating Round 1.</div>
+        </section>
+
+        <section class="manual-section" id="macos-fide">
+          <div class="manual-section-head"><span class="manual-section-number">04</span><div><h2>Offline FIDE Rating Lists &amp; Safe Player Updates</h2><p>Fast local FTS5 player search with atomic SQLite swaps and preview-before-apply bulk updates.</p></div></div>
+          <h3>Managing offline FIDE databases</h3>
+          <p>Open <b>Players → Rating Lists &amp; Update Players…</b> to download, verify, or import local FIDE rating databases across <b>Standard</b>, <b>Rapid</b>, <b>Blitz</b>, <b>Combined (All IDs)</b>, <b>Legacy/Historical</b>, and <b>Imported</b> lists.</p>
+          <ul>
+            <li>Downloads include retry protection, HTTP/ZIP integrity verification, real SQLite FTS5 validation probes, and clean cancellation cleanup.</li>
+            <li>Swapping in a refreshed database happens atomically with automatic <code>_prev.sqlite</code> backup so you can click <b>Rollback</b> immediately if an update looks unexpected.</li>
+            <li>Always select the effective FIDE rating period matching your tournament's regulations and start date.</li>
+          </ul>
+          <h3>Updating existing player data safely</h3>
+          <p>Before Round 1, run the transactional player-data updater from <b>Players → Rating Lists &amp; Update Players…</b> to preview proposed rating, title, federation, or birth-year changes before applying them. Review conflicts carefully—nothing changes until you approve the preview.</p>
+        </section>
+
+        <section class="manual-section" id="macos-players">
+          <div class="manual-section-head"><span class="manual-section-number">05</span><div><h2>Players, Import/Export &amp; Starting List</h2><p>Register participants offline, exchange lists with Chess-Publisher for Web, and lock official TPN order.</p></div></div>
+          <h3>FIDE search and manual registration</h3>
+          <ul>
+            <li>Press <code>⌥⌘F</code> (<b>Players → FIDE Database Search…</b>) to search offline by player name, FIDE ID, or FIDE profile URL.</li>
+            <li>Add unrated or local players manually inside <b>Players</b> (<code>⌘2</code>). Bundle-included FIDE federation data (including <code>FID</code> and participant-only <code>NON</code>) keeps codes normalized across imports and publications.</li>
+          </ul>
+          <h3>Import and export workflows</h3>
+          <div class="manual-table-wrap">
+            <table class="manual-table"><thead><tr><th>Format</th><th>Menu &amp; Shortcut</th><th>Typical Use</th></tr></thead><tbody>
+              <tr><td>Excel (<code>.xlsx</code>)</td><td><b>File → Import → Players from Excel…</b> (<code>⌥⇧⌘I</code>)</td><td>Chess-Results starting lists and organizer spreadsheets with worksheet, column-mapping, and rating-category preview.</td></tr>
+              <tr><td>Players XML (<code>.xml</code>)</td><td><b>File → Import → Players from XML…</b> (<code>⇧⌘I</code>)<br><b>File → Export → Players to XML…</b> (<code>⇧⌘E</code>)</td><td>Lossless player exchange between <a href="/app/">Chess-Publisher for Web</a> and macOS with duplicate/conflict preview.</td></tr>
+              <tr><td>TRF / CSV</td><td><b>File → Import → Players from TRF / CSV…</b></td><td>Importing participant lists from standard CSV or TRF files with review before applying.</td></tr>
+              <tr><td>Full Tournament</td><td><b>File → Import → Tournament (TRF / TUNX / JSON)…</b></td><td>Opening or migrating complete tournaments from TRF, Swiss-Manager TUNX, or portable JSON.</td></tr>
+            </tbody></table>
+          </div>
+          <h3>Official FIDE starting order</h3>
+          <p>Before Round 1, run <b>Players → Resort Starting List</b> to assign official FIDE Tournament Pairing Numbers (TPNs) by rating, title, and name. Once Round 1 is paired, existing starting numbers are locked to protect tournament history.</p>
+        </section>
+
+        <section class="manual-section" id="macos-participation">
+          <div class="manual-section-head"><span class="manual-section-number">06</span><div><h2>Byes, Late Entries, Withdrawals &amp; Fixed Boards</h2><p>Control round-by-round availability and assign venue boards without distorting pairings or colors.</p></div></div>
+          <h3>Round-by-round participation states</h3>
+          <p>Use <b>Players → Player Status for Next Round…</b> (or right-click one or more players) to schedule round-specific states:</p>
+          <ul>
+            <li><b>Available:</b> Eligible to be paired in the round.</li>
+            <li><b>Requested ½-Point Bye (H):</b> Unplayed round awarding 0.5 points (subject to organizer limits and final-round rules).</li>
+            <li><b>Requested 0-Point Bye / Skip (Z):</b> Unplayed round awarding 0 points.</li>
+            <li><b>Permitted 1-Point Unplayed Bye (F):</b> Available only if enabled in Participation &amp; Bye Regulations.</li>
+            <li><b>Withdrawn from Round R+:</b> Excludes the player from Round R onward while preserving earlier games; players can be reinstated in a later round if permitted.</li>
+          </ul>
+          <h3>Withdrawals in Swiss vs. Round Robin</h3>
+          <p>Changing participation never silently edits already-published pairings. In Swiss events, played rounds stand and withdrawn rounds are skipped. In Round Robin events, ChessPublisher enforces the official FIDE 50% rule: if a withdrawn player completed <code>&lt;50%</code> of games, those games are annulled for standings (while preserved for FIDE rating export); if <code>≥50%</code>, played games stand and remaining games become forfeit losses.</p>
+          <h3>Fixed Board Assignment</h3>
+          <p>Assign fixed boards (for example for broadcast tables or accessibility needs) from the <b>Player Inspector</b> or the Players context menu (<b>Assign Board…</b>):</p>
+          <ul>
+            <li>Choose either <b>Next Round Only</b> or <b>Entire Tournament</b> scope with built-in conflict detection.</li>
+            <li>Use <b>Swap Board Numbers…</b> to adjust displayed board numbering manually without altering pairings or colors.</li>
+          </ul>
+        </section>
+
+        <section class="manual-section" id="macos-pairings">
+          <div class="manual-section-head"><span class="manual-section-number">07</span><div><h2>Generating, Verifying &amp; Adjusting Pairings</h2><p>Authoritative Gacrux pairings backed by independent BBP verification and audited manual overrides.</p></div></div>
+          <h3>Dual-engine pairing &amp; verification pipeline</h3>
+          <ol class="manual-steps">
+            <li>Confirm the previous round is finalized and next-round player availability is up to date.</li>
+            <li>Open <b>Pairings &amp; Results</b> (<code>⌘3</code>) and press <code>F9</code> (<b>Round → Pair Next Round</b>) to generate pairings using bundled <b>Gacrux 1.12.66</b> (Swiss Dutch / Baku) or Berger Tables (Round Robin).</li>
+            <li>For Swiss rounds, run <b>Round → Verify Pairings with BBP</b> (<code>⇧⌘V</code>) to independently check the round with native <code>arm64</code> <b>BBP Pairings 6.0.0</b>.</li>
+            <li>Inspect pairing provenance and engine logs in the <b>Inspector Pane</b> (<code>⌥⌘I</code>).</li>
+          </ol>
+          <h3>FIDE-governed manual adjustments &amp; color swaps</h3>
+          <p>Manual modifications are rare and require a mandatory arbiter classification and reason:</p>
+          <ul>
+            <li><b>Single-Board Color Swap:</b> Right-click a board → <b>Swap Colors…</b> and classify as <i>Colour Correction (Wrong Colours Played)</i> or <i>Manual Pairing Modification</i>. Existing results invert automatically to match the swapped colors.</li>
+            <li><b>Manual Pairing Mode:</b> Choose <b>Round → Manual Pairing Mode…</b> to swap players between boards in an unfinalized round.</li>
+            <li><b>Hard repeat-opponent guard:</b> ChessPublisher blocks any manual swap that would pair two players who already played an over-the-board game in an earlier round (FIDE C.04.1.b).</li>
+            <li><b>Preserved BBP provenance:</b> Re-running BBP after a documented edit preserves original PASS provenance and records <code>COLOUR CORRECTION</code> or <code>MANUAL DEVIATION</code> with the exact diff and arbiter reason.</li>
+          </ul>
+        </section>
+
+        <section class="manual-section" id="macos-results">
+          <div class="manual-section-head"><span class="manual-section-number">08</span><div><h2>Recording Results, Finalizing &amp; Result Corrections</h2><p>Rapid keyboard entry, round timestamps, and FIDE C.04.2 Art. 4.3/4.4 correction governance.</p></div></div>
+          <h3>Fast result entry</h3>
+          <p>In an active unfinalized round (when no text field or sheet has focus), navigate boards with <code>↑</code> / <code>↓</code> and record results immediately with <code>1</code> (<code>1–0</code>), <code>2</code> (<code>½–½</code>), <code>3</code> (<code>0–1</code>), or <code>0</code> (clear). Use row controls to enter forfeits (<code>+ / -</code>, <code>- / +</code>, <code>- / -</code>) distinctly from played OTB results so FIDE rating exports remain accurate.</p>
+          <h3>Finalizing, reopening &amp; player round history</h3>
+          <p>Click <b>Finalize</b> once every board is verified to record round status timestamps and unlock the next round. Select any player in the <b>Player Inspector</b> to inspect full round-by-round opponent details (<code>#SNo</code>, title, name, rating, color, and result) with clickable opponent navigation.</p>
+          <h3>Result corrections &amp; audit trail</h3>
+          <p>Configure <b>Tournament → Correction Policy &amp; Deadlines…</b> before Round 1 to select FIDE Strict or Flexible correction policies. Under FIDE C.04.2 Art. 4.3/4.4, ChessPublisher distinguishes <b>Official Corrections</b> (updating standings/pairings when discovered within the allowed window) from <b>Rating-Only Corrections</b> (keeping tournament standings intact while applying the correction to FIDE Rating Copy TRF exports), with full Chief Arbiter audit logging.</p>
+        </section>
+
+        <section class="manual-section" id="macos-standings">
+          <div class="manual-section-head"><span class="manual-section-number">09</span><div><h2>Standings, Tie-Breaks (FIDE C.07) &amp; Special Prizes</h2><p>Transparent tie-break breakdowns and flexible youth, senior, female, rating, federation, and club prizes.</p></div></div>
+          <h3>Standings &amp; FIDE C.07 tie-breaks</h3>
+          <p>Open <b>Standings</b> (<code>⌘4</code>) for live rankings, crosstables, and clickable tie-break breakdown popovers. Configure priority order in <b>Tie-Breaks</b> (<code>⌘5</code>) before Round 1 using FIDE C.07 (effective 1 March 2026) rules—including unplayed-round virtual opponent adjustments and Fore Buchholz:</p>
+          <div class="manual-table-wrap">
+            <table class="manual-table"><thead><tr><th>Tie-Break</th><th>Typical Use</th><th>FIDE C.07 Handling</th></tr></thead><tbody>
+              <tr><td>Direct Encounter (DE)</td><td>Round Robin &amp; small Swiss groups</td><td>Applies when qualifying head-to-head conditions are met</td></tr>
+              <tr><td>Buchholz Cut 1 (BH-C1)</td><td>Individual Swiss (standard primary)</td><td>Virtual opponent / adjusted score per C.07; lowest score cut</td></tr>
+              <tr><td>Buchholz (BH)</td><td>Individual Swiss (secondary)</td><td>Sum of all opponents' adjusted scores</td></tr>
+              <tr><td>Sonneborn-Berger (SB)</td><td>Round Robin (primary) &amp; Swiss</td><td>Weighted by opponent score; forfeits handled per C.07</td></tr>
+              <tr><td>WON / BWG / AROC-1 / ARO / FB</td><td>Secondary Swiss &amp; rated-field breaks</td><td>Greater wins, black wins, rated-opponent averages, Fore Buchholz</td></tr>
+            </tbody></table>
+          </div>
+          <h3>Special Prizes &amp; Categories</h3>
+          <p>Open <b>Special Prizes</b> (<code>⌘6</code>) to configure category awards calculated from official standings and player metadata:</p>
+          <ul>
+            <li><b>Age categories:</b> Youth brackets (<code>U08</code>–<code>U20</code>) and senior brackets (<code>S50+</code>, <code>S65+</code>) with choice of <b>Calendar Year (Jan 1)</b> or <b>Birthday on Tournament Start Date</b> cutoff.</li>
+            <li><b>Female, Rating, Federation &amp; Local/Club categories:</b> Top Female, preset or custom rating ceilings/bands (e.g. U2000, U1800, Unrated), three-letter federation filters, and custom local/club groups.</li>
+            <li><b>Overlapping prize policies:</b> Choose <i>Allow Multiple Prizes</i>, <i>One Prize per Player</i> (with priority cascade), or <i>Exclude Main Prize Winners</i>.</li>
+            <li><b>Cutoff Tie Alert:</b> Flags identical point and tie-break ties at the final prize place of a category for Chief Arbiter decision.</li>
+          </ul>
+        </section>
+
+        <section class="manual-section" id="macos-schedule-export">
+          <div class="manual-section-head"><span class="manual-section-number">10</span><div><h2>Schedule, Printing, Reports &amp; FIDE TRF</h2><p>Smart timetable planning, customizable A4 reports, Swiss-Manager exports, and validated TRF16/TRF26 files.</p></div></div>
+          <h3>Smart Schedule Planner</h3>
+          <p>Open <b>Schedule</b> (<code>⌘7</code>) to generate timetables from time controls, lunch breaks, rest days, and ceremonies, or edit individual round times manually. Published round schedules automatically appear above pairings on the Online Tournament Hub.</p>
+          <h3>Printing &amp; customizable exports</h3>
+          <p>Open <b>Export &amp; Print</b> or press <code>⌘P</code> to preview and print A4 PDF reports, customize exported columns and presets, or export Excel workbooks, HTML, CSV, TXT (including <b>Editable Tournament in TXT…</b> for unfinished games marked <code>?</code>), and native Swiss-Manager tournament exports with ordered tie-break parameters.</p>
+          <h3>FIDE TRF16 &amp; TRF26 reports</h3>
+          <p>Export validated <b>TRF26</b> (with MTB26 tie-break records) or <b>TRF16</b> files (<code>.trf</code> or <code>.txt</code>) from <b>File → Export</b> or <b>Export &amp; Print</b>. Review all validation errors and warnings (such as missing FIDE IDs or round dates) before submitting rating reports. Official reports exclude rating-only corrections, while a <b>Rating Copy</b> (requiring all rounds completed) applies rating-only corrections without altering tournament standings.</p>
+        </section>
+
+        <section class="manual-section" id="macos-dgt">
+          <div class="manual-section-head"><span class="manual-section-number">11</span><div><h2>Other Menu &amp; DGT PGN Skeleton Export</h2><p>Prepare clean broadcast PGN files for DGT LiveChess and Lichess Broadcaster.</p></div></div>
+          <p>Build 14/15 introduces a dedicated <b>Other</b> menu in the macOS menu bar for live broadcast workflows:</p>
+          <ul>
+            <li><b>Other → DGT PGN Skeleton…</b> (<code>⇧⌘D</code>): Exports UTF-8, RFC-escaped skeleton PGNs with <code>*</code> results and zero invented moves, automatically excluding byes and forfeits.</li>
+            <li><b>Output structure:</b> Writes per-round files to <code>Tournament Name/PGN/Round-XX.pgn</code> with an optional combined <code>games.pgn</code>.</li>
+            <li><b>Move-preserving overwrite guards:</b> Protects existing PGN files that already contain recorded moves so re-exporting a round never wipes broadcast games.</li>
+            <li><b>Quick actions:</b> Use <b>Other → PGN Export Settings…</b>, <b>Open PGN Folder</b>, and <b>Open Lichess Broadcast</b> directly from the menu bar.</li>
+          </ul>
+          <div class="manual-tip"><strong>Pre-event dry run:</strong> test your PGN folder path with venue printers and DGT LiveChess / Lichess Broadcaster before Round 1 starts.</div>
+        </section>
+
+        <section class="manual-section" id="macos-publishing">
+          <div class="manual-section-head"><span class="manual-section-number">12</span><div><h2>ChessPublisher Hub, Chess-Results &amp; Cloud Sync</h2><p>Three independent online channels—use any combination without risking local tournament data.</p></div></div>
+          <h3>ChessPublisher Online Hub (<code>⌘9</code>)</h3>
+          <p>Publish validated public tournament snapshots directly to <a href="/tournaments">chess-publisher.org/tournaments</a> via <b>ChessPublisher Hub</b> (<code>⌘9</code>) or <b>Tournament → Publish to ChessPublisher Hub…</b>:</p>
+          <ul>
+            <li>Operates independently of Chess-Results and your private Cloud Workspace.</li>
+            <li>Supports live revision conflict protection, regulations file uploads, copy/open public URL actions, and optional non-blocking automatic publishing after confirmed rounds.</li>
+            <li>Displays your signed-in organizer display name and handles <code>409 local_key_conflict</code> recovery cleanly.</li>
+          </ul>
+          <h3>Chess-Results.com Publishing (<code>⌘8</code>)</h3>
+          <p>Open <b>Chess-Results</b> (<code>⌘8</code>) or choose <b>Tournament → Publish to Chess-Results…</b> to manage external Chess-Results uploads:</p>
+          <ul>
+            <li><b>Test vs. Real mode:</b> Choose once before first upload. Test mode publishes under federation <code>XXX</code>; Real mode uses your tournament's official federation. Switching mode later blocks upload until the original type is restored.</li>
+            <li><b>TNR lifecycle &amp; Conflicting TNR recovery:</b> Once a TNR is assigned, <b>Publish Update</b> reuses it. If conflicting TNRs appear, inspect candidates (<b>Inspect on Chess-Results</b>, source labels, <b>Use TNR</b>, or <b>Unlink All &amp; Assign New TNR…</b>); <b>Publish Update</b> stays disabled until conflicts are resolved.</li>
+            <li><b>Unlink &amp; verified deletion:</b> Supports live Worker <code>/unlink</code>, inline ownership-mismatch <b>Unlink &amp; Assign New TNR…</b> recovery, and <code>/delete-authorize</code> (opening the verified Chess-Results Admin deletion page when still live). Never unlink or delete merely to retry a failed update.</li>
+            <li><b>Round Robin note:</b> Only test Round Robin events publish through the Chess-Results bridge; for official Round Robin events, use <b>Export &amp; Print</b> or <b>ChessPublisher Hub</b>.</li>
+          </ul>
+          <h3>Cloud Tournaments &amp; Chess-Publisher for Web (<code>⌘0</code> / <code>⇧⌘O</code>)</h3>
+          <p>Open <b>Cloud Tournaments</b> (<code>⌘0</code>) or <b>File → My Cloud Tournaments…</b> (<code>⇧⌘O</code>) to sign in via <b>Sign in with Google</b> or an Organizer Token and sync events explicitly with <a href="/app/">Chess-Publisher for Web</a> or another Mac:</p>
+          <ul>
+            <li>All Cloud transfers are explicit—local saves never auto-upload. Use <b>Upload Tournament to Cloud</b>, <b>Refresh</b>, <b>Download</b>, <b>Open Local Copy</b>, or <b>Download Latest</b>.</li>
+            <li>If both local and Cloud copies changed, keep a separate JSON copy and compare versions before retrying. Pending recovery snapshots are stored under <code>Tournaments/Cloud Recovery</code>.</li>
+          </ul>
+        </section>
+
+        <section class="manual-section" id="macos-backups">
+          <div class="manual-section-head"><span class="manual-section-number">13</span><div><h2>Workspace Storage, Backups, Undo/Redo &amp; Audit Logs</h2><p>Multiple safeguards protect every edit during high-pressure tournament rounds.</p></div></div>
+          <ul>
+            <li><b>Portable JSON saves:</b> Press <code>⌘S</code> (<b>Save</b>) or <code>⇧⌘S</code> (<b>Save As…</b>) to store standalone portable tournament JSON files independently of automatic workspace recovery files.</li>
+            <li><b>Automatic recovery fallback:</b> If the Documents workspace becomes unavailable, ChessPublisher activates Application Support recovery storage automatically and alerts you so no data is lost.</li>
+            <li><b>Transactional Undo &amp; Redo:</b> Press <code>⇧⌘Z</code> to roll back the last transactional action and <code>⌥⇧⌘Z</code> to redo it safely.</li>
+            <li><b>Individual quit confirmation:</b> Closing or quitting reviews modified tournament documents individually before exiting.</li>
+            <li><b>Inspector Pane &amp; Audit Logs (<code>⌥⌘I</code>):</b> View Player Inspector round histories, BBP verification diffs, Participation Audit Logs, Result Correction history, and Engine Audit Logs in one side panel.</li>
+          </ul>
+        </section>
+
+        <section class="manual-section" id="macos-scenarios">
+          <div class="manual-section-head"><span class="manual-section-number">14</span><div><h2>Practical Arbiter Playbook</h2><p>Quick-reference resolutions for common tournament-hall situations (full case studies available offline via <code>⌘?</code>).</p></div></div>
+          <div class="manual-table-wrap">
+            <table class="manual-table"><thead><tr><th>Scenario</th><th>Recommended Action in ChessPublisher for macOS</th></tr></thead><tbody>
+              <tr><td>Late entry after Round 1 is paired</td><td>Add the player in <b>Players</b> (<code>⌘2</code>), assign Round 1 absence/bye as permitted by regulations, and leave Round 1 pairings intact; the player enters pairing from Round 2.</td></tr>
+              <tr><td>Player requests ½-point bye</td><td>Open <b>Players → Player Status for Next Round…</b> and set <b>Requested ½-Point Bye (H)</b> for the specific round before pressing <code>F9</code>.</td></tr>
+              <tr><td>Mid-tournament withdrawal</td><td>Mark <b>Withdrawn from Round R+</b>. If paired on an active unfinalized board, accept the prompt to record a forfeit loss; Round Robin events apply the FIDE <code>&lt;50%</code> / <code>≥50%</code> rule automatically.</td></tr>
+              <tr><td>Reversed colors played</td><td>Right-click the board → <b>Swap Colors…</b> → select <i>Colour Correction (Wrong Colours Played)</i> with an arbiter reason so color history and TRF stay accurate.</td></tr>
+              <tr><td>Wrong result before next round</td><td>Edit the result directly (or reopen the current round if finalized before the next round is paired), then re-finalize.</td></tr>
+              <tr><td>Wrong result after next round started</td><td>Use <b>Result Correction</b> with Chief Arbiter reason under your configured FIDE C.04.2 Art. 4.3/4.4 policy (Official vs. Rating-Only).</td></tr>
+              <tr><td>Duplicate FIDE ID on XML import</td><td>Review the import conflict preview before committing; merge or skip duplicates instead of creating duplicate player entries.</td></tr>
+              <tr><td>Accidental edit or round mistake</td><td>Press <code>⇧⌘Z</code> (<b>Undo Last Action</b>), inspect the audit log (<code>⌥⌘I</code>), or restore from your saved JSON copy / workspace recovery file.</td></tr>
+            </tbody></table>
+          </div>
+        </section>
+
+        <section class="manual-section" id="macos-shortcuts">
+          <div class="manual-section-head"><span class="manual-section-number">15</span><div><h2>Menu Bar &amp; Keyboard Shortcuts</h2><p>Verified macOS menu map and shortcuts in Preview 1.3.0 (Build 15).</p></div></div>
+          <h3>Application &amp; menu bar shortcuts</h3>
+          <div class="manual-table-wrap">
+            <table class="manual-table"><thead><tr><th>Shortcut</th><th>Action</th><th>Menu</th></tr></thead><tbody>
+              <tr><td><code>⌘N</code> / <code>⌘O</code></td><td>New Tournament… / Open Tournament…</td><td>File</td></tr>
+              <tr><td><code>⇧⌘O</code></td><td>My Cloud Tournaments…</td><td>File</td></tr>
+              <tr><td><code>⌘S</code> / <code>⇧⌘S</code></td><td>Save / Save As…</td><td>File</td></tr>
+              <tr><td><code>⌥⇧⌘I</code></td><td>Import Players from Excel…</td><td>File → Import</td></tr>
+              <tr><td><code>⇧⌘I</code></td><td>Import Players from XML…</td><td>File → Import</td></tr>
+              <tr><td><code>⇧⌘E</code></td><td>Export Players to XML…</td><td>File → Export</td></tr>
+              <tr><td><code>⌘P</code> / <code>⌘W</code></td><td>Print… / Close Tournament or Window</td><td>File</td></tr>
+              <tr><td><code>⇧⌘Z</code> / <code>⌥⇧⌘Z</code></td><td>Undo / Redo Last Transactional Action</td><td>Edit</td></tr>
+              <tr><td><code>⌥⌘I</code></td><td>Show / Hide Inspector</td><td>View</td></tr>
+              <tr><td><code>⌘1</code> – <code>⌘9</code>, <code>⌘0</code></td><td>Switch Workspace Section (Setup → Cloud Tournaments)</td><td>View</td></tr>
+              <tr><td><code>⌥⌘F</code></td><td>FIDE Database Search…</td><td>Players</td></tr>
+              <tr><td><code>F9</code></td><td>Pair Next Round</td><td>Round</td></tr>
+              <tr><td><code>⇧⌘V</code></td><td>Verify Pairings with BBP</td><td>Round</td></tr>
+              <tr><td><code>⇧⌘D</code></td><td>DGT PGN Skeleton…</td><td>Other</td></tr>
+              <tr><td><code>⌘?</code></td><td>Open built-in Arbiter's Manual</td><td>Help</td></tr>
+            </tbody></table>
+          </div>
+          <h3>Pairings result entry &amp; in-app manual navigation</h3>
+          <div class="manual-table-wrap">
+            <table class="manual-table"><thead><tr><th>Shortcut</th><th>Context</th><th>Action</th></tr></thead><tbody>
+              <tr><td><code>↑</code> / <code>↓</code></td><td>Pairings &amp; Results</td><td>Select previous / next board</td></tr>
+              <tr><td><code>1</code> / <code>2</code> / <code>3</code></td><td>Pairings &amp; Results</td><td>Record <code>1–0</code> (White) / <code>½–½</code> (Draw) / <code>0–1</code> (Black)</td></tr>
+              <tr><td><code>0</code></td><td>Pairings &amp; Results</td><td>Clear selected board result</td></tr>
+              <tr><td><code>⌘F</code></td><td>Arbiter's Manual window</td><td>Focus offline full-text search</td></tr>
+              <tr><td><code>⌘[</code> / <code>⌘]</code></td><td>Arbiter's Manual window</td><td>Navigate back / forward in reading history</td></tr>
+              <tr><td><code>⌘+</code> / <code>⌘-</code> / <code>⌘0</code></td><td>Arbiter's Manual window</td><td>Increase / decrease / reset reading text size</td></tr>
+            </tbody></table>
+          </div>
+        </section>
+
+        <section class="manual-section" id="macos-troubleshooting">
+          <div class="manual-section-head"><span class="manual-section-number">16</span><div><h2>Troubleshooting, Known Preview Limits &amp; Feedback</h2><p>Calm, narrow diagnostic checks during live tournament play.</p></div></div>
+          <div class="manual-table-wrap">
+            <table class="manual-table"><thead><tr><th>Issue</th><th>First Checks</th></tr></thead><tbody>
+              <tr><td>macOS blocks first launch</td><td>Control-click <b>ChessPublisher.app</b> in <b>Applications</b> → <b>Open</b>. If blocked again, open <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.</td></tr>
+              <tr><td>Pair Next Round is disabled</td><td>Verify (a) at least 2 players are marked Available, (b) the previous round is Finalized, and (c) the selected round has no existing boards. Run <b>Tournament → Check Pairing Engines</b> if needed.</td></tr>
+              <tr><td>BBP reports non-PASS status</td><td>Open the Inspector (<code>⌥⌘I</code>). After a documented color swap or manual adjustment, <code>COLOUR CORRECTION</code> or <code>MANUAL DEVIATION</code> is expected and preserves original PASS provenance.</td></tr>
+              <tr><td>FIDE download stalls or looks wrong</td><td>Cancel cleanly (partial progress is cleaned up/resumable) or click <b>Rollback</b> to restore the previous <code>_prev.sqlite</code> database immediately.</td></tr>
+              <tr><td>FIDE ID search returns Not Found</td><td>Download the <b>Combined (All IDs)</b> list for unrated players and set Search Scope to <i>All Downloaded Lists</i>.</td></tr>
+              <tr><td>Conflicting Chess-Results TNRs</td><td>Use <b>Inspect on Chess-Results</b> in <b>Chess-Results</b> (<code>⌘8</code>) to verify the official page, then select <b>Use TNR</b> or <b>Unlink All &amp; Assign New TNR…</b>.</td></tr>
+              <tr><td>Documents workspace unavailable</td><td>ChessPublisher switches automatically to Application Support recovery storage; press <code>⇧⌘S</code> (<b>Save As…</b>) to save a portable JSON copy to an accessible folder.</td></tr>
+            </tbody></table>
+          </div>
+          <h3>Known preview limits</h3>
+          <p>Apple Developer ID signing, notarization, and live Sparkle automatic in-place updates are pending certificate installation. Before running a live event with Preview 1.3.0 (Build 15), perform a dry run with your venue printers and DGT LiveChess / Lichess Broadcaster.</p>
+          <h3>Arbiter feedback &amp; support</h3>
+          <div class="manual-contact-card">
+            <div>
+              <h3>Share macOS Preview Feedback</h3>
+              <p class="manual-contact-role">Built by an arbiter for arbiters and organizers</p>
+              <p><a href="https://github.com/kbilyal/ChessPublisher/issues/3" target="_blank" rel="noopener">Mac preview feedback thread (GitHub Issue #3) ↗</a></p>
+              <p><a href="https://github.com/kbilyal/ChessPublisher/blob/main/macOS/README.md" target="_blank" rel="noopener">Apple Silicon release center ↗</a></p>
+              <p><a href="mailto:contact@chess-publisher.org">contact@chess-publisher.org</a> · <a href="https://t.me/chesspublisher" target="_blank" rel="noopener">Telegram @chesspublisher ↗</a></p>
+            </div>
+          </div>
+          <p>Please avoid sharing confidential player personal data when posting public issue reports. Need the Windows or Web documentation? Switch back to the <a href="/user-manual.html">Windows &amp; Web User Manual</a>.</p>
+        </section>
+
+        <p class="manual-footer-note">ChessPublisher for macOS User Manual · Preview 1.3.0 (Build 15) · Apple Silicon (macOS 26.0+) · No FIDE endorsement is claimed</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="cp-footer">
+    <div class="cp-width">
+      <ul class="cp-link-list">
+        <li><a href="/">Home</a></li>
+        <li><a href="/user-manual.html">User Manual</a></li>
+        <li><a href="/macos-user-manual.html">macOS User Manual</a></li>
+        <li><a href="/support.html">Support the project</a></li>
+        <li><a href="/contact">Contact</a></li>
+        <li><a href="mailto:contact@chess-publisher.org">contact@chess-publisher.org</a></li>
+      </ul>
+      <ul class="cp-link-list">
+        <li><a href="https://github.com/kbilyal/ChessPublisher">GitHub</a></li>
+        <li><a href="https://github.com/kbilyal/ChessPublisher/issues">Report an issue</a></li>
+        <li><a href="https://github.com/kbilyal/ChessPublisher/blob/main/SECURITY.md">Security</a></li>
+        <li><a href="https://github.com/kbilyal/ChessPublisher/blob/main/PRIVACY.md">Privacy</a></li>
+      </ul>
+      <p>ChessPublisher is a project of Chess Club Krumovgrad (SHAHMATEN CLUB KRUMOVGRAD), a nonprofit registered in Bulgaria (UIC 207571765).</p>
+      <p>© <span id="year"></span> ChessPublisher · No FIDE endorsement is claimed.</p>
+    </div>
+  </footer>
+</body>
+</html>
