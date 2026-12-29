@@ -224,6 +224,10 @@
   gap: 20px 36px;
 }
 
+.cp-platforms-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .cp-feature-grid h2,
 .cp-feature-grid h3 {
   margin: 0 0 6px;
@@ -329,7 +333,94 @@
   margin-bottom: 9px;
 }
 
-@media (max-width: 740px) {
+.cp-marketing.manual-page {
+  background: #f7f9fc;
+}
+
+.cp-manual-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.cp-manual-switcher a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .08);
+  color: #e6f0fa;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background .16s, border-color .16s, color .16s;
+}
+
+.cp-manual-switcher a:hover {
+  background: rgba(255, 255, 255, .18);
+  border-color: rgba(255, 255, 255, .5);
+  color: #fff;
+}
+
+.cp-manual-switcher a[aria-current="page"] {
+  background: #f0f6ff;
+  border-color: #f0f6ff;
+  color: #0d2542;
+  font-weight: 760;
+}
+
+.cp-marketing.manual-page .manual-section {
+  overflow-wrap: break-word;
+}
+
+.cp-marketing.manual-page .manual-section code {
+  overflow-wrap: anywhere;
+}
+
+.cp-marketing.manual-page .manual-section a {
+  color: var(--link);
+  font-weight: 600;
+}
+
+.cp-marketing.manual-page .manual-header-band h1 {
+  font-size: clamp(32px, 6vw, 64px);
+}
+
+.cp-marketing.manual-page .manual-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.cp-marketing.manual-page .manual-section pre {
+  margin: 12px 0;
+  padding: 13px 15px;
+  overflow-x: auto;
+  border: 1px solid #d7e0eb;
+  border-radius: 10px;
+  background: #0d1a31;
+  color: #e6effa;
+  font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.cp-marketing.manual-page .manual-section pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+@media print {
+  .cp-manual-switcher,
+  .cp-footer {
+    display: none !important;
+  }
+}
+
+@media (max-width: 900px) {
   .cp-marketing {
     --page-width: calc(100% - 36px);
   }
@@ -397,6 +488,7 @@
   }
 
   .cp-feature-grid,
+  .cp-platforms-grid,
   .cp-contact .cp-feature-grid {
     grid-template-columns: minmax(0, 1fr);
   }
