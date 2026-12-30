@@ -1,9 +1,12 @@
 # Chess-Publisher Web — Project State
 
+## macOS 1.3.5 (Build 21) preview (2026-12-30)
+
+The homepage, manuals, and deployment checks now reference the ad-hoc signed Apple Silicon preview `macos-v1.3.5-b21` (`52,573,937` bytes / `50.1 MiB`, SHA-256 `79462b234ba820ea4fbc8fa643dae3b3b6fd3838e1bcc1046c9b666779bc1184`), covering the grouped arbiter-workflow sidebar (`PREPARATION`, `TOURNAMENT`, `OUTPUT`), Cloud Tournaments under the `File` menu (`⇧⌘O`), Organizer Account moved to native `Settings → Account` (`⌘,`), sidebar selection persistence across restarts, aligned `View` shortcuts (`⌘1`–`⌘0`), synchronized manuals, and FIDE C.07 tie-break edge-case, Gacrux ruleset parity, and printed rank alignment fixes. Sparkle distribution remains separate from this preview download.
+
 ## Compact public player performance inspector (2026-12-30)
 
 CSS-only desktop refinement based on main `201823f5` (PR #195 verified). The player's modal is capped at 700px wide / 640px or 82dvh high; the rank, points, record, FIDE rating estimate and complete round history remain visible/scrollable, with reduced spacing and inline opponent metadata. Mobile styles, FIDE numbers, rating logic, player links and public data remain unchanged. Preserve current icon palette and Build 20 release. Additional responsive regression asserts desktop dimensions, row density and all six history columns; existing mobile coverage remains mandatory. Exact-base Freeze Guard and unchanged Hub tests run before PR; Initial PR #196 CI passed; combined Build 20 clean CI and live verification required.
-
 
 ## macOS 1.3.4 (Build 20) preview (2026-12-30)
 

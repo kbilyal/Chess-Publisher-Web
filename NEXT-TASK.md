@@ -1,9 +1,12 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## macOS 1.3.5 (Build 21) preview (2026-12-30)
+
+Verify the live homepage and manuals against GitHub release `macos-v1.3.5-b21` (`50.1 MiB`, SHA-256 `79462b234ba820ea4fbc8fa643dae3b3b6fd3838e1bcc1046c9b666779bc1184`) after `Deploy Public Website` succeeds. Keep Sparkle distribution separate from the preview download. Protected SYNC, Worker, and `production-web` hashes remain unchanged.
+
 ## Compact public player performance inspector (2026-12-30)
 
 Run existing clean PR website and Cloud gates, verify desktop inspector compactness with full round history and retain the existing mobile layout. Confirm deployment cache version and unchanged JS. No native release or tournament changes required.
-
 
 ## macOS 1.3.4 (Build 20) preview (2026-12-30)
 

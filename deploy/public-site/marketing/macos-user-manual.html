@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d1a31">
   <title>ChessPublisher for macOS User Manual | ChessPublisher</title>
-  <meta name="description" content="Official ChessPublisher for macOS user manual (Preview 1.3.4 Build 20): Apple Silicon installation, Gatekeeper, Gacrux &amp; BBP pairings, offline FIDE lists, fixed boards, DGT PGN export, Online Hub, Chess-Results, Cloud sync, and keyboard shortcuts.">
+  <meta name="description" content="Official ChessPublisher for macOS user manual (Preview 1.3.5 Build 21): Apple Silicon installation, Gatekeeper, Gacrux &amp; BBP pairings, offline FIDE lists, fixed boards, DGT PGN export, Online Hub, Chess-Results, Cloud sync, and keyboard shortcuts.">
   <link rel="canonical" href="https://chess-publisher.org/macos-user-manual.html">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="ChessPublisher">
   <meta property="og:title" content="ChessPublisher for macOS User Manual">
-  <meta property="og:description" content="Complete arbiter and organizer guide for ChessPublisher for macOS on Apple Silicon (Preview 1.3.4 Build 20).">
+  <meta property="og:description" content="Complete arbiter and organizer guide for ChessPublisher for macOS on Apple Silicon (Preview 1.3.5 Build 21).">
   <meta property="og:url" content="https://chess-publisher.org/macos-user-manual.html">
   <meta property="og:image" content="https://chess-publisher.org/assets/chesspublisher-mac.png">
   <link rel="icon" href="/assets/chesspublisher-mac.png" type="image/png">
@@ -47,19 +47,19 @@
           <h1>ChessPublisher for macOS <br>User Manual</h1>
           <p>Complete offline-first reference for ChessPublisher for macOS: installation and Gatekeeper verification, FIDE Swiss Dutch and Berger Round Robin workflows, dual-engine Gacrux + BBP pairing verification, offline FIDE rating databases, fixed boards, FIDE C.07 tie-breaks, DGT PGN skeleton exports, Online Hub, Chess-Results, and Cloud sync.</p>
           <div class="manual-edition">
-            <span>Version <b>1.3.4 (Build 20)</b></span>
+            <span>Version <b>1.3.5 (Build 21)</b></span>
             <span>Apple Silicon (<code>arm64</code>)</span>
             <span>macOS 26.0 or later</span>
             <span>Gacrux 1.12.66 + BBP 6.0.0</span>
           </div>
           <nav class="cp-manual-switcher" aria-label="Manual editions">
-            <a href="/macos-user-manual.html" aria-current="page">macOS User Manual (Preview 1.3.4)</a>
+            <a href="/macos-user-manual.html" aria-current="page">macOS User Manual (Preview 1.3.5)</a>
             <a href="/user-manual.html">Windows &amp; Web Manual</a>
             <a href="/app/">Open Chess-Publisher for Web</a>
           </nav>
         </div>
         <div class="manual-actions">
-          <a class="button button-white" href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.4-b20/ChessPublisher-macOS-1.3.4-20.dmg">Download for macOS</a>
+          <a class="button button-white" href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.5-b21/ChessPublisher-macOS-1.3.5-21.dmg">Download for macOS</a>
           <a class="button button-outline-light" href="/user-manual.html">Windows &amp; Web Manual</a>
           <button class="button button-outline-light" type="button" onclick="window.print()">Print / Save as PDF</button>
         </div>
@@ -114,45 +114,40 @@
           <h3>Five-minute quick start</h3>
           <ol class="manual-steps">
             <li>Create a tournament via <b>File → New Tournament…</b> (<code>⌘N</code>). Set the name, format, rounds, time control, dates, and FIDE-rated status.</li>
-            <li>Open <b>Players</b> (<code>⌘2</code>) and register participants with <b>FIDE Database Search…</b> (<code>⌥⌘F</code>), manual entry, or <b>File → Import</b> (Excel <code>⌥⇧⌘I</code>, Players XML <code>⇧⌘I</code>, or TRF/CSV).</li>
+            <li>Open <b>Players</b> (<code>⌘4</code>) and register participants with <b>FIDE Database Search…</b> (<code>⌥⌘F</code>), manual entry, or <b>File → Import</b> (Excel <code>⌥⇧⌘I</code>, Players XML <code>⇧⌘I</code>, or TRF/CSV).</li>
             <li>Verify the official starting order with <b>Players → Resort Starting List</b> before pairing Round 1.</li>
-            <li>Open <b>Pairings &amp; Results</b> (<code>⌘3</code>) and press <code>F9</code> (<b>Round → Pair Next Round</b>) to run Gacrux with BBP verification.</li>
-            <li>Record results using board controls or keyboard hotkeys (<code>1</code>, <code>2</code>, <code>3</code>, <code>0</code>), finalize the round, and review <b>Standings</b> (<code>⌘4</code>) or <b>Export &amp; Print</b>.</li>
+            <li>Open <b>Pairings &amp; Results</b> (<code>⌘5</code>) and press <code>F9</code> (<b>Round → Pair Next Round</b>) to run Gacrux with BBP verification.</li>
+            <li>Record results using board controls or keyboard hotkeys (<code>1</code>, <code>2</code>, <code>3</code>, <code>0</code>), finalize the round, and review <b>Standings</b> (<code>⌘6</code>) or <b>Export &amp; Print</b> (<code>⌘0</code>).</li>
           </ol>
           <h3>Workspace sidebar sections</h3>
           <ul class="manual-checklist">
-            <li><code>⌘1</code> Tournament Setup</li>
-            <li><code>⌘5</code> Tie-Breaks</li>
-            <li><code>⌘2</code> Players</li>
-            <li><code>⌘3</code> Pairings &amp; Results</li>
-            <li><code>⌘7</code> Schedule</li>
-            <li>Publishing (<code>⌘8</code> Chess-Results · <code>⌘9</code> Tournament Hub)</li>
-            <li><code>⌘0</code> Cloud Tournaments (also <code>⇧⌘O</code>)</li>
-            <li><code>⌘4</code> Standings</li>
-            <li><code>⌘6</code> Special Prizes</li>
-            <li>Export &amp; Print (File → Export → Export &amp; Print Center…)</li>
+            <li><strong>PREPARATION:</strong> <code>⌘1</code> Tournament Setup · <code>⌘2</code> Tie-Breaks · <code>⌘3</code> Schedule · <code>⌘4</code> Players</li>
+            <li><strong>TOURNAMENT:</strong> <code>⌘5</code> Pairings &amp; Results · <code>⌘6</code> Standings · <code>⌘7</code> Special Prizes</li>
+            <li><strong>OUTPUT:</strong> Publishing (<code>⌘8</code> Chess-Results · <code>⌘9</code> Tournament Hub) · <code>⌘0</code> Export &amp; Print</li>
+            <li><strong>File menu:</strong> My Cloud Tournaments… (<code>⇧⌘O</code>), Upload Tournament to Cloud, Download Latest from Cloud</li>
+            <li><strong>Settings (<code>⌘,</code>):</strong> Account (Sign in with Google, Switch Account, Sign Out, Account Recovery) · Updates</li>
             <li><code>⌥⌘I</code> Inspector Pane &amp; Audit Log</li>
           </ul>
           <div class="manual-tip"><strong>Built-in offline manual:</strong> press <code>⌘?</code> (<b>Help → Arbiter's Manual</b>) inside ChessPublisher for macOS at any time for full-text offline search across all 27 chapters, sample XML templates, and 14 detailed arbiter case studies.</div>
         </section>
 
         <section class="manual-section" id="macos-install">
-          <div class="manual-section-head"><span class="manual-section-number">02</span><div><h2>Installation, SHA-256 Verification &amp; Gatekeeper</h2><p>How to install and open the Preview 1.3.4 (Build 20) Apple Silicon DMG safely.</p></div></div>
+          <div class="manual-section-head"><span class="manual-section-number">02</span><div><h2>Installation, SHA-256 Verification &amp; Gatekeeper</h2><p>How to install and open the Preview 1.3.5 (Build 21) Apple Silicon DMG safely.</p></div></div>
           <div class="manual-table-wrap">
-            <table class="manual-table"><thead><tr><th>Item</th><th>Preview 1.3.4 (Build 20)</th></tr></thead><tbody>
+            <table class="manual-table"><thead><tr><th>Item</th><th>Preview 1.3.5 (Build 21)</th></tr></thead><tbody>
               <tr><td>Platform &amp; OS</td><td>Apple Silicon (M-series, <code>arm64</code>) · macOS 26.0 or later</td></tr>
-              <tr><td>DMG Download</td><td><a href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.4-b20/ChessPublisher-macOS-1.3.4-20.dmg">ChessPublisher-macOS-1.3.4-20.dmg</a> (50.1 MiB)</td></tr>
-              <tr><td>SHA-256 Checksum</td><td><a href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.4-b20/ChessPublisher-macOS-1.3.4-20-SHA256.txt">SHA-256 file</a> · <code>c5fd94af5e568a3704ccf29b7d3fb15e70dd59cf0ae4f6a84c36519479311caa</code></td></tr>
+              <tr><td>DMG Download</td><td><a href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.5-b21/ChessPublisher-macOS-1.3.5-21.dmg">ChessPublisher-macOS-1.3.5-21.dmg</a> (50.1 MiB)</td></tr>
+              <tr><td>SHA-256 Checksum</td><td><a href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.5-b21/ChessPublisher-macOS-1.3.5-21-SHA256.txt">SHA-256 file</a> · <code>79462b234ba820ea4fbc8fa643dae3b3b6fd3838e1bcc1046c9b666779bc1184</code></td></tr>
               <tr><td>Signing status</td><td>Ad-hoc signed preview (not yet Apple Developer ID signed or notarized)</td></tr>
               <tr><td>Updates</td><td>Sparkle <code>2.11.1</code> integrated with tournament-safe restart deferral (live <code>appcast.xml</code> held until Developer ID signing is active)</td></tr>
             </tbody></table>
           </div>
           <h3>First-launch installation steps</h3>
           <ol class="manual-steps">
-            <li>Download <a href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.4-b20/ChessPublisher-macOS-1.3.4-20.dmg">ChessPublisher-macOS-1.3.4-20.dmg</a> from the official GitHub Release.</li>
+            <li>Download <a href="https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.5-b21/ChessPublisher-macOS-1.3.5-21.dmg">ChessPublisher-macOS-1.3.5-21.dmg</a> from the official GitHub Release.</li>
             <li>Verify the SHA-256 checksum in Terminal:
-              <pre><code>shasum -a 256 ~/Downloads/ChessPublisher-macOS-1.3.4-20.dmg</code></pre>
-              Confirm the output matches <code>c5fd94af5e568a3704ccf29b7d3fb15e70dd59cf0ae4f6a84c36519479311caa</code>.
+              <pre><code>shasum -a 256 ~/Downloads/ChessPublisher-macOS-1.3.5-21.dmg</code></pre>
+              Confirm the output matches <code>79462b234ba820ea4fbc8fa643dae3b3b6fd3838e1bcc1046c9b666779bc1184</code>.
             </li>
             <li>Open the DMG and drag <b>ChessPublisher.app</b> into your <b>Applications</b> folder.</li>
             <li>In <b>Applications</b>, Control-click (right-click) <b>ChessPublisher.app</b> → choose <b>Open</b> → click <b>Open</b>.</li>
@@ -173,7 +168,7 @@
           </ul>
           <h3>Adjusting round count before or during play</h3>
           <p>You can safely adjust Swiss round counts (<code>1–99</code>) or Round Robin Berger cycles (<code>1×–4×</code>) before or during an event. ChessPublisher blocks reductions below already paired, scored, or finalized rounds, asks for confirmation before reopening a completed tournament, and preserves existing pairings, results, and publication identities (local UUID, Cloud ID, and Chess-Results TNR).</p>
-          <div class="manual-tip"><strong>Pre-tournament check:</strong> verify format, rounds, rating period, tie-break order (<code>⌘5</code>), and result-correction policy (<b>Tournament → Correction Policy &amp; Deadlines…</b>) before generating Round 1.</div>
+          <div class="manual-tip"><strong>Pre-tournament check:</strong> verify format, rounds, rating period, tie-break order (<code>⌘2</code>), and result-correction policy (<b>Tournament → Correction Policy &amp; Deadlines…</b>) before generating Round 1.</div>
         </section>
 
         <section class="manual-section" id="macos-fide">
@@ -194,7 +189,7 @@
           <h3>FIDE search and manual registration</h3>
           <ul>
             <li>Press <code>⌥⌘F</code> (<b>Players → FIDE Database Search…</b>) to search offline by player name, FIDE ID, or FIDE profile URL.</li>
-            <li>Add unrated or local players manually inside <b>Players</b> (<code>⌘2</code>). Bundle-included FIDE federation data (including <code>FID</code> and participant-only <code>NON</code>) keeps codes normalized across imports and publications.</li>
+            <li>Add unrated or local players manually inside <b>Players</b> (<code>⌘4</code>). Bundle-included FIDE federation data (including <code>FID</code> and participant-only <code>NON</code>) keeps codes normalized across imports and publications.</li>
           </ul>
           <h3>Import and export workflows</h3>
           <div class="manual-table-wrap">
@@ -235,7 +230,7 @@
           <h3>Dual-engine pairing &amp; verification pipeline</h3>
           <ol class="manual-steps">
             <li>Confirm the previous round is finalized and next-round player availability is up to date.</li>
-            <li>Open <b>Pairings &amp; Results</b> (<code>⌘3</code>) and press <code>F9</code> (<b>Round → Pair Next Round</b>) to generate pairings using bundled <b>Gacrux 1.12.66</b> (Swiss Dutch / Baku) or Berger Tables (Round Robin).</li>
+            <li>Open <b>Pairings &amp; Results</b> (<code>⌘5</code>) and press <code>F9</code> (<b>Round → Pair Next Round</b>) to generate pairings using bundled <b>Gacrux 1.12.66</b> (Swiss Dutch / Baku) or Berger Tables (Round Robin).</li>
             <li>For Swiss rounds, run <b>Round → Verify Pairings with BBP</b> (<code>⇧⌘V</code>) to independently check the round with native <code>arm64</code> <b>BBP Pairings 6.0.0</b>.</li>
             <li>Inspect pairing provenance and engine logs in the <b>Inspector Pane</b> (<code>⌥⌘I</code>).</li>
           </ol>
@@ -262,7 +257,7 @@
         <section class="manual-section" id="macos-standings">
           <div class="manual-section-head"><span class="manual-section-number">09</span><div><h2>Standings, Tie-Breaks (FIDE C.07) &amp; Special Prizes</h2><p>Transparent tie-break breakdowns and flexible youth, senior, female, rating, federation, and club prizes.</p></div></div>
           <h3>Standings &amp; FIDE C.07 tie-breaks</h3>
-          <p>Open <b>Standings</b> (<code>⌘4</code>) for live rankings, crosstables, and clickable tie-break breakdown popovers. Configure priority order in <b>Tie-Breaks</b> (<code>⌘5</code>) before Round 1 using FIDE C.07 (effective 1 March 2026) rules—including unplayed-round virtual opponent adjustments and Fore Buchholz:</p>
+          <p>Open <b>Standings</b> (<code>⌘6</code>) for live rankings, crosstables, and clickable tie-break breakdown popovers. Configure priority order in <b>Tie-Breaks</b> (<code>⌘2</code>) before Round 1 using FIDE C.07 (effective 1 March 2026) rules—including unplayed-round virtual opponent adjustments and Fore Buchholz:</p>
           <div class="manual-table-wrap">
             <table class="manual-table"><thead><tr><th>Tie-Break</th><th>Typical Use</th><th>FIDE C.07 Handling</th></tr></thead><tbody>
               <tr><td>Direct Encounter (DE)</td><td>Round Robin &amp; small Swiss groups</td><td>Applies when qualifying head-to-head conditions are met</td></tr>
@@ -273,7 +268,7 @@
             </tbody></table>
           </div>
           <h3>Special Prizes &amp; Categories</h3>
-          <p>Open <b>Special Prizes</b> (<code>⌘6</code>) to configure category awards calculated from official standings and player metadata:</p>
+          <p>Open <b>Special Prizes</b> (<code>⌘7</code>) to configure category awards calculated from official standings and player metadata:</p>
           <ul>
             <li><b>Age categories:</b> Youth brackets (<code>U08</code>–<code>U20</code>) and senior brackets (<code>S50+</code>, <code>S65+</code>) with choice of <b>Calendar Year (Jan 1)</b> or <b>Birthday on Tournament Start Date</b> cutoff.</li>
             <li><b>Female, Rating, Federation &amp; Local/Club categories:</b> Top Female, preset or custom rating ceilings/bands (e.g. U2000, U1800, Unrated), three-letter federation filters, and custom local/club groups.</li>
@@ -285,7 +280,7 @@
         <section class="manual-section" id="macos-schedule-export">
           <div class="manual-section-head"><span class="manual-section-number">10</span><div><h2>Schedule, Printing, Reports &amp; FIDE TRF</h2><p>Smart timetable planning, customizable A4 reports, Swiss-Manager exports, and validated TRF16/TRF26 files.</p></div></div>
           <h3>Smart Schedule Planner</h3>
-          <p>Open <b>Schedule</b> (<code>⌘7</code>) to generate timetables from time controls, lunch breaks, rest days, and ceremonies, or edit individual round times manually. Published round schedules automatically appear above pairings on the Online Tournament Hub.</p>
+          <p>Open <b>Schedule</b> (<code>⌘3</code>) to generate timetables from time controls, lunch breaks, rest days, and ceremonies, or edit individual round times manually. Published round schedules automatically appear above pairings on the Online Tournament Hub.</p>
           <h3>Printing &amp; customizable exports</h3>
           <p>Open <b>Export &amp; Print</b> or press <code>⌘P</code> to preview and print A4 PDF reports, customize exported columns and presets, or export Excel workbooks, HTML, CSV, TXT (including <b>Editable Tournament in TXT…</b> for unfinished games marked <code>?</code>), and native Swiss-Manager tournament exports with ordered tie-break parameters.</p>
           <h3>FIDE TRF16 &amp; TRF26 reports</h3>
@@ -321,10 +316,10 @@
             <li><b>Unlink &amp; verified deletion:</b> Supports live Worker <code>/unlink</code>, inline ownership-mismatch <b>Unlink &amp; Assign New TNR…</b> recovery, and <code>/delete-authorize</code> (opening the verified Chess-Results Admin deletion page when still live). Never unlink or delete merely to retry a failed update.</li>
             <li><b>Round Robin note:</b> Only test Round Robin events publish through the Chess-Results bridge; for official Round Robin events, use <b>Export &amp; Print</b> or <b>ChessPublisher Hub</b>.</li>
           </ul>
-          <h3>Cloud Tournaments &amp; Chess-Publisher for Web (<code>⌘0</code> / <code>⇧⌘O</code>)</h3>
-          <p>Open <b>Cloud Tournaments</b> (<code>⌘0</code>) or <b>File → My Cloud Tournaments…</b> (<code>⇧⌘O</code>) to sign in via <b>Sign in with Google</b> or an Organizer Token and sync events explicitly with <a href="/app/">Chess-Publisher for Web</a> or another Mac:</p>
+          <h3>Cloud Tournaments &amp; Chess-Publisher for Web (<code>⇧⌘O</code>)</h3>
+          <p>Open <b>File → My Cloud Tournaments…</b> (<code>⇧⌘O</code>) to sync events explicitly with <a href="/app/">Chess-Publisher for Web</a> or another Mac, and manage your organizer account (<b>Sign in with Google</b>, <b>Switch Account</b>, <b>Sign Out</b>, and <b>Account Recovery</b>) in <b>ChessPublisher → Settings…</b> (<code>⌘,</code>) → <b>Account</b>:</p>
           <ul>
-            <li>All Cloud transfers are explicit—local saves never auto-upload. Use <b>Upload Tournament to Cloud</b>, <b>Refresh</b>, <b>Download</b>, <b>Open Local Copy</b>, or <b>Download Latest</b>.</li>
+            <li>All Cloud transfers are explicit—local saves never auto-upload. Use <b>Upload Tournament to Cloud</b> (also under <b>File</b>), <b>Refresh</b>, <b>Download</b>, <b>Open Local Copy</b>, or <b>Download Latest</b> (also under <b>File</b> for linked events).</li>
             <li>If both local and Cloud copies changed, keep a separate JSON copy and compare versions before retrying. Pending recovery snapshots are stored under <code>Tournaments/Cloud Recovery</code>.</li>
           </ul>
         </section>
@@ -344,7 +339,7 @@
           <div class="manual-section-head"><span class="manual-section-number">14</span><div><h2>Practical Arbiter Playbook</h2><p>Quick-reference resolutions for common tournament-hall situations (full case studies available offline via <code>⌘?</code>).</p></div></div>
           <div class="manual-table-wrap">
             <table class="manual-table"><thead><tr><th>Scenario</th><th>Recommended Action in ChessPublisher for macOS</th></tr></thead><tbody>
-              <tr><td>Late entry after Round 1 is paired</td><td>Add the player in <b>Players</b> (<code>⌘2</code>), assign Round 1 absence/bye as permitted by regulations, and leave Round 1 pairings intact; the player enters pairing from Round 2.</td></tr>
+              <tr><td>Late entry after Round 1 is paired</td><td>Add the player in <b>Players</b> (<code>⌘4</code>), assign Round 1 absence/bye as permitted by regulations, and leave Round 1 pairings intact; the player enters pairing from Round 2.</td></tr>
               <tr><td>Player requests ½-point bye</td><td>Open <b>Players → Player Status for Next Round…</b> and set <b>Requested ½-Point Bye (H)</b> for the specific round before pressing <code>F9</code>.</td></tr>
               <tr><td>Mid-tournament withdrawal</td><td>Mark <b>Withdrawn from Round R+</b>. If paired on an active unfinalized board, accept the prompt to record a forfeit loss; Round Robin events apply the FIDE <code>&lt;50%</code> / <code>≥50%</code> rule automatically.</td></tr>
               <tr><td>Reversed colors played</td><td>Right-click the board → <b>Swap Colors…</b> → select <i>Colour Correction (Wrong Colours Played)</i> with an arbiter reason so color history and TRF stay accurate.</td></tr>
@@ -357,10 +352,11 @@
         </section>
 
         <section class="manual-section" id="macos-shortcuts">
-          <div class="manual-section-head"><span class="manual-section-number">15</span><div><h2>Menu Bar &amp; Keyboard Shortcuts</h2><p>Verified macOS menu map and shortcuts in Preview 1.3.4 (Build 20).</p></div></div>
+          <div class="manual-section-head"><span class="manual-section-number">15</span><div><h2>Menu Bar &amp; Keyboard Shortcuts</h2><p>Verified macOS menu map and shortcuts in Preview 1.3.5 (Build 21).</p></div></div>
           <h3>Application &amp; menu bar shortcuts</h3>
           <div class="manual-table-wrap">
             <table class="manual-table"><thead><tr><th>Shortcut</th><th>Action</th><th>Menu</th></tr></thead><tbody>
+              <tr><td><code>⌘,</code></td><td>Settings… (Account &amp; Updates)</td><td>ChessPublisher</td></tr>
               <tr><td><code>⌘N</code> / <code>⌘O</code></td><td>New Tournament… / Open Tournament…</td><td>File</td></tr>
               <tr><td><code>⇧⌘O</code></td><td>My Cloud Tournaments…</td><td>File</td></tr>
               <tr><td><code>⌘S</code> / <code>⇧⌘S</code></td><td>Save / Save As…</td><td>File</td></tr>
@@ -370,7 +366,10 @@
               <tr><td><code>⌘P</code> / <code>⌘W</code></td><td>Print… / Close Tournament or Window</td><td>File</td></tr>
               <tr><td><code>⇧⌘Z</code> / <code>⌥⇧⌘Z</code></td><td>Undo / Redo Last Transactional Action</td><td>Edit</td></tr>
               <tr><td><code>⌥⌘I</code></td><td>Show / Hide Inspector</td><td>View</td></tr>
-              <tr><td><code>⌘1</code> – <code>⌘9</code>, <code>⌘0</code></td><td>Switch Workspace Section (Setup → Cloud Tournaments)</td><td>View</td></tr>
+              <tr><td><code>⌘1</code> – <code>⌘4</code></td><td>Preparation (Setup, Tie-Breaks, Schedule, Players)</td><td>View</td></tr>
+              <tr><td><code>⌘5</code> – <code>⌘7</code></td><td>Tournament (Pairings &amp; Results, Standings, Special Prizes)</td><td>View</td></tr>
+              <tr><td><code>⌘8</code> / <code>⌘9</code></td><td>Publishing → Chess-Results / Tournament Hub</td><td>View</td></tr>
+              <tr><td><code>⌘0</code></td><td>Export &amp; Print</td><td>View</td></tr>
               <tr><td><code>⌥⌘F</code></td><td>FIDE Database Search…</td><td>Players</td></tr>
               <tr><td><code>F9</code></td><td>Pair Next Round</td><td>Round</td></tr>
               <tr><td><code>⇧⌘V</code></td><td>Verify Pairings with BBP</td><td>Round</td></tr>
@@ -405,7 +404,7 @@
             </tbody></table>
           </div>
           <h3>Known preview limits</h3>
-          <p>Apple Developer ID signing, notarization, and live Sparkle automatic in-place updates are pending certificate installation. Before running a live event with Preview 1.3.4 (Build 20), perform a dry run with your venue printers and DGT LiveChess / Lichess Broadcaster.</p>
+          <p>Apple Developer ID signing, notarization, and live Sparkle automatic in-place updates are pending certificate installation. Before running a live event with Preview 1.3.5 (Build 21), perform a dry run with your venue printers and DGT LiveChess / Lichess Broadcaster.</p>
           <h3>Arbiter feedback &amp; support</h3>
           <div class="manual-contact-card">
             <div>
@@ -419,7 +418,7 @@
           <p>Please avoid sharing confidential player personal data when posting public issue reports. Need the Windows or Web documentation? Switch back to the <a href="/user-manual.html">Windows &amp; Web User Manual</a>.</p>
         </section>
 
-        <p class="manual-footer-note">ChessPublisher for macOS User Manual · Preview 1.3.4 (Build 20) · Apple Silicon (macOS 26.0+) · No FIDE endorsement is claimed</p>
+        <p class="manual-footer-note">ChessPublisher for macOS User Manual · Preview 1.3.5 (Build 21) · Apple Silicon (macOS 26.0+) · No FIDE endorsement is claimed</p>
       </article>
     </div>
   </main>

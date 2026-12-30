@@ -50,15 +50,15 @@ for page_name, page_obj in (
     assert "__CF$cv$params" not in page_obj.html, f"Stale Cloudflare challenge script in {page_name}"
 assert [url for url in hrefs if url.endswith(".dmg")] == [
     "https://github.com/kbilyal/ChessPublisher/releases/download/"
-    "macos-v1.3.4-b20/ChessPublisher-macOS-1.3.4-20.dmg"
+    "macos-v1.3.5-b21/ChessPublisher-macOS-1.3.5-21.dmg"
 ]
 assert "Apple Silicon" in home.html and "macOS 26 or later" in home.html
-assert "Build 20" in home.html and "not been notarized" in home.html
-assert any(url.endswith("20-SHA256.txt") for url in hrefs)
-assert "c5fd94af5e568a3704ccf29b7d3fb15e70dd59cf0ae4f6a84c36519479311caa" in macos_manual.html
-assert "1.3.4 (Build 20)" in manual.html and "1.3.4 (Build 20)" in macos_manual.html
+assert "Build 21" in home.html and "not been notarized" in home.html
+assert any(url.endswith("21-SHA256.txt") for url in hrefs)
+assert "79462b234ba820ea4fbc8fa643dae3b3b6fd3838e1bcc1046c9b666779bc1184" in macos_manual.html
+assert "1.3.5 (Build 21)" in manual.html and "1.3.5 (Build 21)" in macos_manual.html
 for asset in (".dmg", "-SHA256.txt"):
-    url = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.4-b20/ChessPublisher-macOS-1.3.4-20" + asset
+    url = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.5-b21/ChessPublisher-macOS-1.3.5-21" + asset
     assert url in hrefs and url in macos_manual.values("a", "href")
 ids = Counter(attrs["id"] for _, attrs in home.tags if "id" in attrs)
 assert all(count == 1 for count in ids.values())
