@@ -1,5 +1,12 @@
 # Chess-Publisher Web — Project State
 
+## Publication accuracy follow-up (2026-12-30)
+
+Preserve the deployed light header v2, Officials/Info, schedule, Pin Board, mobile layout and native macOS build 18. Read-only verification of the deployed current main `edb4228134f318fdfdd7d393ff941d35147f8ca0` found a concrete residual defect: the Kardzhali festival's public response contains no pairing rounds although its organizer currentRound is 1 of 7; v2 falsely displays 1/7 published. The original World Rapid test record is no longer public. Its replacement, FIDE World Rapid Championship 2026, has 228 players and all 13 rounds with terminal results. The follow-up counts only nonempty canonical published round keys; renders 0/7 when no round was published; separates the date-based Ended directory label from true completion; and requires all declared rounds with known terminal results, last-round standings and ranked players (explicit false flags veto) for both the header and standings badge. The schedule badge no longer infers completed results from an organizer's current round. Both published client contracts remain intact.
+
+Verification: exact live enhancement asset matched main; candidate reproduced 13/13 final and 0/7 not final using the real read-only public snapshots. Full six-step production patch pipeline applied twice identically to both previous and current deployed baselines; calendar 16/16, existing schedule/Officials, header/core parity regressions, lint, Desktop/Web public snapshot parity and three SYNC Freeze Guard checks PASS. Current unchanged main Companion, Cloud Workspace, website deploy and live verification passed. Browser smoke was extended, but cannot run locally because the sandbox cannot bind a server or launch Chromium; PR CI remains required. Earlier local full build passed against the preceding build-17 base; the current main had successful CI, and current candidate full build/PR CI remain pending. No client, engine, Worker or real tournament data changed; no integration gate closed.
+
+
 ## Public Hub header v2 redesign, Info tab & Pin Board improvements (2026-12-29)
 
 Added idempotent patch `deploy/public-site/patch-hub-header-redesign.py` (`// hub-header-v2`, verified by `test-hub-header-redesign.cjs`) and updated `hub-enhancements.js`, `hub-enhancements.css`, `patch-hub-detail-layout.py`, `test-hub-enhancements.cjs`, `hub-detail-smoke.mjs`, and `.github/workflows/deploy-public-site.yml`:

@@ -27,27 +27,24 @@ SMART_ROUND_BLOCK = r"""  // hub-header-v2
       .filter(Boolean);
   }
 
+  // hub-publication-accuracy-v3: public snapshots, not organizer counters.
   function hubPublishedRounds(data){
-    const avail=availableRounds(data);
-    if(avail.length)return avail;
-    const cur=Number(data?.currentRound)||0;
-    return cur>0?Array.from({length:cur},(_,i)=>i+1):[];
+    return availableRounds(data);
   }
 
   function hubIsTrulyFinal(data){
     if(!data||typeof data!=='object')return false;
-    const total=Number(data.rounds)||0;
-    const avail=availableRounds(data);
-    const published=avail.length||(Number(data.currentRound)||0);
-    if(total>0&&published<total)return false;
-    if(total>0&&avail.length){
-      const lastRound=avail[avail.length-1];
-      const lastPairs=data.pairings?.[String(lastRound)]||[];
-      if(lastPairs.length&&!lastPairs.every(p=>isFinishedResult(p.result)))return false;
+    if([data.standingsFinal,data.standings?.final,data.regulations?.finalStandings,data.tournament?.regulations?.finalStandings].includes(false))return false;
+    const total=Number(data.rounds);
+    if(!Number.isSafeInteger(total)||total<1||total>99)return false;
+    const published=hubPublishedRounds(data);
+    if(published.length!==total)return false;
+    for(let round=1;round<=total;round++){
+      const pairs=data.pairings?.[String(round)];
+      if(!Array.isArray(pairs)||!pairs.length||!pairs.every(p=>isFinishedResult(p?.result)))return false;
     }
-    if(data.standingsFinal===true||data.standings?.final===true||data.regulations?.finalStandings===true)return true;
-    const st=statusClass(data.status);
-    return total>0?st==='completed'&&published>=total:st==='completed';
+    const standingsRound=Number(data.standings?.round??data.currentRound);
+    return standingsRound===total&&Array.isArray(data.players)&&data.players.some(p=>/^=?[1-9]\d*$/.test(String(p?.rank??'').trim()));
   }
 
   function hubDetailStatusLabel(data){
@@ -135,19 +132,18 @@ SMART_ROUND_BLOCK = r"""  // hub-header-v2
   }
 
   function mobileRoundPillHtml(data){
-    const st=statusClass(data?.status);
+    const status=statusClass(data?.status);
     const total=Number(data?.rounds)||0;
-    const avail=availableRounds(data);
-    const published=avail.length||(Number(data?.currentRound)||0);
-    const current=Number(data?.currentRound)||published;
-    if(st==='live'&&current>0){
+    const published=hubPublishedRounds(data).length;
+    const current=Number(data?.currentRound)||0;
+    if(status==='live'&&current>0){
       return `<span class="cp-mobile-round-pill">Round <strong>${esc(current)}${total?` / ${esc(total)}`:''}</strong></span>`;
     }
-    if(published>0){
-      return `<span class="cp-mobile-round-pill">Rounds <strong>${esc(published)}${total?` / ${esc(total)}`:''}</strong></span>`;
-    }
-    if(total>0){
+    if(status==='upcoming'&&!published&&total){
       return `<span class="cp-mobile-round-pill"><strong>${esc(total)}</strong> rounds</span>`;
+    }
+    if(published||total){
+      return `<span class="cp-mobile-round-pill">Published <strong>${esc(published)}${total?` / ${esc(total)}`:''}</strong></span>`;
     }
     return '';
   }
@@ -186,19 +182,20 @@ SMART_ROUND_BLOCK = r"""  // hub-header-v2
 
   function smartRoundBox(data){
     const status=statusClass(data.status);
-    const avail=availableRounds(data);
-    const published=avail.length;
-    const current=Number(data.currentRound)||published||0;
+    const published=hubPublishedRounds(data).length;
+    const current=Number(data.currentRound)||0;
     const total=Number(data.rounds)||0;
-    if(status==='live'){
+    if(status==='live'&&current>0){
       const main=total?`${esc(current||'—')} / ${esc(total)}`:`${esc(current||'—')}`;
       return `<div class="detail-round detail-round-smart detail-round-live"><span>Current round</span><strong>${main}</strong><small><i class="cp-round-live-dot" aria-hidden="true"></i>Live tournament</small></div>`;
     }
-    if(published>0||current>0){
-      const shown=published||current;
+    if(published>0||status==='completed'&&total>0){
+      const shown=published;
       const main=total?`${esc(shown)} / ${esc(total)}`:`${esc(shown)}`;
       let caption='<small>Published</small>';
-      if(hubIsTrulyFinal(data)){
+      if(!published){
+        caption='<small>No rounds published</small>';
+      }else if(hubIsTrulyFinal(data)){
         caption='<small class="cp-round-state-complete">All rounds completed</small>';
       }else if(total>0&&shown<total&&status==='completed'){
         caption='<small class="cp-round-state-partial">Partial results</small>';

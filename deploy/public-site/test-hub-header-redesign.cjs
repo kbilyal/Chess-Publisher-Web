@@ -35,10 +35,13 @@ vm.runInContext([
   "const esc = v => String(v ?? '').replace(/[&<>\"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;' }[c]));",
   "const hasValue = v => v !== null && v !== undefined && String(v).trim() !== '';",
   "const statusClass = s => { const v = String(s || '').toLowerCase(); return v === 'live' || v === 'completed' || v === 'upcoming' ? v : 'published'; };",
-  "const statusLabel = s => ({ live: 'Live', completed: 'Completed', upcoming: 'Upcoming', published: 'Published' }[statusClass(s)] || 'Published');",
+  source.slice(source.indexOf('  const statusLabel=status=>'),source.indexOf('\n',source.indexOf('  const statusLabel=status=>'))),
   "const relativeTime = () => 'just now';",
-  "const isFinishedResult = r => { const t = String(r ?? '').trim().toLowerCase(); return Boolean(t) && !['-','—','–','*','pending','unplayed','?','0 - 0*'].includes(t); };",
-  "const availableRounds = d => Object.keys(d?.pairings || {}).filter(k => /^\\d+$/.test(k) && Array.isArray(d.pairings[k]) && d.pairings[k].length > 0).map(Number).sort((a,b) => a - b);",
+  source.slice(source.indexOf('  const isFinishedResult=value=>'),source.indexOf('\n  };',source.indexOf('  const isFinishedResult=value=>'))+5),
+  extractFn('availableRounds'),
+  "const scheduleRowForRound = () => ({dateTime:'2026-12-29'});",
+  "const scheduleTime = String;",
+  extractFn('pairingScheduleCard'),
   extractFn('hubSplitOfficials'),
   extractFn('hubPublishedRounds'),
   extractFn('hubIsTrulyFinal'),
@@ -64,6 +67,7 @@ const partialEnded = {
 };
 assert.equal(sandbox.hubIsTrulyFinal(partialEnded), false);
 assert.equal(sandbox.hubDetailStatusLabel(partialEnded), 'Ended');
+assert.equal(vm.runInContext("statusLabel('completed')",sandbox),'Ended');
 const partialBox = sandbox.smartRoundBox(partialEnded);
 assert.ok(partialBox.includes('Rounds published'));
 assert.ok(partialBox.includes('1 / 13'));
@@ -77,6 +81,7 @@ const fullCompleted = {
   status: 'completed',
   rounds: 13,
   currentRound: 13,
+  players: [{rank: 1}],
   pairings: pairings13,
   regulations: { finalStandings: true }
 };
@@ -87,6 +92,32 @@ assert.ok(fullBox.includes('Rounds published'));
 assert.ok(fullBox.includes('13 / 13'));
 assert.ok(fullBox.includes('All rounds completed'));
 assert.ok(!fullBox.includes('FINAL'));
+
+// A real historical detail may have a nonzero organizer counter and no
+// published pairing rows. Both mobile and desktop must report 0/7.
+const noPairs={status:'completed',rounds:7,currentRound:1,players:[{rank:1}]};
+assert.equal(sandbox.hubIsTrulyFinal(noPairs),false);
+assert.match(sandbox.smartRoundBox(noPairs),/Rounds published[\s\S]*0 \/ 7[\s\S]*No rounds published/);
+assert.match(sandbox.mobileRoundPillHtml(noPairs),/Published[\s\S]*0 \/ 7/);
+assert.equal(sandbox.hubIsTrulyFinal({...fullCompleted,standingsFinal:false}),false);
+assert.equal(sandbox.hubIsTrulyFinal({...fullCompleted,regulations:{finalStandings:false}}),false);
+assert.equal(sandbox.hubIsTrulyFinal({...fullCompleted,players:[]}),false);
+assert.equal(sandbox.hubIsTrulyFinal({...fullCompleted,currentRound:12}),false);
+assert.equal(sandbox.hubIsTrulyFinal({...fullCompleted,pairings:{...pairings13,7:[{result:'Adjourned'}]}}),false);
+assert.match(sandbox.pairingScheduleCard({...fullCompleted,pairings:{...pairings13,7:[{result:'Adjourned'}]}},7),/Pending results/);
+assert.equal(sandbox.hubIsTrulyFinal({...fullCompleted,pairings:{...pairings13,7:[],14:[{result:'1 - 0'}]}}),false);
+assert.deepEqual(Array.from(sandbox.hubPublishedRounds({pairings:{0:[{}], '01':[{}], 1:[{}],2:[],3:[{}]}})),[3,1]);
+
+// The extension and header must make exactly the same determination.
+const extContext={URL,console};
+vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'hub-enhancements.js'),'utf8'),extContext);
+const core=extContext.__cpHubEnhancementsCore;
+for(const item of [partialEnded,noPairs,fullCompleted,{...fullCompleted,standingsFinal:false},{...fullCompleted,pairings:{...pairings13,4:[{result:'Adjourned'}]}}]){
+  assert.equal(sandbox.hubIsTrulyFinal(item),core.isFinalStandings(item));
+}
+for(const result of ['1 - 0','½ - ½','0.5-0.5','0F - 0F','½ BYE','PAB','+ - -','Adjourned','—','unknown','- - -']){
+  assert.equal(vm.runInContext('isFinishedResult('+JSON.stringify(result)+')',sandbox),core.isFinishedResult(result),result);
+}
 
 // 3. Live tournament shows Current round X / Y
 const liveBox = sandbox.smartRoundBox({

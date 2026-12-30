@@ -48,7 +48,8 @@ try {
     assert.equal(await page.getByText('Open Web Portal',{exact:true}).count(),0);
     assert.equal(await page.getByText('Download for macOS',{exact:true}).count(),0);
     assert.equal(await page.locator('a[href*="#download"], a[href*="#macos"]').count(),0);
-    assert.equal(await rows.first().locator('.cp-directory-status').textContent(),'Completed');
+    assert.equal(await rows.first().locator('.cp-directory-status').textContent(),'Ended');
+    assert.equal(await page.locator('[data-filter=completed]').textContent(),'Ended');
     assert.equal(await rows.nth(1).locator('.cp-directory-status').textContent(),'Upcoming');
     assert.equal(await rows.nth(2).locator('.cp-directory-status').textContent(),'Live');
     assert.ok((await rows.first().textContent()).includes('228'));
