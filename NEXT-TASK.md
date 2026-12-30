@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Public Hub scanability and touch refinement (2026-12-30)
+
+Require the existing clean PR Cloud and website gates, including the added semantic colour, 44px target, balanced navigation, no-overflow and reduced-motion checks across the existing responsive viewport set. Verify production CSS/cache version and script identity, and visually inspect the live directory/detail at phone and desktop sizes. If the redesign obscures information or causes overlap, fix or restore the previous CSS only. Native macOS and all authoritative publication logic are unchanged.
+
 ## macOS 1.3.3 (Build 19) preview (2026-12-30)
 
 Verify the live homepage and manuals against GitHub release `macos-v1.3.3-b19` (`50.1 MiB`, SHA-256 `1a1f214011cd3b93e67e4c043472d5df58044679c61b70c369e80382a6e8a93a`) after `Deploy Public Website` succeeds. Keep Sparkle distribution separate from the preview download. Protected SYNC, Worker, and `production-web` hashes remain unchanged.

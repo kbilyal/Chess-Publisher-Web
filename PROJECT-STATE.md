@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Public Hub scanability and touch refinement (2026-12-30)
+
+CSS-only follow-up on main `b6f83266` with the macOS 1.3.3 Build 19 website metadata retained (prior palette release PR #194, production and independent Hub verification PASS). Web Full remains `f7206796`. Replace saturated whole-row status fills with calm white/near-white surfaces, keeping the existing status badge and leading edge colours; live and upcoming retain very light semantic tints. Use the existing icon navy/gold for selected rounds and tabs, pale table headings, visible keyboard focus and short pointer feedback that respects reduced-motion preference. On phones, use a balanced full-width filter bar and wrapping full-width tab rows, 44px status/round/tab/refresh/share/close targets and 16px search/select text. Keep compact results, existing semantics, information, navigation and scripts byte-identical. No gamification, trackers, notifications, or forced engagement patterns.
+
+Exact previous live CSS and JS checked; all three existing SYNC Freeze Guard checks rerun using the exact main blobs in isolated temporary storage, Hub enhancement/header/schedule/calendar tests PASS (16 calendar assertions); source smokes parse. Local dependency/cache reads timed out; Initial clean PR #195 Cloud and public-site checks passed, including all responsive browser regressions. Re-run the clean checks on the combined Build 19 base before merge. Existing integration gates and native macOS/organizer functionality unchanged.
+
 ## macOS 1.3.3 (Build 19) preview (2026-12-30)
 
 The homepage, manuals, and deployment checks now reference the ad-hoc signed Apple Silicon preview `macos-v1.3.3-b19` (`52,550,707` bytes / `50.1 MiB`, SHA-256 `1a1f214011cd3b93e67e4c043472d5df58044679c61b70c369e80382a6e8a93a`). Sparkle distribution remains separate from this preview download.

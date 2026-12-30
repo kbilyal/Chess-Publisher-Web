@@ -1106,3 +1106,124 @@
   background: #dce8f7;
   color: var(--cp-hub-brand-navy);
 }
+
+/* hub-scan-and-touch-v1 — calm surfaces, clearer feedback and reachable controls.
+   Keep the lifecycle badge/edge colours, published data and compact result rows. */
+#directoryView .cp-directory-list {
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(37, 59, 91, .055);
+}
+#directoryView .cp-directory-row {
+  background: #fff;
+  border-right: 0;
+  border-bottom: 0;
+  transition: background-color .15s ease;
+}
+#directoryView .cp-directory-row:nth-child(even) { background: #fafbfd; }
+#directoryView .cp-directory-row.status-live { background: #f3fbf7; }
+#directoryView .cp-directory-row.status-upcoming { background: #f6faff; }
+#directoryView .cp-directory-status {
+  border-radius: 999px;
+  padding: 3px 7px;
+}
+#directoryView .cp-directory-date,
+#directoryView .cp-directory-stats { font-variant-numeric: tabular-nums; }
+#directoryView .cp-directory-chevron { transition: color .15s ease, transform .15s ease; }
+#directoryView .cp-directory-row:focus-visible {
+  outline: 2px solid #1762b7;
+  outline-offset: -2px;
+  background: #edf4fd;
+}
+.tournament-detail .detail-tabs-wrap {
+  border-color: #dce5ed;
+  background: #f3f6fa;
+  border-radius: 12px;
+}
+.tournament-detail .detail-tab { border-radius: 8px; }
+.tournament-detail .detail-tab,
+.tournament-detail .round-pill,
+.tournament-detail .detail-action,
+#directoryView .filter-pill {
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.tournament-detail .round-pill.active {
+  border-color: var(--cp-hub-brand-navy);
+  background: var(--cp-hub-brand-navy);
+  color: #fff;
+  box-shadow: inset 0 -2px 0 var(--cp-hub-brand-gold);
+}
+.tournament-detail .panel-heading h2,
+.tournament-detail .pairing-round-select h2 { color: var(--cp-hub-brand-navy); }
+.tournament-detail .hub-table th,
+.tournament-detail .cp-hub-ext-table th,
+.player-modal .player-history-table th { background: #edf3fa; }
+#directoryView .tournament-search:focus-within,
+#directoryView .federation-select-wrap:focus-within,
+.tournament-detail .table-search:focus-within {
+  border-color: #1762b7;
+  box-shadow: 0 0 0 3px rgba(23, 98, 183, .13);
+}
+#directoryView .filter-pill:focus-visible,
+.tournament-detail :is(.detail-tab, .round-pill, .detail-action, .detail-back, .player-link, summary):focus-visible,
+.player-modal :is(.player-modal-close, .player-link):focus-visible {
+  outline: 2px solid #1762b7;
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  #directoryView .cp-directory-row:hover { background: #edf4fd; }
+  #directoryView .cp-directory-row:hover .cp-directory-chevron {
+    color: #235eab;
+    transform: translateX(2px);
+  }
+  #directoryView .filter-pill:not(.active):hover,
+  .tournament-detail .round-pill:not(.active):hover,
+  .tournament-detail .detail-tab:not(.active):hover {
+    background: #e4edf8;
+    color: var(--cp-hub-brand-navy);
+  }
+}
+#directoryView .cp-directory-row:active { background: #e4edf8; }
+#directoryView .filter-pill:active,
+.tournament-detail :is(.detail-tab, .round-pill, .detail-action):active {
+  filter: brightness(.96);
+}
+@media (max-width: 860px) {
+  #directoryView .tournament-search,
+  #directoryView .federation-select-wrap { min-height: 44px; }
+  #directoryView .tournament-search input,
+  #directoryView .federation-select-wrap select { font-size: 16px; }
+  #directoryView .filter-pill { min-height: 44px; min-width: 44px; }
+  #directoryView .cp-directory-row { padding-block: 10px; }
+  #directoryView .cp-directory-name > small { font-size: 12px; }
+  #directoryView .cp-directory-stats { font-size: 12px; }
+  .tournament-detail .detail-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tournament-detail .detail-tab {
+    flex: 1 1 calc((100% - 12px) / 4);
+    min-height: 44px;
+    padding: 4px 3px;
+  }
+  .tournament-detail .detail-action { min-height: 44px; min-width: 44px; }
+  .tournament-detail .detail-back { min-height: 44px; }
+  .tournament-detail .round-pill { min-width: 44px; min-height: 44px; height: auto; }
+  .tournament-detail .table-search,
+  .tournament-detail .cp-hub-alpha-search input { min-height: 44px; }
+}
+@media (max-width: 760px) {
+  #directoryView .filter-pills {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    overflow: visible;
+  }
+  #directoryView .filter-pill { min-width: 0; padding: 0 4px; font-size: 12px; }
+  .player-modal .player-modal-close { width: 44px; height: 44px; }
+  .player-modal .player-modal-head { padding-right: 57px; }
+}
+@media (max-width: 360px) {
+  .tournament-detail .detail-tab { flex-basis: calc((100% - 8px) / 3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #directoryView :is(.cp-directory-row, .cp-directory-chevron, .filter-pill),
+  .tournament-detail :is(.detail-tab, .round-pill, .detail-action) { transition: none; }
+  #directoryView .cp-directory-row:hover .cp-directory-chevron { transform: none; }
+}
