@@ -4,14 +4,14 @@ Status: UPDATED
 Provider: FIDE
 List version: 2026-12
 List date: 2026-12-01
-Version source: official-download-page
-Downloaded at: 2026-12-29T11:17:32.009Z
+Version source: official-archive-header
+Downloaded at: 2026-12-30T11:00:40.683Z
 Source: https://ratings.fide.com/download/standard_rating_list.zip (+rapid,+blitz)
-Archive SHA-256: f1dd1e55bb0d6334a10d667d3522850885ebe0fc9f9ba6b4fd0337c7cd36d81f
-Players: 807459
-Standard rated: 576961
-Rapid rated: 492596
-Blitz rated: 324621
+Archive SHA-256: 41f148a4674f06d334d258b78837d6acbdf94a2e3d3a28b470667c548d57aa50
+Players: 807458
+Standard rated: 576960
+Rapid rated: 492595
+Blitz rated: 324620
 Unrated: 0
 
 Tournament data was not modified. Rating-list refresh is an independent data operation.
