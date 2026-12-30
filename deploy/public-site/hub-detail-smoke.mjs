@@ -73,6 +73,15 @@ try {
     await navFits();
     await pageFits('Starting list '+width);
     assert.ok(await page.locator('.detail-header.cp-header-v2').isVisible(),'Light header v2 card must render');
+    const headerStyle=await page.locator('.detail-header.cp-header-v2').evaluate(el=>({background:getComputedStyle(el).backgroundImage,shadow:getComputedStyle(el).boxShadow}));
+    assert.match(headerStyle.background,/rgb\(243, 247, 252\)/,'Header keeps a light brand tint');
+    assert.match(headerStyle.shadow,/rgb\(215, 181, 104\)/,'Header has the subtle icon-gold accent');
+    const activeTab=page.locator('.detail-tab.active');
+    const activeStyle=await activeTab.evaluate(el=>({background:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color,shadow:getComputedStyle(el).boxShadow}));
+    assert.equal(activeStyle.background,'rgb(37, 59, 91)');
+    assert.equal(activeStyle.color,'rgb(255, 255, 255)');
+    assert.match(activeStyle.shadow,/rgb\(215, 181, 104\)/);
+
     if(!previewPath){
       const quickBar=page.locator('.cp-header-info-bar');
       await quickBar.waitFor({state:'visible'});

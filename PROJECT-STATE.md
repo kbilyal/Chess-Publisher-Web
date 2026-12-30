@@ -1,5 +1,12 @@
 # Chess-Publisher Web — Project State
 
+## Public Hub icon-palette accents (2026-12-30)
+
+CSS-only cosmetic follow-up to the verified publication-accuracy release. Derive a restrained navy/gold palette from the Apple Silicon icon and retain the Web's existing blue links. Add a light blue-white header tint and fine gold inset, a muted directory heading surface, and navy selected filters/tabs with a gold underline. Existing lifecycle/result colours, Pin Board treatment, content, layout, responsive rules, public data, publishing clients, pairing and SYNC remain untouched. Selected white text on navy has 11.32:1 contrast; the active count and directory heading have 9.12:1 and 10.13:1 contrast respectively.
+
+Local lint, build, calendar 16/16, Hub header/core/schedule/Officials, and all three existing SYNC Freeze Guard tests PASS; exact live CSS and both JS files matched the preceding verified release. Only the Hub CSS cache key changes. Existing browser smokes now assert computed accents and unchanged lifecycle colour; PR CI and post-merge visual verification are required. No integration gate closed.
+
+
 ## Publication accuracy follow-up (2026-12-30)
 
 Preserve the deployed light header v2, Officials/Info, schedule, Pin Board, mobile layout and native macOS build 18. Read-only verification of the deployed current main `edb4228134f318fdfdd7d393ff941d35147f8ca0` found a concrete residual defect: the Kardzhali festival's public response contains no pairing rounds although its organizer currentRound is 1 of 7; v2 falsely displays 1/7 published. The original World Rapid test record is no longer public. Its replacement, FIDE World Rapid Championship 2026, has 228 players and all 13 rounds with terminal results. The follow-up counts only nonempty canonical published round keys; renders 0/7 when no round was published; separates the date-based Ended directory label from true completion; and requires all declared rounds with known terminal results, last-round standings and ranked players (explicit false flags veto) for both the header and standings badge. The schedule badge no longer infers completed results from an organizer's current round. Both published client contracts remain intact.

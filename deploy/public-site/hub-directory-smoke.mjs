@@ -49,6 +49,13 @@ try {
     assert.equal(await page.getByText('Download for macOS',{exact:true}).count(),0);
     assert.equal(await page.locator('a[href*="#download"], a[href*="#macos"]').count(),0);
     assert.equal(await rows.first().locator('.cp-directory-status').textContent(),'Ended');
+    const activeFilter=page.locator('#directoryView .filter-pill.active');
+    const filterStyle=await activeFilter.evaluate(el=>({background:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color,shadow:getComputedStyle(el).boxShadow}));
+    assert.equal(filterStyle.background,'rgb(37, 59, 91)');
+    assert.equal(filterStyle.color,'rgb(255, 255, 255)');
+    assert.match(filterStyle.shadow,/rgb\(215, 181, 104\)/);
+    assert.equal(await rows.first().locator('.cp-directory-status').evaluate(el=>getComputedStyle(el).color),'rgb(86, 101, 120)','Ended keeps its existing lifecycle colour');
+
     assert.equal(await page.locator('[data-filter=completed]').textContent(),'Ended');
     assert.equal(await rows.nth(1).locator('.cp-directory-status').textContent(),'Upcoming');
     assert.equal(await rows.nth(2).locator('.cp-directory-status').textContent(),'Live');
