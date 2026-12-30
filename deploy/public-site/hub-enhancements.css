@@ -1227,3 +1227,60 @@
   .tournament-detail :is(.detail-tab, .round-pill, .detail-action) { transition: none; }
   #directoryView .cp-directory-row:hover .cp-directory-chevron { transform: none; }
 }
+
+/* hub-compact-player-inspector-v1 — desktop density without sacrificing
+   the complete player history, rating estimate or phone touch layout. */
+@media (min-width: 761px) {
+  #playerHistoryModal .player-modal {
+    width: min(700px, 100%);
+    max-height: min(640px, 82dvh);
+  }
+  #playerHistoryModal .player-modal-head {
+    gap: 10px;
+    padding: 12px 54px 10px 14px;
+  }
+  #playerHistoryModal .player-modal-identity { gap: 9px; }
+  #playerHistoryModal .player-modal-identity > div:last-child { min-width: 0; }
+  #playerHistoryModal .player-modal-flag {
+    width: 40px; height: 40px; flex: 0 0 40px; border-radius: 9px;
+  }
+  #playerHistoryModal .player-modal-flag .fed-flag-img { width: 31px; height: 23px; }
+  #playerHistoryModal .player-modal-head h2 { font-size: 21px; line-height: 1.15; margin: 3px 0 4px; }
+  #playerHistoryModal .player-modal-head p { font-size: 12px; gap: 3px 7px; }
+  #playerHistoryModal .player-modal-rank { gap: 12px; }
+  #playerHistoryModal .player-modal-rank strong { font-size: 21px; }
+  #playerHistoryModal .player-modal-close { top: 10px; right: 10px; }
+  #playerHistoryModal .player-modal-stats {
+    grid-template-columns: repeat(auto-fit, minmax(75px, 1fr));
+    gap: 5px;
+    padding: 8px 14px;
+  }
+  #playerHistoryModal .player-modal-stats div {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 4px; padding: 6px 8px; border-radius: 7px;
+  }
+  #playerHistoryModal .player-modal-stats strong { margin: 0; font-size: 15px; }
+  #playerHistoryModal .fide-rating-panel { margin: 0 14px 8px; }
+  #playerHistoryModal .fide-rating-top { padding: 7px 10px; gap: 7px; }
+  #playerHistoryModal .fide-rating-projection strong { font-size: 20px; }
+  #playerHistoryModal .fide-rating-top small { margin-top: 3px; }
+  #playerHistoryModal .fide-rating-change { min-width: 76px; padding: 6px 9px; border-radius: 8px; }
+  #playerHistoryModal .fide-rating-change strong { font-size: 19px; }
+  #playerHistoryModal .fide-rating-metrics > div { padding: 5px 8px; }
+  #playerHistoryModal .fide-rating-metrics strong { margin-top: 1px; font-size: 14px; }
+  #playerHistoryModal .fide-rating-details summary { padding: 6px 10px; }
+  #playerHistoryModal .cp-player-history { padding: 0 14px 12px; }
+  #playerHistoryModal .cp-player-history h3 { margin: 7px 0 6px; font-size: 14px; }
+  #playerHistoryModal .player-history-table { font-size: 12px; }
+  #playerHistoryModal .player-history-table th,
+  #playerHistoryModal .player-history-table td { padding: 5px 7px; }
+  #playerHistoryModal .player-history-opponent { overflow-wrap: anywhere; }
+  #playerHistoryModal .player-history-opponent > span {
+    display: inline-flex; flex-wrap: wrap; align-items: center;
+    gap: 4px; margin: 0 0 0 5px; font-size: 11px; color: #526579; vertical-align: baseline;
+  }
+  #playerHistoryModal .player-history-opponent .fed-flag-img { width: 16px; height: 12px; }
+  #playerHistoryModal .color-chip { font-size: 10px; padding: 2px 5px; }
+  #playerHistoryModal .history-result { min-width: 32px; padding: 3px 6px; }
+  #playerHistoryModal :is(.fide-game-delta, .fide-counts, .fide-not-rated) { min-width: 44px; padding: 3px 5px; font-size: 10px; }
+}

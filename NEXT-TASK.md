@@ -1,5 +1,10 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Compact public player performance inspector (2026-12-30)
+
+Run existing clean PR website and Cloud gates, verify desktop inspector compactness with full round history and retain the existing mobile layout. Confirm deployment cache version and unchanged JS. No native release or tournament changes required.
+
+
 ## Public Hub scanability and touch refinement (2026-12-30)
 
 Require the existing clean PR Cloud and website gates, including the added semantic colour, 44px target, balanced navigation, no-overflow and reduced-motion checks across the existing responsive viewport set. Verify production CSS/cache version and script identity, and visually inspect the live directory/detail at phone and desktop sizes. If the redesign obscures information or causes overlap, fix or restore the previous CSS only. Native macOS and all authoritative publication logic are unchanged.

@@ -1,5 +1,10 @@
 # Chess-Publisher Web — Project State
 
+## Compact public player performance inspector (2026-12-30)
+
+CSS-only desktop refinement based on main `b58f0e45` (PR #195 verified). The player's modal is capped at 700px wide / 640px or 82dvh high; the rank, points, record, FIDE rating estimate and complete round history remain visible/scrollable, with reduced spacing and inline opponent metadata. Mobile styles, FIDE numbers, rating logic, player links and public data remain unchanged. Preserve current icon palette and Build 19 release. Additional responsive regression asserts desktop dimensions, row density and all six history columns; existing mobile coverage remains mandatory. Exact-base Freeze Guard and unchanged Hub tests run before PR; clean CI and live verification required.
+
+
 ## Public Hub scanability and touch refinement (2026-12-30)
 
 CSS-only follow-up on main `b6f83266` with the macOS 1.3.3 Build 19 website metadata retained (prior palette release PR #194, production and independent Hub verification PASS). Web Full remains `f7206796`. Replace saturated whole-row status fills with calm white/near-white surfaces, keeping the existing status badge and leading edge colours; live and upcoming retain very light semantic tints. Use the existing icon navy/gold for selected rounds and tabs, pale table headings, visible keyboard focus and short pointer feedback that respects reduced-motion preference. On phones, use a balanced full-width filter bar and wrapping full-width tab rows, 44px status/round/tab/refresh/share/close targets and 16px search/select text. Keep compact results, existing semantics, information, navigation and scripts byte-identical. No gamification, trackers, notifications, or forced engagement patterns.
