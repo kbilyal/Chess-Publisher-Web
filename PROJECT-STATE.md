@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## macOS 1.3.6 (Build 22) preview (2026-12-30)
+
+The homepage, linked manuals and deployment checks target macos-v1.3.6-b22 for individual tournaments. The existing ad-hoc Apple Silicon DMG is 52,605,711 bytes (50.2 MiB), SHA-256 34e239283831e279185050b883e4822a92e179e2969de0b80347f7b46785a24a. Sparkle and all tournament logic remain unchanged.
+
 ## Public tournament mobile information
 
 The shared public tournament page lists officials and contact details once in the mobile header, inside the collapsed Tournament information disclosure. Semantic foreground and surface pairs give the Organizer and Chief arbiter values 15.81:1 in light appearance and 13.78:1 in dark appearance. The contrast audit also covered schedule and pairing labels, standings tie-breaks, search placeholders, attachments, footer metadata and mobile tab state changes. Mobile site navigation scrolls with the page and long values can wrap. The desktop layout, tournament data and publication behavior are preserved.

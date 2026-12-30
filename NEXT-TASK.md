@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## macOS 1.3.6 (Build 22) preview (2026-12-30)
+
+Verify the deployed homepage and both manuals against the public macos-v1.3.6-b22 assets. Preserve preview signing disclosures, existing tournament behavior and the independent Sparkle feed.
+
 ## Public tournament mobile information acceptance
 
 Complete the real iPhone Safari appearance and viewport checks from 320 to 430 px against the pending public-site candidate. Verify the public release gate for the exact candidate before deploying. Confirm the new stylesheet cache key and check the Krumovgrad detail page after deployment.
