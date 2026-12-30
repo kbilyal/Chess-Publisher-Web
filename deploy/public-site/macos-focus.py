@@ -5,14 +5,14 @@ import re
 import sys
 
 RELEASE_CENTER = "https://github.com/kbilyal/ChessPublisher/blob/main/macOS/README.md"
-RELEASE_URL = "https://github.com/kbilyal/ChessPublisher/releases/tag/macos-v1.3.2-b18"
-DMG_URL = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.2-b18/ChessPublisher-macOS-1.3.2-18.dmg"
-SHA_URL = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.2-b18/ChessPublisher-macOS-1.3.2-18-SHA256.txt"
-SHA256 = "fd7c8e917781a4b13c1740c3f39a72505d6abde1b35dc879535b76491d2579dd"
+RELEASE_URL = "https://github.com/kbilyal/ChessPublisher/releases/tag/macos-v1.3.3-b19"
+DMG_URL = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.3-b19/ChessPublisher-macOS-1.3.3-19.dmg"
+SHA_URL = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.3-b19/ChessPublisher-macOS-1.3.3-19-SHA256.txt"
+SHA256 = "1a1f214011cd3b93e67e4c043472d5df58044679c61b70c369e80382a6e8a93a"
 FEEDBACK = "https://github.com/kbilyal/ChessPublisher/issues/3"
 TITLE = "ChessPublisher | Chess Tournament Software for Web, Hub and macOS"
 DESCRIPTION = (
-    "Download ChessPublisher 1.3.2 (Build 18) preview for native macOS on Apple Silicon (ARM64), "
+    "Download ChessPublisher 1.3.3 (Build 19) preview for native macOS on Apple Silicon (ARM64), "
     "browse live public events in ChessPublisher Hub, or manage tournaments in ChessPublisher Web and Windows."
 )
 CSS = """<style id="macos-focus-styles">
@@ -91,11 +91,11 @@ CSS = """<style id="macos-focus-styles">
 SECTION = f"""<section class="macos-focus" id="macos" aria-labelledby="macos-focus-title">
 <div class="shell macos-focus-grid">
 <div>
-<p class="macos-focus-label">Apple Silicon preview release · Build 18</p>
+<p class="macos-focus-label">Apple Silicon preview release · Build 19</p>
 <h2 id="macos-focus-title">ChessPublisher for macOS.<br/>Built natively for Apple Silicon.</h2>
-<p>Download the native Swift application for M-series Macs, featuring live ChessPublisher Hub publishing with Pin Board and round schedules, FIDE official reports, separated FIDE and national rating databases, improved Chess-Results &amp; TUNX parity, DGT PGN skeleton preparation, fixed board assignments, and bundled Gacrux and BBP engines.</p>
+<p>Download the native Swift application for M-series Macs, featuring faster responsiveness across every workspace tab, verified FIDE C.07 tie-break option &amp; ruleset accuracy, live ChessPublisher Hub publishing with regulations management, Pin Board and round schedules, FIDE official reports, separated FIDE and national rating databases, improved Chess-Results &amp; TUNX parity, DGT PGN skeleton preparation, fixed board assignments, and bundled Gacrux and BBP engines.</p>
 <div class="macos-focus-actions">
-<a class="button button-primary" href="{DMG_URL}">Download macOS DMG (v1.3.2)</a>
+<a class="button button-primary" href="{DMG_URL}">Download macOS DMG (v1.3.3)</a>
 <a class="macos-focus-secondary" href="{SHA_URL}">SHA-256 Checksum</a>
 <a class="macos-focus-secondary" href="{RELEASE_CENTER}">macOS release center</a>
 <a class="macos-focus-secondary" href="{FEEDBACK}">Share arbiter feedback</a>
@@ -104,10 +104,10 @@ SECTION = f"""<section class="macos-focus" id="macos" aria-labelledby="macos-foc
 <aside class="macos-focus-card" aria-labelledby="macos-status-title">
 <h3 id="macos-status-title">Mac preview release</h3>
 <dl>
-<div><dt>Version</dt><dd>1.3.2 (Build 18)</dd></div>
+<div><dt>Version</dt><dd>1.3.3 (Build 19)</dd></div>
 <div><dt>Architecture</dt><dd>Apple Silicon (ARM64)</dd></div>
 <div><dt>Target system</dt><dd>macOS 26 or later</dd></div>
-<div><dt>Download size</dt><dd>50.3 MiB (52,792,082 bytes)</dd></div>
+<div><dt>Download size</dt><dd>50.1 MiB (52,550,707 bytes)</dd></div>
 <div><dt>Signing</dt><dd>Ad-hoc signed preview (not notarized)</dd></div>
 </dl>
 <p>SHA-256:<code class="macos-focus-sha">{SHA256}</code></p>
@@ -115,7 +115,7 @@ SECTION = f"""<section class="macos-focus" id="macos" aria-labelledby="macos-foc
 </aside>
 </div>
 </section>"""
-NOTE = '<p class="macos-hero-note" id="macos-hero-note"><strong>Updated Apple Silicon preview:</strong> ChessPublisher for macOS 1.3.2 (Build 18) is now available with Officials &amp; Pin Board parity, Hub schedule fixes, FIDE official reports, and multi-authority rating lists. <a href="#macos">Download the DMG</a>.</p>'
+NOTE = '<p class="macos-hero-note" id="macos-hero-note"><strong>Updated Apple Silicon preview:</strong> ChessPublisher for macOS 1.3.3 (Build 19) is now available with tie-break accuracy fixes, major workspace speed improvements across every tab, and Hub regulations management. <a href="#macos">Download the DMG</a>.</p>'
 NAV = '<a data-macos-entry="nav" href="#macos">macOS</a>'
 HUB_HEADER_BTN = '<a class="button button-secondary hub-header-btn" data-hub-entry="header" href="/tournaments"><span class="hub-header-dot" aria-hidden="true"></span>Tournament Hub</a>'
 FOOTER = '<a data-macos-entry="footer" href="#macos">macOS Download</a>'
@@ -257,7 +257,7 @@ class HomepageGate(HTMLParser):
 def is_superseded_macos_release_url(url):
     return (
         url.startswith("https://github.com/kbilyal/ChessPublisher/releases/")
-        and ("macos-v1.3.0-b" in url or "macos-v1.3.1-b" in url or "macos-v1.3.2-b" in url)
+        and ("macos-v1.3.0-b" in url or "macos-v1.3.1-b" in url or "macos-v1.3.2-b" in url or "macos-v1.3.3-b" in url)
     )
 
 
@@ -276,7 +276,7 @@ def validate(before, after):
             continue
         if url not in new.hrefs:
             raise ValueError(f"Existing link lost: {url}")
-    for token in ("Apple Silicon (ARM64)", "macOS 26 or later", "1.3.2 (Build 18)", "ChessPublisher-macOS-1.3.2-18.dmg", "not notarized", SHA256, "Tournament Hub"):
+    for token in ("Apple Silicon (ARM64)", "macOS 26 or later", "1.3.3 (Build 19)", "ChessPublisher-macOS-1.3.3-19.dmg", "not notarized", SHA256, "Tournament Hub"):
         if token not in after:
             raise ValueError(f"Missing accurate release/Hub token: {token}")
     if new.ids.count("club-affiliation") != 1 or CLUB_NOTE not in after:
@@ -291,4 +291,4 @@ if __name__ == "__main__":
     after = patch(before)
     validate(before, after)
     page.write_text(after, encoding="utf-8")
-    print("macOS Apple Silicon Build 18 homepage download, Tournament Hub header, link preservation and idempotence: PASS")
+    print("macOS Apple Silicon Build 19 homepage download, Tournament Hub header, link preservation and idempotence: PASS")

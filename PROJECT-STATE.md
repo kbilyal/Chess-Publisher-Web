@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## macOS 1.3.3 (Build 19) preview (2026-12-30)
+
+The homepage, manuals, and deployment checks now reference the ad-hoc signed Apple Silicon preview `macos-v1.3.3-b19` (`52,550,707` bytes / `50.1 MiB`, SHA-256 `1a1f214011cd3b93e67e4c043472d5df58044679c61b70c369e80382a6e8a93a`). Sparkle distribution remains separate from this preview download.
+
 ## Public Hub icon-palette accents (2026-12-30)
 
 CSS-only cosmetic follow-up to the verified publication-accuracy release. Derive a restrained navy/gold palette from the Apple Silicon icon and retain the Web's existing blue links. Add a light blue-white header tint and fine gold inset, a muted directory heading surface, and navy selected filters/tabs with a gold underline. Existing lifecycle/result colours, Pin Board treatment, content, layout, responsive rules, public data, publishing clients, pairing and SYNC remain untouched. Selected white text on navy has 11.32:1 contrast; the active count and directory heading have 9.12:1 and 10.13:1 contrast respectively.
@@ -12,7 +16,6 @@ Local lint, build, calendar 16/16, Hub header/core/schedule/Officials, and all t
 Preserve the deployed light header v2, Officials/Info, schedule, Pin Board, mobile layout and native macOS build 18. Read-only verification of the deployed current main `edb4228134f318fdfdd7d393ff941d35147f8ca0` found a concrete residual defect: the Kardzhali festival's public response contains no pairing rounds although its organizer currentRound is 1 of 7; v2 falsely displays 1/7 published. The original World Rapid test record is no longer public. Its replacement, FIDE World Rapid Championship 2026, has 228 players and all 13 rounds with terminal results. The follow-up counts only nonempty canonical published round keys; renders 0/7 when no round was published; separates the date-based Ended directory label from true completion; and requires all declared rounds with known terminal results, last-round standings and ranked players (explicit false flags veto) for both the header and standings badge. The schedule badge no longer infers completed results from an organizer's current round. Both published client contracts remain intact.
 
 Verification: exact live enhancement asset matched main; candidate reproduced 13/13 final and 0/7 not final using the real read-only public snapshots. Full six-step production patch pipeline applied twice identically to both previous and current deployed baselines; calendar 16/16, existing schedule/Officials, header/core parity regressions, lint, Desktop/Web public snapshot parity and three SYNC Freeze Guard checks PASS. Current unchanged main Companion, Cloud Workspace, website deploy and live verification passed. Browser smoke was extended, but cannot run locally because the sandbox cannot bind a server or launch Chromium; PR CI remains required. Earlier local full build passed against the preceding build-17 base; the current main had successful CI, and current candidate full build/PR CI remain pending. No client, engine, Worker or real tournament data changed; no integration gate closed.
-
 
 ## Public Hub header v2 redesign, Info tab & Pin Board improvements (2026-12-29)
 
