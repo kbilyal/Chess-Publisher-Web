@@ -120,7 +120,7 @@ jobs:
           html = re.sub(r'<link\b[^>]*href="(?:/)?hub-enhancements[.]css(?:\?[^"]*)?"[^>]*>\s*', '', html)
           html = re.sub(r'<script\b[^>]*src="(?:/)?hub-enhancements[.]js(?:\?[^"]*)?"[^>]*>\s*</script>\s*', '', html)
           markers = [
-              '<link rel="stylesheet" href="/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1">',
+              '<link rel="stylesheet" href="/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1">',
               '<script src="/hub-fide-event-id.js"></script>',
               '<script src="/hub-useful-links.js"></script>',
               '<script src="/hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3"></script>',
@@ -153,7 +153,7 @@ jobs:
           grep -q 'hub-player-performance-v1' site/tournaments.js
           grep -q 'hub-schedule-info-v1' site/tournaments.js
           grep -q 'hub-header-v2' site/tournaments.js
-          grep -q 'hub-scan-and-touch-v1' site/hub-enhancements.css
+          grep -q 'hub-compact-player-inspector-v1' site/hub-enhancements.css
           grep -q 'hub-publication-accuracy-v3' site/tournaments.js
           grep -q 'map(hubApplyCalendarStatus)' site/tournaments.js
 
@@ -335,7 +335,7 @@ jobs:
             fide_badge="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-fide-event-id.js?cb=${cb}" || true)"
             hub_links="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-useful-links.js?cb=${cb}" || true)"
             tournament_js="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/tournaments.js?cb=${cb}" || true)"
-            hub_css="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1" || true)"
+            hub_css="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1" || true)"
             hub_ext="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3" || true)"
             if ! grep -q 'pre-fide-r12.js' <<<"$home" \
               && grep -q '/releases/download/v1.06.00/' <<<"$home" \
@@ -379,13 +379,13 @@ jobs:
               && grep -q 'hub-schedule-info-v1' <<<"$tournament_js" \
               && grep -q 'hub-header-v2' <<<"$tournament_js" \
               && grep -q 'hub-publication-accuracy-v3' <<<"$tournament_js" \
-              && grep -q 'hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1' <<<"$tournaments" \
+              && grep -q 'hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1' <<<"$tournaments" \
               && grep -q 'hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3' <<<"$tournaments" \
               && grep -q 'hub-compact-detail-v1' <<<"$hub_css" \
               && grep -q 'hub-player-performance-v1' <<<"$hub_css" \
               && grep -q 'hub-pinboard-v1' <<<"$hub_css" \
               && grep -q 'hub-header-v2' <<<"$hub_css" \
-              && grep -q 'hub-scan-and-touch-v1' <<<"$hub_css" \
+              && grep -q 'hub-compact-player-inspector-v1' <<<"$hub_css" \
               && grep -q 'cp-compact-mobile' <<<"$hub_ext" \
               && grep -q 'cp-hub-pinboard' <<<"$hub_ext" \
               && grep -q 'cp-info-grid' <<<"$hub_ext" \

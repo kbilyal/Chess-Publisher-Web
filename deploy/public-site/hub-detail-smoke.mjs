@@ -164,6 +164,14 @@ try {
       assert.ok(await history.first().isVisible());
       assert.equal(await modal.locator('.player-modal-rank').getByText('Points',{exact:true}).isVisible(),true);
       assert.equal(await modal.locator('.player-modal').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,'No horizontal overflow in player performance');
+      if(width>760){
+        const bounds=await modal.locator('.player-modal').boundingBox();
+        assert.ok(bounds.width<=702 && bounds.height<=640,'Desktop inspector is compact: '+JSON.stringify(bounds));
+        const first=await history.first().boundingBox();
+        assert.ok(first.height<=48,'Desktop round history uses compact rows: '+first.height);
+        assert.equal(await modal.locator('.player-history-table th').count(),6,'All history columns remain');
+        assert.equal(await modal.locator('.player-modal-stats > div').count(),4,'All summary statistics remain');
+      }
       if(width<=760){
         assert.equal(await modal.locator('.player-history-table-wrap').isVisible(),false);
         assert.equal(await modal.locator('.cp-player-history-mobile').isVisible(),true);

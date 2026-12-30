@@ -1,5 +1,10 @@
 # Chess-Publisher Web — Project State
 
+## Compact public player performance inspector (2026-12-30)
+
+CSS-only desktop refinement based on main `201823f5` (PR #195 verified). The player's modal is capped at 700px wide / 640px or 82dvh high; the rank, points, record, FIDE rating estimate and complete round history remain visible/scrollable, with reduced spacing and inline opponent metadata. Mobile styles, FIDE numbers, rating logic, player links and public data remain unchanged. Preserve current icon palette and Build 20 release. Additional responsive regression asserts desktop dimensions, row density and all six history columns; existing mobile coverage remains mandatory. Exact-base Freeze Guard and unchanged Hub tests run before PR; Initial PR #196 CI passed; combined Build 20 clean CI and live verification required.
+
+
 ## macOS 1.3.4 (Build 20) preview (2026-12-30)
 
 The homepage, manuals, and deployment checks now reference the ad-hoc signed Apple Silicon preview `macos-v1.3.4-b20` (`52,550,737` bytes / `50.1 MiB`, SHA-256 `c5fd94af5e568a3704ccf29b7d3fb15e70dd59cf0ae4f6a84c36519479311caa`), reflecting the cosmetic sidebar navigation reorder (`Tie-Breaks` after `Tournament Setup`, `Standings` and `Special Prizes` directly before `Export & Print`, all `⌘1`–`⌘0` shortcuts and functionality unchanged). Sparkle distribution remains separate from this preview download.
