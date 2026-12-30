@@ -32,7 +32,7 @@ const fixture={
 };
 const api='https://api.chess-publisher.org/api/v1/public/tournaments';
 const previewPath=process.env.CP_HUB_DETAIL_PREVIEW_DATA;
-const data=previewPath?JSON.parse(fs.readFileSync(previewPath,'utf8')):fixture;
+let data=previewPath?JSON.parse(fs.readFileSync(previewPath,'utf8')):fixture;
 const eventId=data.id||data.slug;
 const url=new URL('/tournaments?id='+encodeURIComponent(eventId),origin).href;
 
@@ -164,6 +164,7 @@ try {
     }
     await clickTab('standings');
     await pageFits('Standings '+width);
+    if(!previewPath)assert.equal(await panel.locator('[data-cp-hub-final-pill]').count(),0);
     assert.equal(await visible('#standings [data-search-row]').count(),data.players.length);
     if(!previewPath){
       const vals=width<=860?visible('.mobile-standing-card').first().locator('.mobile-tiebreaks span'):visible('#standings tbody tr').first().locator('.tiebreak-value');
@@ -216,6 +217,28 @@ try {
       await clickTab('overview');
       assert.equal(await visible('#players [data-search-row]').count(),228);
     }
+  }
+  if(!previewPath){
+    data={...fixture,status:'completed',date:'01 Dec 2020',rounds:7,currentRound:1,pairings:{}};
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(url);
+    await page.locator('#tournamentDetail h1').waitFor();
+    assert.equal(await page.locator('.detail-header .status-badge').textContent(),'Ended');
+    assert.match(await page.locator('.cp-mobile-round-pill').textContent(),/Published 0 \/ 7/);
+    await page.setViewportSize({width:1440,height:844});
+    assert.equal(await page.locator('.detail-round-smart strong').textContent(),'0 / 7');
+    assert.match(await page.locator('.detail-round-smart').textContent(),/No rounds published/);
+    await pageFits('No published rounds');
+    data={...fixture,status:'completed',date:'01 Dec 2020',rounds:2,currentRound:2,pairings:{1:round1,2:round1},standingsFinal:true};
+    await page.goto(url);
+    await page.locator('#tournamentDetail h1').waitFor();
+    assert.equal(await page.locator('.detail-header .status-badge').textContent(),'Completed');
+    await clickTab('standings');
+    const finalPill=panel.locator('[data-cp-hub-final-pill]');
+    await finalPill.waitFor({state:'visible'});
+    assert.equal(await finalPill.textContent(),'Final');
+    assert.equal(await page.locator('.detail-round-smart strong').textContent(),'2 / 2');
+    await pageFits('Final standings');
   }
   assert.deepEqual(errors,[]);
   console.log('Compact detail views: responsive tabs, 228 players, 114 pairings, search, FIDE links/history, standings/tie-breaks, schedule, regulations, alphabetical list and special prizes PASS');

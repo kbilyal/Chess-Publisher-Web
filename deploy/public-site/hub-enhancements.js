@@ -47,34 +47,26 @@
         .filter(Boolean);
     },
 
+    // Keep the result vocabulary and finality checks aligned with the public header.
     isFinishedResult(result) {
-      const text = String(result ?? '').trim().toLowerCase();
-      if (!text) return false;
-      if (text === '-' || text === '—' || text === '–' || text === '*' || text === 'pending' || text === 'unplayed' || text === '?' || text === '0 - 0*') {
-        return false;
-      }
-      return true;
+      const value=String(result??'').toUpperCase().replace(/\s+/g,'').replace(/1\/2|0\.5/g,'½').replace(/:/g,'-');
+      return ['1-0','0-1','½-½','½-0','0-½','0-0','1F-0F','0F-1F','0F-0F','+--','--+','PAB','1BYE','½BYE','0BYE'].includes(value);
     },
 
     isFinalStandings(data) {
-      if (!data || typeof data !== 'object') return false;
-      const total = Number(data.rounds) || 0;
-      const pairings = data.pairings && typeof data.pairings === 'object' ? data.pairings : null;
-      const roundKeys = pairings
-        ? Object.keys(pairings).filter(k => /^\d+$/.test(k) && Array.isArray(pairings[k]) && pairings[k].length > 0).map(Number).sort((a, b) => a - b)
-        : [];
-      const publishedCount = roundKeys.length > 0 ? roundKeys.length : (Number(data.currentRound) || 0);
-      if (total > 0 && publishedCount < total) return false;
-      if (total > 0 && roundKeys.length > 0) {
-        const lastPairs = pairings[String(roundKeys[roundKeys.length - 1])] || [];
-        if (lastPairs.length > 0 && !lastPairs.every(p => core.isFinishedResult(p?.result))) return false;
+      if(!data||typeof data!=='object')return false;
+      if([data.standingsFinal,data.standings?.final,data.regulations?.finalStandings,data.tournament?.regulations?.finalStandings].includes(false))return false;
+      const total=Number(data.rounds);
+      if(!Number.isSafeInteger(total)||total<1||total>99)return false;
+      const pairings=data.pairings||{};
+      const published=Object.keys(pairings).filter(key=>/^[1-9]\d*$/.test(key)&&Number.isSafeInteger(Number(key))&&Array.isArray(pairings[key])&&pairings[key].length>0);
+      if(published.length!==total)return false;
+      for(let round=1;round<=total;round++){
+        const pairs=pairings[String(round)];
+        if(!Array.isArray(pairs)||!pairs.length||!pairs.every(p=>core.isFinishedResult(p?.result)))return false;
       }
-      if (data.standingsFinal === true) return true;
-      if (data.standings?.final === true) return true;
-      if (data.regulations?.finalStandings === true) return true;
-      if (data.tournament?.regulations?.finalStandings === true) return true;
-      const status = String(data.status || '').toLowerCase();
-      return status === 'completed' || status === 'finished';
+      const standingsRound=Number(data.standings?.round??data.currentRound);
+      return standingsRound===total&&Array.isArray(data.players)&&data.players.some(p=>/^=?[1-9]\d*$/.test(String(p?.rank??'').trim()));
     },
 
     fideEventUrl(id) {
@@ -246,7 +238,7 @@
     if (!panel) return;
     const h2 = panel.querySelector('h2');
     if (!h2) return;
-    const isStandingsHeading = /standings/i.test(h2.textContent || '');
+    const isStandingsHeading = document.querySelector('[data-tab="standings"]')?.getAttribute('aria-selected') === 'true';
     const existing = h2.querySelector('[data-cp-hub-final-pill]');
     if (!isStandingsHeading || !core.isFinalStandings(data)) {
       existing?.remove();
@@ -256,7 +248,7 @@
       const pill = document.createElement('span');
       pill.dataset.cpHubFinalPill = 'true';
       pill.className = 'cp-hub-final-pill';
-      pill.textContent = 'Final Standings';
+      pill.textContent = 'Final';
       h2.appendChild(pill);
     }
   };

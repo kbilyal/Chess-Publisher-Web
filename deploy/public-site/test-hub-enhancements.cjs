@@ -34,13 +34,22 @@ assert.equal(groups.length, 1);
 assert.equal(groups[0].name, 'Best Female');
 
 // 4. Final standings detection (never marks partial rounds or unfinished final round as final)
-assert.equal(ext.isFinalStandings({ standingsFinal: true }), true);
-assert.equal(ext.isFinalStandings({ regulations: { finalStandings: true } }), true);
-assert.equal(ext.isFinalStandings({ status: 'completed' }), true);
-assert.equal(ext.isFinalStandings({ status: 'live' }), false);
-assert.equal(ext.isFinalStandings({ status: 'completed', rounds: 13, currentRound: 1, pairings: { '1': [{ result: '1 - 0' }] }, regulations: { finalStandings: true } }), false);
-assert.equal(ext.isFinalStandings({ status: 'completed', rounds: 2, pairings: { '1': [{ result: '1 - 0' }], '2': [{ result: '—' }] } }), false);
-assert.equal(ext.isFinalStandings({ status: 'completed', rounds: 2, pairings: { '1': [{ result: '1 - 0' }], '2': [{ result: '1 - 0' }] } }), true);
+const terminal = ['1 - 0','0 - 1','½ - ½','1/2-1/2','0.5-0.5','½ - 0','0 - ½','0 - 0','1F - 0F','0F - 1F','0F - 0F','PAB','1 BYE','½ BYE','0 BYE','+ - -','- - +'];
+const pending = [undefined,null,'','-','*','—','Adjourned','unknown','1 - ?','- - -'];
+for(const result of [...terminal,...pending]) assert.equal(ext.isFinishedResult(result),terminal.includes(result),String(result));
+const complete={status:'completed',rounds:2,currentRound:2,players:[{rank:1}],pairings:{1:[{result:'1 - 0'}],2:[{result:'½ - ½'}]}};
+assert.equal(ext.isFinalStandings(complete),true);
+assert.equal(ext.isFinalStandings({...complete,status:'live'}),true);
+assert.equal(ext.isFinalStandings({...complete,standingsFinal:false}),false);
+assert.equal(ext.isFinalStandings({...complete,regulations:{finalStandings:false}}),false);
+assert.equal(ext.isFinalStandings({...complete,standings:{round:1}}),false);
+assert.equal(ext.isFinalStandings({...complete,players:[]}),false);
+assert.equal(ext.isFinalStandings({...complete,pairings:{}}),false);
+assert.equal(ext.isFinalStandings({...complete,pairings:{1:[{result:'Adjourned'}],2:complete.pairings[2]}}),false);
+assert.equal(ext.isFinalStandings({...complete,pairings:{1:complete.pairings[1],3:complete.pairings[2]}}),false);
+assert.equal(ext.isFinalStandings({...complete,rounds:13,standingsFinal:true}),false);
+assert.equal(ext.isFinalStandings({status:'completed'}),false);
+assert.equal(ext.isFinalStandings({standingsFinal:true}),false);
 
 // 4b. Multi-entry official splitting
 assert.deepEqual(

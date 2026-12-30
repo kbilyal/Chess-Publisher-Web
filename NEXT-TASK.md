@@ -1,5 +1,10 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Publication accuracy follow-up (2026-12-30)
+
+Validate the public-only follow-up on an isolated PR and merge only after the required CI checks pass. Confirm the new cache-versioned scripts after deployment and verify the full World Rapid (13/13) and historical Kardzhali (0/7 actual published) read-only pages. Browser regressions include no published rounds, incomplete results, complete standings, mobile and desktop. Keep the existing design, macOS distribution and shared publishing data untouched. Real Web/macOS disposable publishing and physical Safari validation remain separate acceptance work; do not modify real tournament records to test display.
+
+
 ## macOS 1.3.2 (Build 18) preview & Public Hub schedule/Officials/Pin Board deployment check (2026-12-29)
 
 After pushing to `main` and confirming `Deploy Public Website` succeeds:
