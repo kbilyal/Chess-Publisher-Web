@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## macOS 1.3.4 (Build 20) preview (2026-12-30)
+
+The homepage, manuals, and deployment checks now reference the ad-hoc signed Apple Silicon preview `macos-v1.3.4-b20` (`52,550,737` bytes / `50.1 MiB`, SHA-256 `c5fd94af5e568a3704ccf29b7d3fb15e70dd59cf0ae4f6a84c36519479311caa`), reflecting the cosmetic sidebar navigation reorder (`Tie-Breaks` after `Tournament Setup`, `Standings` and `Special Prizes` directly before `Export & Print`, all `⌘1`–`⌘0` shortcuts and functionality unchanged). Sparkle distribution remains separate from this preview download.
+
 ## Public Hub scanability and touch refinement (2026-12-30)
 
 CSS-only follow-up on main `b6f83266` with the macOS 1.3.3 Build 19 website metadata retained (prior palette release PR #194, production and independent Hub verification PASS). Web Full remains `f7206796`. Replace saturated whole-row status fills with calm white/near-white surfaces, keeping the existing status badge and leading edge colours; live and upcoming retain very light semantic tints. Use the existing icon navy/gold for selected rounds and tabs, pale table headings, visible keyboard focus and short pointer feedback that respects reduced-motion preference. On phones, use a balanced full-width filter bar and wrapping full-width tab rows, 44px status/round/tab/refresh/share/close targets and 16px search/select text. Keep compact results, existing semantics, information, navigation and scripts byte-identical. No gamification, trackers, notifications, or forced engagement patterns.
