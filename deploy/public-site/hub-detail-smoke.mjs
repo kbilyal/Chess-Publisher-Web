@@ -5,8 +5,11 @@ import fs from 'node:fs';
 
 const [, , origin, packageDir, executablePath] = process.argv;
 const require = createRequire(path.resolve(packageDir, 'package.json'));
-const { chromium } = require('playwright-core');
-const browser = await chromium.launch({ executablePath, args:['--no-sandbox'] });
+const { chromium, webkit, devices } = require('playwright-core');
+const mobileWebKit = process.env.CP_HUB_MOBILE_WEBKIT === '1';
+const browser = mobileWebKit
+  ? await webkit.launch({ executablePath })
+  : await chromium.launch({ executablePath, args:['--no-sandbox'] });
 const names = ['Alex Baker','Zeynep Demir','Мария Иванова','كريم علي','Li Wei','Oliver Longlastname'];
 const players = Array.from({length:228},(_,i)=>({
   key:'p'+(i+1), startNo:i+1, rank:i+1, title:i<3?'GM':'', name:i<names.length?names[i]:'Player '+String(i+1).padStart(3,'0'),
@@ -37,7 +40,12 @@ const eventId=data.id||data.slug;
 const url=new URL('/tournaments?id='+encodeURIComponent(eventId),origin).href;
 
 try {
-  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});
+  const context=await browser.newContext({
+    ...(mobileWebKit ? devices['iPhone 13'] : {deviceScaleFactor:1}),
+    viewport:{width:390,height:844},
+  });
+  const page=await context.newPage();
+  await page.emulateMedia({colorScheme:'light'});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('https://api.chess-publisher.org/api/auth/me?optional=1',route=>route.fulfill({json:{ok:true,authenticated:false}}));
@@ -62,7 +70,28 @@ try {
     assert.ok(info.all&&info.scroll<=info.client+1,'All tournament tabs must be visible and reachable: '+JSON.stringify(info));
   };
   const visible=(sel)=>panel.locator(sel+':visible');
-  const widths=previewPath?[390]:[320,390,430,768,1440];
+  const widths=previewPath?[390]:mobileWebKit?[320,375,390,414,430]:[320,390,430,768,1440];
+  const infoContrast = async (container, selector, label) => {
+    const ratios = await container.locator(selector).evaluateAll(elements => {
+      const luminance = color => {
+        const channels = color.match(/\d+/g).slice(0,3).map(Number);
+        const linear = channels.map(channel => {
+          const value = channel / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+      };
+      return elements.filter(el => el.getClientRects().length && el.textContent.trim()).map(el => {
+        let surface = el;
+        while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+        const foreground = luminance(getComputedStyle(el).color);
+        const background = luminance(getComputedStyle(surface).backgroundColor);
+        return [el.textContent.trim(), (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)];
+      });
+    });
+    assert.ok(ratios.length, label+' should contain visible text');
+    for (const [text, ratio] of ratios) assert.ok(ratio >= 4.5, label+' '+text+' contrast '+ratio);
+  };
   for(const width of widths){
     await page.setViewportSize({width,height:844});
     await page.goto(url);
@@ -91,6 +120,7 @@ try {
       });
       assert.ok(nav.sizes.every(s=>s.w>=44&&s.h>=44),'All views are touch-friendly: '+JSON.stringify(nav));
       assert.ok(Math.abs(nav.lastRight-nav.edge)<2,'Final tab row uses full available width');
+      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).transitionProperty), 'box-shadow');
       const actions=await page.locator('.detail-toolbar .detail-action').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height];}));
       assert.ok(actions.every(([w,h])=>w>=44&&h>=44),'Refresh/share touch targets are 44px');
     }
@@ -98,14 +128,20 @@ try {
 
     if(!previewPath){
       const quickBar=page.locator('.cp-header-info-bar');
-      await quickBar.waitFor({state:'visible'});
-      assert.match(await quickBar.textContent(),/FIDE/);
-      assert.match(await quickBar.textContent(),/IA Syrovy, Ivan/);
       if(width>860){
+        await quickBar.waitFor({state:'visible'});
+        assert.match(await quickBar.textContent(),/FIDE/);
+        assert.match(await quickBar.textContent(),/IA Syrovy, Ivan/);
         assert.ok(await quickBar.locator('a[href="https://worldrapidandblitz.fide.com/"]').isVisible());
         assert.doesNotMatch(await page.locator('.detail-round').textContent(),/\bFINAL\b/);
       }else{
+        assert.equal(await quickBar.isVisible(), false, 'Officials and contact details appear once in the mobile header');
         assert.ok(await page.locator('.cp-mobile-round-pill').isVisible());
+        const header = page.locator('.site-header');
+        assert.equal(await header.evaluate(el=>getComputedStyle(el).position), 'relative');
+        await page.evaluate(()=>window.scrollTo({top:180,behavior:'instant'}));
+        assert.ok((await header.boundingBox()).y < 0, 'Mobile site header scrolls out of the way');
+        await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
       }
       const pinBoard=page.locator('[data-cp-hub-pin-board="v1"]');
       await pinBoard.waitFor({state:'visible'});
@@ -125,6 +161,21 @@ try {
         assert.match(await information.textContent(),/IA Caliskan, Ismail/);
         assert.match(await information.textContent(),/IA Srebrnic, Ana/);
         assert.ok(await information.locator('a[href="https://worldrapidandblitz.fide.com/"]').isVisible());
+      }
+      if(!previewPath){
+        const selector = 'h3, .detail-info-list > li > span, strong > span, a, small, .cp-official-list li';
+        const card = information.locator('.detail-info-card').first();
+        const lightSurface = await card.evaluate(el=>getComputedStyle(el).backgroundColor);
+        await infoContrast(information, selector, 'Light information '+width);
+        await page.emulateMedia({colorScheme:'dark'});
+        const darkSurface = await card.evaluate(el=>getComputedStyle(el).backgroundColor);
+        assert.notEqual(darkSurface, lightSurface, 'Information follows the system appearance');
+        await infoContrast(information, selector, 'Dark information '+width);
+        await pageFits('Expanded dark information '+width);
+        await clickTab('extra:info');
+        await infoContrast(panel, '.cp-info-card h3, .cp-info-row dt, .cp-info-row dd, .cp-info-row a, .cp-arbiter-item', 'Dark Info tab '+width);
+        await tabs.first().click();
+        await page.emulateMedia({colorScheme:'light'});
       }
       await information.locator('summary').click();
     }
@@ -290,5 +341,5 @@ try {
     await pageFits('Final standings');
   }
   assert.deepEqual(errors,[]);
-  console.log('Compact detail views: responsive tabs, 228 players, 114 pairings, search, FIDE links/history, standings/tie-breaks, schedule, regulations, alphabetical list and special prizes PASS');
+  console.log((mobileWebKit?'Mobile WebKit':'Chromium')+' detail views ('+widths.join(', ')+' px): responsive tabs, 228 players, 114 pairings, search, FIDE links/history, standings/tie-breaks, schedule, regulations, alphabetical list and special prizes PASS');
 } finally { await browser.close(); }

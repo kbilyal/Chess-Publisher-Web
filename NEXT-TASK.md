@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Public tournament mobile information acceptance
+
+Complete the real iPhone Safari appearance and viewport checks from 320 to 430 px against the pending public-site candidate. Verify the public release gate for the exact candidate before deploying. Confirm the new stylesheet cache key and check the Krumovgrad detail page after deployment.
+
 ## macOS 1.3.5 (Build 21) preview (2026-12-30)
 
 Verify the live homepage and manuals against GitHub release `macos-v1.3.5-b21` (`50.1 MiB`, SHA-256 `79462b234ba820ea4fbc8fa643dae3b3b6fd3838e1bcc1046c9b666779bc1184`) after `Deploy Public Website` succeeds. Keep Sparkle distribution separate from the preview download. Protected SYNC, Worker, and `production-web` hashes remain unchanged.
