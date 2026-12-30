@@ -17,7 +17,7 @@ try {
 
   await page.goto(origin);
   const macDownload = page.getByRole('link', { name: 'Download for macOS' });
-  assert.match(await macDownload.getAttribute('href'), /ChessPublisher-macOS-1\.3\.2-18\.dmg$/);
+  assert.match(await macDownload.getAttribute('href'), /ChessPublisher-macOS-1\.3\.3-19\.dmg$/);
   assert.ok(await macDownload.isVisible());
   assert.equal(await page.locator('.cp-hero-secondary').getAttribute('href'), '/app/');
   assert.equal(await page.locator('.cp-hero-secondary').textContent(), 'Chess-Publisher for Web');
