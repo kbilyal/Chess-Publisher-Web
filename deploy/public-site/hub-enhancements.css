@@ -788,7 +788,7 @@
   padding: 0;
 }
 .tournament-detail .detail-header.cp-header-v2 .detail-meta-grid span {
-  color: #64748b;
+  color: var(--cp-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0;
@@ -825,7 +825,7 @@
   line-height: 1.35;
 }
 .tournament-detail .cp-qi-item > span {
-  color: #64748b;
+  color: var(--cp-muted);
   font-size: 12px;
   font-weight: 600;
   flex: 0 0 auto;
