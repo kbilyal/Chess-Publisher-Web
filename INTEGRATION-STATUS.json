@@ -1,4 +1,5 @@
 {
+  "publicHubIconPalette": "CSS-only restrained navy/gold and pale-blue accents. Lint/build, existing Hub regressions, live baseline comparison and all three Freeze Guard checks PASS; PR browser validation and live deployment pending. No client, data, status logic or integration gate changes.",
   "publicationAccuracyFollowup": "Current deployed header preserved. Live read-only full World Rapid and empty-pairings Kardzhali fixture checks, deterministic two-baseline materialization, header/enhancement/calendar/schedule regressions, lint, Desktop/Web public snapshot parity and SYNC Freeze Guard PASS. Candidate full build/PR browser validation and live deployment pending; no integration gate closed.",
   "sharedPublishingPlayerHomepage": "Local pinned-workspace full Chromium smoke, mobile detail and homepage checks, actual public read-only snapshot, protected regressions and Freeze Guard passed. CI and live verification pending. No real Google or live mutation; no authorization/engine/Worker code changes.",
   "project": "Chess-Publisher-Web",

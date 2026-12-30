@@ -1,5 +1,10 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Public Hub icon-palette accents (2026-12-30)
+
+Run the existing PR browser/Workspace gates, then verify the cache-versioned CSS and the unchanged scripts on live desktop/mobile directory and detail views. Roll back by restoring the prior verified CSS/cache key if needed. No native release or tournament-data mutation is required.
+
+
 ## Publication accuracy follow-up (2026-12-30)
 
 Validate the public-only follow-up on an isolated PR and merge only after the required CI checks pass. Confirm the new cache-versioned scripts after deployment and verify the full World Rapid (13/13) and historical Kardzhali (0/7 actual published) read-only pages. Browser regressions include no published rounds, incomplete results, complete standings, mobile and desktop. Keep the existing design, macOS distribution and shared publishing data untouched. Real Web/macOS disposable publishing and physical Safari validation remain separate acceptance work; do not modify real tournament records to test display.

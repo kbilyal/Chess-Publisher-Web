@@ -1077,3 +1077,32 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* hub-brand-accents-v1 — native icon navy/gold, existing Web blue links.
+   Only surfaces and selected navigation; lifecycle, results and notices keep their semantic colours. */
+#directoryView,
+.tournament-detail {
+  --cp-hub-brand-navy: #253b5b;
+  --cp-hub-brand-gold: #d7b568;
+}
+.tournament-detail .detail-header.cp-header-v2 {
+  background: linear-gradient(115deg, #f3f7fc 0%, #fff 54%);
+  box-shadow: inset 0 2px 0 var(--cp-hub-brand-gold), 0 2px 10px rgba(15, 31, 54, 0.04);
+}
+#directoryView .cp-directory-head {
+  color: var(--cp-hub-brand-navy);
+  background: #edf3fa;
+}
+#directoryView .filter-pill.active,
+.tournament-detail .detail-tab.active {
+  background: var(--cp-hub-brand-navy);
+  color: #fff;
+  box-shadow: inset 0 -2px 0 var(--cp-hub-brand-gold);
+}
+#directoryView .filter-pill.active {
+  border-color: var(--cp-hub-brand-navy);
+}
+.tournament-detail .detail-tab.active .tab-count {
+  background: #dce8f7;
+  color: var(--cp-hub-brand-navy);
+}

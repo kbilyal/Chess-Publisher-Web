@@ -30,7 +30,7 @@ jobs:
           html_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$html_file" 'https://chess-publisher.org/tournaments.html?verify_calendar=2' || true)"
           css_file="$(mktemp)"
           js_file="$(mktemp)"
-          css_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$css_file" 'https://chess-publisher.org/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b' || true)"
+          css_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$css_file" 'https://chess-publisher.org/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1' || true)"
           js_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$js_file" 'https://chess-publisher.org/hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3' || true)"
           if [[ "$http" == "200" && "$html_http" == "200" && "$css_http" == "200" && "$js_http" == "200" ]] \
             && grep -q 'tournaments.js?v=20261229-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3' "$html_file" \
@@ -38,10 +38,11 @@ jobs:
             && grep -q 'hub-compact-detail-v1' "$file" \
             && grep -q 'hub-player-performance-v1' "$file" \
             && grep -q 'hub-publication-accuracy-v3' "$file" \
-            && grep -q 'hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b' "$html_file" \
+            && grep -q 'hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1' "$html_file" \
             && grep -q 'hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3' "$html_file" \
             && grep -q 'hub-compact-detail-v1' "$css_file" \
             && grep -q 'hub-player-performance-v1' "$css_file" \
+            && grep -q 'hub-brand-accents-v1' "$css_file" \
             && grep -q 'cp-compact-mobile' "$js_file" \
             && ! grep -qiE 'Open Web Portal|Download for macOS' "$html_file" \
             && grep -q 'hub-calendar-status-v3' "$file" && grep -q 'map(hubApplyCalendarStatus)' "$file" \
