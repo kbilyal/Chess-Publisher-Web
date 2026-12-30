@@ -55,6 +55,16 @@ try {
     assert.equal(filterStyle.color,'rgb(255, 255, 255)');
     assert.match(filterStyle.shadow,/rgb\(215, 181, 104\)/);
     assert.equal(await rows.first().locator('.cp-directory-status').evaluate(el=>getComputedStyle(el).color),'rgb(86, 101, 120)','Ended keeps its existing lifecycle colour');
+    const stateColours=await rows.locator('.cp-directory-status').evaluateAll(nodes=>nodes.slice(0,3).map(n=>getComputedStyle(n).color));
+    assert.deepEqual(stateColours,['rgb(86, 101, 120)','rgb(24, 91, 164)','rgb(17, 115, 64)'],'Semantic status colours remain unchanged');
+    if(width<=860){
+      const controls=await page.locator('#directoryView .filter-pill').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height,right:r.right};}));
+      assert.ok(controls.every(c=>c.h>=44&&c.w>=44&&c.right<=width), 'Status filters have comfortable touch targets: '+JSON.stringify(controls));
+      assert.equal(await page.locator('#tournamentSearch').evaluate(e=>getComputedStyle(e).fontSize),'16px','Search must not trigger iOS input zoom');
+      assert.equal(await page.locator('#federationSelect').evaluate(e=>getComputedStyle(e).fontSize),'16px');
+      if(width<=760)assert.equal(await page.locator('#directoryView .filter-pills').evaluate(el=>getComputedStyle(el).display),'grid');
+    }
+
 
     assert.equal(await page.locator('[data-filter=completed]').textContent(),'Ended');
     assert.equal(await rows.nth(1).locator('.cp-directory-status').textContent(),'Upcoming');
@@ -76,6 +86,9 @@ try {
   }
 
   await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await rows.first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s','Respect reduced motion');
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('#tournamentSearch').fill('Istanbul');
   assert.equal(await rows.count(),1);
   assert.match(await rows.first().textContent(),/World Rapid Open/);

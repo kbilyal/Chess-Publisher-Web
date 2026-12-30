@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Public Hub scanability and touch refinement (2026-12-30)
+
+CSS-only follow-up on main `8c9541b9` (prior palette release PR #194, production and independent Hub verification PASS). Web Full remains `f7206796`. Replace saturated whole-row status fills with calm white/near-white surfaces, keeping the existing status badge and leading edge colours; live and upcoming retain very light semantic tints. Use the existing icon navy/gold for selected rounds and tabs, pale table headings, visible keyboard focus and short pointer feedback that respects reduced-motion preference. On phones, use a balanced full-width filter bar and wrapping full-width tab rows, 44px status/round/tab/refresh/share/close targets and 16px search/select text. Keep compact results, existing semantics, information, navigation and scripts byte-identical. No gamification, trackers, notifications, or forced engagement patterns.
+
+Exact previous live CSS and JS checked; all three existing SYNC Freeze Guard checks rerun using the exact main blobs in isolated temporary storage, Hub enhancement/header/schedule/calendar tests PASS (16 calendar assertions); source smokes parse. Local dependency/cache reads timed out; clean CI lint/build and all responsive browser regressions remain mandatory before merge. Existing integration gates and native macOS/organizer functionality unchanged.
+
 ## Public Hub icon-palette accents (2026-12-30)
 
 CSS-only cosmetic follow-up to the verified publication-accuracy release. Derive a restrained navy/gold palette from the Apple Silicon icon and retain the Web's existing blue links. Add a light blue-white header tint and fine gold inset, a muted directory heading surface, and navy selected filters/tabs with a gold underline. Existing lifecycle/result colours, Pin Board treatment, content, layout, responsive rules, public data, publishing clients, pairing and SYNC remain untouched. Selected white text on navy has 11.32:1 contrast; the active count and directory heading have 9.12:1 and 10.13:1 contrast respectively.

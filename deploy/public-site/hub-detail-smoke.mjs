@@ -81,6 +81,20 @@ try {
     assert.equal(activeStyle.background,'rgb(37, 59, 91)');
     assert.equal(activeStyle.color,'rgb(255, 255, 255)');
     assert.match(activeStyle.shadow,/rgb\(215, 181, 104\)/);
+    if(width<=860){
+      const nav=await page.locator('.detail-tabs').evaluate(el=>{
+        const rect=el.getBoundingClientRect();
+        const buttons=[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length);
+        const sizes=buttons.map(b=>{const r=b.getBoundingClientRect();return {w:r.width,h:r.height,left:r.left,right:r.right,top:r.top};});
+        const last=sizes.filter(s=>Math.abs(s.top-sizes.at(-1).top)<1);
+        return {sizes,lastRight:Math.max(...last.map(s=>s.right)),edge:rect.right};
+      });
+      assert.ok(nav.sizes.every(s=>s.w>=44&&s.h>=44),'All views are touch-friendly: '+JSON.stringify(nav));
+      assert.ok(Math.abs(nav.lastRight-nav.edge)<2,'Final tab row uses full available width');
+      const actions=await page.locator('.detail-toolbar .detail-action').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height];}));
+      assert.ok(actions.every(([w,h])=>w>=44&&h>=44),'Refresh/share touch targets are 44px');
+    }
+
 
     if(!previewPath){
       const quickBar=page.locator('.cp-header-info-bar');
@@ -113,6 +127,11 @@ try {
         assert.ok(await information.locator('a[href="https://worldrapidandblitz.fide.com/"]').isVisible());
       }
       await information.locator('summary').click();
+    }
+    if(width===390){
+      await page.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await activeTab.evaluate(e=>getComputedStyle(e).transitionDuration),'0s','Respect reduced motion');
+      await page.emulateMedia({reducedMotion:'no-preference'});
     }
     if(width<=860){
       const header=await page.locator('.detail-header').boundingBox();
@@ -151,10 +170,23 @@ try {
       }
       await history.first().getByRole('button',{name:/Zeynep Demir/}).click();
       assert.match(await page.locator('#playerModalTitle').textContent(),/Zeynep Demir/);
+      if(width<=760){
+        const close=await modal.locator('.player-modal-close').boundingBox();
+        assert.ok(close.width>=44&&close.height>=44,'Player history close has a 44px target');
+      }
       await page.locator('.player-modal-close').click();
     }
     await clickTab('pairings');
     await pageFits('Pairings '+width);
+    const selectedRound=panel.locator('.round-pill.active');
+    if(await selectedRound.count()){
+      assert.equal(await selectedRound.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(37, 59, 91)','Use consistent brand feedback for selected round');
+      if(width<=860){
+        const rounds=await panel.locator('.round-pill').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height];}));
+        assert.ok(rounds.every(([w,h])=>w>=44&&h>=44),'Round selectors have 44px touch targets');
+      }
+    }
+
     const round=String(data.currentRound||1);
     assert.equal(await visible('#pairings [data-search-row]').count(),data.pairings[round].length);
     if(width<=860){

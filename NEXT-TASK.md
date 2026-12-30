@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Public Hub scanability and touch refinement (2026-12-30)
+
+Require the existing clean PR Cloud and website gates, including the added semantic colour, 44px target, balanced navigation, no-overflow and reduced-motion checks across the existing responsive viewport set. Verify production CSS/cache version and script identity, and visually inspect the live directory/detail at phone and desktop sizes. If the redesign obscures information or causes overlap, fix or restore the previous CSS only. Native macOS and all authoritative publication logic are unchanged.
+
 ## Public Hub icon-palette accents (2026-12-30)
 
 Run the existing PR browser/Workspace gates, then verify the cache-versioned CSS and the unchanged scripts on live desktop/mobile directory and detail views. Roll back by restoring the prior verified CSS/cache key if needed. No native release or tournament-data mutation is required.
