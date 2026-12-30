@@ -1,5 +1,11 @@
 # Chess-Publisher Web — Project State
 
+## Public tournament mobile information
+
+The shared public tournament page lists officials and contact details once in the mobile header, inside the collapsed Tournament information disclosure. Semantic foreground and surface pairs give the Organizer and Chief arbiter values 15.81:1 in light appearance and 13.78:1 in dark appearance. The contrast audit also covered schedule and pairing labels, standings tie-breaks, search placeholders, attachments, footer metadata and mobile tab state changes. Mobile site navigation scrolls with the page and long values can wrap. The desktop layout, tournament data and publication behavior are preserved.
+
+The Chromium directory and detail regressions passed, and all 15 available public tournament snapshots passed the 320 px overflow and information visibility checks in both appearances. Playwright WebKit with iPhone settings passed at 320, 375, 390, 414 and 430 px in both appearances. Real iPhone Safari acceptance and the production release gate remain open.
+
 ## macOS 1.3.5 (Build 21) preview (2026-12-30)
 
 The homepage, manuals, and deployment checks now reference the ad-hoc signed Apple Silicon preview `macos-v1.3.5-b21` (`52,573,937` bytes / `50.1 MiB`, SHA-256 `79462b234ba820ea4fbc8fa643dae3b3b6fd3838e1bcc1046c9b666779bc1184`), covering the grouped arbiter-workflow sidebar (`PREPARATION`, `TOURNAMENT`, `OUTPUT`), Cloud Tournaments under the `File` menu (`⇧⌘O`), Organizer Account moved to native `Settings → Account` (`⌘,`), sidebar selection persistence across restarts, aligned `View` shortcuts (`⌘1`–`⌘0`), synchronized manuals, and FIDE C.07 tie-break edge-case, Gacrux ruleset parity, and printed rank alignment fixes. Sparkle distribution remains separate from this preview download.
