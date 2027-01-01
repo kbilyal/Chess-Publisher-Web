@@ -59,3 +59,28 @@ requireText(bridge, 'link.href = `/web/mobile-app-v7.css${query}`', 'Cache-buste
 requireText(bridge, 'script.src = `/web/mobile-app-v7.js${query}`', 'Cache-busted Mobile App v7 JS loading is missing.');
 
 console.log('PASS Mobile App v7 presentation contract: five-slot app navigation, More sheet, disabled-state feedback, dialog text cleanup, DGT excluded, protected logic untouched.');
+
+
+// Mobile ergonomics: keep these guards in the presentation layer.
+requireText(css, '@media screen and (max-width: 768px)', 'New touch rules must not affect print or desktop.');
+requireText(css, 'min-width: 44px !important', 'Header commands need a usable touch target.');
+requireText(css, 'env(safe-area-inset-left)', 'Landscape notch clearance is missing.');
+requireText(css, '.cp-mobile-nav-item:focus-visible', 'Keyboard focus must remain visible.');
+requireText(css, '.cp-mobile-more-item[hidden]', 'Unavailable menu items must remain hidden.');
+requireText(js, 'backdrop.tabIndex = -1', 'Invisible backdrop must not enter the tab order.');
+requireText(js, 'sheet.inert = true', 'Closed More sheet must not receive focus.');
+requireText(js, 'sheet.inert = false', 'Open More sheet must support keyboard navigation.');
+requireText(js, 'button.hidden = !tab', 'Absent legacy sections must not be offered.');
+
+
+// Mobile registration, existing result selection and visual viewport.
+requireText(css, '#registration .registration-lists', 'Mobile registration needs a dedicated stacked layout.');
+requireText(css, '.cp-mobile-fide-add', 'FIDE rows need a phone-sized explicit add action.');
+requireText(css, '#pairings .result-main-grid button', 'Game result actions need large targets.');
+requireText(css, 'z-index: 2147483010 !important', 'Application modals must cover phone navigation.');
+requireText(css, 'var(--cpm-visible-height, 100dvh)', 'Keyboard-adjusted viewport height is missing.');
+requireText(js, 'row.dispatchEvent(new MouseEvent', 'Mobile add must invoke the existing rating dialog handler.');
+requireText(js, 'new MutationObserver(enhanceFideRows)', 'Dynamically refreshed FIDE results need add actions.');
+requireText(js, 'Back to boards', 'Arbiters need a return shortcut from the result panel.');
+requireText(js, 'window.visualViewport', 'Keyboard handling must be based on the visible viewport.');
+requireText(js, 'Math.abs(viewport.scale - 1)', 'Pinch zoom must not be mistaken for a keyboard.');
