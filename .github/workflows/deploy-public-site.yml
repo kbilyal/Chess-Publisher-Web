@@ -40,6 +40,40 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
 
+      - name: Read-only production hosting binding check
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          token = os.environ.get('CF_API_TOKEN', '')
+          account = os.environ.get('CF_ACCOUNT_ID', '')
+          if not token or not account:
+              print('Hosting binding check: credentials unavailable')
+              raise SystemExit(0)
+          def fetch(path):
+              request = urllib.request.Request('https://api.cloudflare.com/client/v4/' + path,
+                  headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'})
+              try:
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      data = json.load(response)
+                  return data.get('result', []) if data.get('success') else []
+              except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError):
+                  return []
+          domains = fetch(f'accounts/{account}/workers/domains')
+          matching = [d for d in domains if d.get('hostname') == 'chess-publisher.org']
+          if matching:
+              print('Custom domain worker:', [(d.get('hostname'), d.get('service'), d.get('environment')) for d in matching])
+          zones = fetch('zones?name=chess-publisher.org')
+          routes = []
+          for zone in zones:
+              routes += fetch(f"zones/{zone['id']}/workers/routes")
+          if routes:
+              print('Worker routes:', [(r.get('pattern'), r.get('script')) for r in routes if 'chess-publisher.org' in r.get('pattern','')])
+          if not matching and not routes:
+              print('Hosting binding check: no readable bindings (live smoke still required)')
+          PY
+
       - name: Materialize current production site
         shell: bash
         run: |
