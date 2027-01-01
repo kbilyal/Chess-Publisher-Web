@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Team Tournament Hub schema
+
+The team Hub candidate adds authenticated team allocation, team snapshot validation and a public team results page. It uses the existing Organizer ownership boundary and optimistic publication revisions. A team UUID is bound to the owning account and the same Hub ID on retries. Team snapshots publish rosters, released boards, signed MP and GP, and standings. The bundled Worker test exercises anonymous and cross-owner rejection, mismatched event IDs, private-field rejection, revision conflicts and escaped HTML. Production deployment requires the existing exact Worker and binding verification.
+
 ## macOS 1.3.6 (Build 24) preview (2027-01-01)
 
 The homepage download button, linked manuals and deployment checks target macos-v1.3.6-b24. The ad-hoc signed, unnotarized Apple Silicon DMG is 52,614,357 bytes (50.2 MiB), SHA-256 06aaff972f64734bda9bc1ded79954b0fb898f0ec65776c117ab96a32ff86608. Build 24 adds FIDE ID, sex and birth date to player entry, lists the host federation first and adds the Best Local Player prize. Sparkle and all pairing, tie-break and TRF behavior remain unchanged.

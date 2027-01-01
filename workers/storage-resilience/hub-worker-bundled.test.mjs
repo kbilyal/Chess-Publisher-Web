@@ -14,7 +14,23 @@ function createBundledTestHarness() {
     CREATE TABLE users (id TEXT PRIMARY KEY, google_sub TEXT UNIQUE, email TEXT, name TEXT, avatar_url TEXT, organizer_id TEXT, created_at TEXT NOT NULL);
     CREATE TABLE organizer_credentials (id TEXT PRIMARY KEY, organizer_id TEXT NOT NULL, token_prefix TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, label TEXT NOT NULL, created_at TEXT NOT NULL, last_used_at TEXT, revoked_at TEXT);
     CREATE TABLE participant_access_tokens (id TEXT PRIMARY KEY, token_hash TEXT);
-    CREATE TABLE tournaments (id TEXT PRIMARY KEY, owner_id TEXT, user_id TEXT, public_slug TEXT, is_public INTEGER, deleted_at TEXT, current_revision INTEGER, updated_at TEXT);
+    CREATE TABLE tournaments (
+      id TEXT PRIMARY KEY, owner_id TEXT, user_id TEXT, public_slug TEXT UNIQUE, is_public INTEGER,
+      deleted_at TEXT, current_revision INTEGER, updated_at TEXT, name TEXT, status TEXT, format TEXT,
+      pairing_system TEXT, time_control TEXT, rating_type TEXT, fide_rated INTEGER, federation TEXT, city TEXT,
+      start_at TEXT, end_at TEXT, rounds_declared INTEGER, latest_round INTEGER, player_count INTEGER,
+      current_checksum TEXT, current_object_key TEXT, snapshot_schema_version TEXT, manage_key_hash TEXT,
+      created_at TEXT, published_at TEXT, purge_after TEXT, deleted_prev_is_public INTEGER, local_key TEXT
+    );
+    CREATE TABLE tournament_audit (
+      tournament_id TEXT, action TEXT, revision INTEGER, client_version TEXT,
+      details_json TEXT, created_at TEXT, organizer_id TEXT
+    );
+    CREATE TABLE publish_revisions (
+      tournament_id TEXT, revision INTEGER, checksum TEXT, object_key TEXT,
+      snapshot_schema_version TEXT, client_version TEXT, bytes INTEGER, created_at TEXT,
+      PRIMARY KEY (tournament_id, revision)
+    );
   `);
   const db = {
     prepare(sql) {
@@ -214,4 +230,73 @@ test('bundled hub-worker preserves protected markers, auth boundaries, condition
     method: 'POST', headers: { 'X-Beta-Key': 'admin-key' }
   }), h.env)).json();
   assert.equal(repairRes.repaired, 1);
+});
+
+test('team Hub uses authenticated idempotent allocation, revision checks and public team rendering', async t => {
+  resetStorageCaches();
+  const h = createBundledTestHarness();
+  const nativeFetch = globalThis.fetch;
+  globalThis.fetch = h.mockFetch;
+  t.after(() => { globalThis.fetch = nativeFetch; h.sqlite.close(); });
+  const call = (path, method = 'GET', body, revision = undefined, token = h.token) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    if (revision !== undefined) headers['X-Expected-Revision'] = String(revision);
+    return worker.fetch(new Request('https://api.chess-publisher.org' + path, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+    }), h.env);
+  };
+  const id = n => '00000000-0000-0000-0000-' + String(n).padStart(12, '0');
+  const ownerPath = '/api/v1/organizer/team-tournaments';
+  const create = { localKey: 'team-' + id(1), name: 'Team <Test>', roundsDeclared: 1 };
+  assert.equal((await (await call('/api/v1/team-capabilities')).json()).snapshotSchema, 'team-1.0');
+  assert.equal((await call(ownerPath, 'POST', create, undefined, '')).status, 401);
+  const created = await call(ownerPath, 'POST', create);
+  assert.equal(created.status, 201);
+  const { tournament } = await created.json();
+  const repeated = await call(ownerPath, 'POST', create);
+  assert.equal(repeated.status, 200);
+  assert.equal((await repeated.json()).tournament.id, tournament.id);
+  const team = {
+    schemaVersion: 'team-1.0', localEventID: id(1), name: 'Team <Test>',
+    start: '2027-01-01T10:00:00Z', timeZone: 'UTC', format: { roundRobin: { cycles: 1 } },
+    boardCount: 1, roundCount: 1, rankingRound: 1, primary: 'matchPoints',
+    teams: [2, 3].map((n, index) => ({ id: id(n), number: index + 1, name: 'Team ' + n, federation: 'BUL',
+      roster: [{ id: id(n + 10), name: 'Player <' + n + '>', federation: 'BUL' }] })),
+    rounds: [{ number: 1, closed: true, unpaired: [], matches: [{
+      fixture: { id: id(20), first: id(2), second: id(3), firstColour: 'white', table: 1 },
+      score: { first: { matchPoints: 2, gameHalves: 2 }, second: { matchPoints: 0, gameHalves: 0 } },
+      boards: [{ number: 1, white: { id: id(12), name: 'Player <2>', federation: 'BUL' },
+        black: { id: id(13), name: 'Player <3>', federation: 'BUL' }, result: 'whiteWin' }]
+    }] }],
+    standings: [2, 3].map((n, index) => ({ teamID: id(n), rank: index + 1, tied: false,
+      points: { matchPoints: index === 0 ? 2 : 0, gameHalves: index === 0 ? 2 : 0 }, tieBreakValues: [] }))
+  };
+  const snapshot = { schemaVersion: 'team-1.0', client: { product: 'Chess-Publisher', version: 'test' },
+    publication: { hubTournamentId: tournament.id, publicSlug: tournament.publicSlug }, team };
+  const path = '/api/v1/organizer/tournaments/' + tournament.id + '/snapshot';
+  assert.equal((await call(path, 'PUT', snapshot, 0, '')).status, 401);
+  const otherToken = 'cp_org_bundled_team_other_0000000';
+  h.sqlite.prepare('INSERT INTO organizers (id, display_name, created_at) VALUES (?, ?, ?)')
+    .run('org-2', 'Other organizer', team.start);
+  h.sqlite.prepare('INSERT INTO organizer_credentials (id, organizer_id, token_prefix, token_hash, label, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run('cred-2', 'org-2', otherToken.slice(0, 14), sha256(otherToken), 'Other', team.start);
+  assert.equal((await call(path, 'PUT', snapshot, 0, otherToken)).status, 403);
+  assert.equal((await call(path, 'PUT', { ...snapshot, team: { ...team, localEventID: id(99) } }, 0)).status, 409);
+  assert.equal((await call(path, 'PUT', { ...snapshot, team: { ...team, privateNotes: 'private' } }, 0)).status, 400);
+  const published = await call(path, 'PUT', snapshot, 0);
+  assert.equal(published.status, 200, await published.clone().text());
+  assert.equal((await published.json()).revision, 1);
+  assert.equal((await call(path, 'PUT', snapshot, 0)).status, 409);
+  const api = '/api/v1/public/tournaments/' + tournament.publicSlug;
+  const visible = await (await call(api, 'GET', undefined, undefined, '')).json();
+  assert.equal(visible.revision, 1);
+  assert.deepEqual(visible.team, team);
+  const page = await call(visible.teamPageUrl, 'GET', undefined, undefined, '');
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('Content-Type'), /text\/html/);
+  const html = await page.text();
+  assert.match(html, /Team &lt;Test&gt;/);
+  assert.match(html, /Player &lt;2&gt;/);
+  assert.doesNotMatch(html, /Player <2>/);
 });
