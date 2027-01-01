@@ -8,8 +8,50 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 commit=a12084883fa8bd84f09a678e53f288cf780060fa
 
+# Resolve the authoritative legacy repository by immutable GitHub ID. The
+# public release repository may reuse the former name after the migration.
+legacy_repo="${CP_LEGACY_DESKTOP_REPO:-}"
+if [[ -n "${LEGACY_DESKTOP_READ_TOKEN:-}" ]]; then
+  legacy_repo="$(python3 - <<'PY'
+import os, json, urllib.request
+request = urllib.request.Request(
+    'https://api.github.com/repositories/1341167147',
+    headers={'Authorization': 'Bearer ' + os.environ['LEGACY_DESKTOP_READ_TOKEN'],
+             'Accept': 'application/vnd.github+json'})
+with urllib.request.urlopen(request, timeout=30) as response:
+    data = json.load(response)
+assert data['id'] == 1341167147
+assert data['full_name'] in ('kbilyal/ChessPublisher', 'kbilyal/ChessPublisher-Legacy')
+print(data['full_name'])
+PY
+)"
+  cat > "$work/github-askpass" <<'SH'
+#!/usr/bin/env bash
+case "$1" in
+  *Username*) printf '%s\n' x-access-token ;;
+  *Password*) printf '%s\n' "$LEGACY_DESKTOP_READ_TOKEN" ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod 700 "$work/github-askpass"
+  export GIT_ASKPASS="$work/github-askpass" GIT_TERMINAL_PROMPT=0
+fi
+if [[ -z "$legacy_repo" ]]; then
+  echo 'Set LEGACY_DESKTOP_READ_TOKEN or CP_LEGACY_DESKTOP_REPO with local Git credentials to build from the private pinned desktop source.' >&2
+  exit 1
+fi
+case "$legacy_repo" in
+  kbilyal/ChessPublisher|kbilyal/ChessPublisher-Legacy) ;;
+  *) echo 'Unexpected legacy source repository' >&2; exit 1 ;;
+esac
+
 git init -q "$work"
-git -C "$work" fetch -q --depth 1 https://github.com/kbilyal/ChessPublisher.git "$commit"
+if [[ -n "${LEGACY_DESKTOP_READ_TOKEN:-}" ]]; then
+  git -C "$work" -c credential.helper= -c http.followRedirects=false fetch -q --depth 1 "https://github.com/$legacy_repo.git" "$commit"
+  unset LEGACY_DESKTOP_READ_TOKEN GIT_ASKPASS GIT_TERMINAL_PROMPT
+else
+  git -C "$work" fetch -q --depth 1 "https://github.com/$legacy_repo.git" "$commit"
+fi
 git -C "$work" checkout -q --detach FETCH_HEAD
 test "$(git -C "$work" rev-parse HEAD)" = "$commit"
 
