@@ -197,6 +197,7 @@ jobs:
       - name: Build and test the desktop web workspace
         shell: bash
         env:
+          LEGACY_DESKTOP_READ_TOKEN: ${{ secrets.LEGACY_DESKTOP_READ_TOKEN }}
           CP_AUDIT_SCREENSHOT_DIR: ${{ github.event_name == 'pull_request' && format('{0}/registration-visual-review', runner.temp) || '' }}
         run: |
           set -euo pipefail
@@ -228,7 +229,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Show only stable 1.06.00 downloads
+      - name: Retire legacy Windows distribution links
         shell: bash
         run: python deploy/public-site/stable-downloads-only.py site
 
@@ -339,7 +340,7 @@ jobs:
             hub_css="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1" || true)"
             hub_ext="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3" || true)"
             if ! grep -q 'pre-fide-r12.js' <<<"$home" \
-              && grep -q '/releases/download/v1.06.00/' <<<"$home" \
+              && ! grep -q '/releases/download/v1.06.00/' <<<"$home" \
               && grep -q 'data-site-build="macos-first"' <<<"$home" \
               && grep -q '/site-auth.js' <<<"$home" \
               && grep -q '/site-auth.css' <<<"$home" \
@@ -350,7 +351,7 @@ jobs:
               && grep -q 'href="/tournaments"' <<<"$home" \
               && grep -q 'mailto:contact@chess-publisher.org' <<<"$home" \
               && grep -q 'Chess-Publisher for Web' <<<"$home" \
-              && grep -q 'macOS, Web, Hub, and Windows' <<<"$home" \
+              && grep -q 'macOS, Web, and Tournament Hub' <<<"$home" \
               && ! grep -qi 'Web Portal' <<<"$home" \
               && grep -q 'mailto:contact@chess-publisher.org' <<<"$contact" \
               && grep -q 'Chess-Publisher for Web' <<<"$contact" \
@@ -399,7 +400,7 @@ jobs:
             sleep 5
           done
           test "$ok" -eq 1
-          echo 'PUBLIC WEBSITE + STABLE 1.06.00 + HUB LIVE GATE: PASS'
+          echo 'PUBLIC WEBSITE + MACOS RELEASE + HUB LIVE GATE: PASS'
 
       - name: Verify live desktop web workspace
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cf.outputs.configured == 'true'
