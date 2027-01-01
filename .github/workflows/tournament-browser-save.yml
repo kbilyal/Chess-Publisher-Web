@@ -25,6 +25,8 @@ jobs:
       - name: Verify storage outage backoff
         run: node --test tests/ui/web-storage-outage-backoff.test.mjs
       - name: Build exact workspace
+        env:
+          LEGACY_DESKTOP_READ_TOKEN: ${{ secrets.LEGACY_DESKTOP_READ_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
