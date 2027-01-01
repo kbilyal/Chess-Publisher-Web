@@ -33,7 +33,7 @@ assert "/app/" in hrefs and "/tournaments" in hrefs and "/contact" in hrefs
 assert "/user-manual.html" in hrefs and "/macos-user-manual.html" in hrefs
 assert "macos-first" in home.values("html", "data-site-build")
 assert home.values("h1", "id") == ["mac-title"]
-assert "macOS, Web, Hub, and Windows" in home.html
+assert "macOS, Web, and Tournament Hub" in home.html
 assert "Chess-Publisher for Web" in home.html
 assert "Hub &amp; Chess-Results" in manual.html and "Publish to Hub" in manual.html
 assert "Run the tournament." in home.html and "Share every result." in home.html
@@ -49,7 +49,7 @@ for page_name, page_obj in (
     assert "web portal" not in page_obj.html.lower(), f"Unexpected 'Web Portal' in {page_name}"
     assert "__CF$cv$params" not in page_obj.html, f"Stale Cloudflare challenge script in {page_name}"
 assert [url for url in hrefs if url.endswith(".dmg")] == [
-    "https://github.com/kbilyal/ChessPublisher/releases/download/"
+    "https://github.com/kbilyal/ChessPublisher-Releases/releases/download/"
     "macos-v1.3.6-b24/ChessPublisher-macOS-1.3.6-24.dmg"
 ]
 assert "Apple Silicon" in home.html and "macOS 26 or later" in home.html
@@ -58,18 +58,21 @@ assert any(url.endswith("24-SHA256.txt") for url in hrefs)
 assert "06aaff972f64734bda9bc1ded79954b0fb898f0ec65776c117ab96a32ff86608" in macos_manual.html
 assert "1.3.6 (Build 24)" in manual.html and "1.3.6 (Build 24)" in macos_manual.html
 for asset in (".dmg", "-SHA256.txt"):
-    url = "https://github.com/kbilyal/ChessPublisher/releases/download/macos-v1.3.6-b24/ChessPublisher-macOS-1.3.6-24" + asset
+    url = "https://github.com/kbilyal/ChessPublisher-Releases/releases/download/macos-v1.3.6-b24/ChessPublisher-macOS-1.3.6-24" + asset
     assert url in hrefs and url in macos_manual.values("a", "href")
-assert "https://github.com/kbilyal/ChessPublisher/releases/tag/macos-v1.3.6-b24" in hrefs
+assert "https://github.com/kbilyal/ChessPublisher-Releases/releases/tag/macos-v1.3.6-b24" in hrefs
 for page in (home, macos_manual):
     assert "50.2 MiB" in page.html
     assert "macos-v1.3.5-b21" not in page.html
 ids = Counter(attrs["id"] for _, attrs in home.tags if "id" in attrs)
 assert all(count == 1 for count in ids.values())
 assert all(url[1:] in ids for url in hrefs if url.startswith("#"))
-assert {"macos", "chesspublisher-macos", "chesspublisher-web", "installerDownload", "portableDownload",
-        "checksumDownload", "releaseNotesContent", "lightbox", "club-affiliation"} <= ids.keys()
-assert len(home.values("button", "data-lightbox-src")) == 4
+assert {"macos", "chesspublisher-macos", "chesspublisher-web", "download",
+        "releaseNotesContent", "club-affiliation"} <= ids.keys()
+assert not home.values("button", "data-lightbox-src")
+assert not any("/releases/download/v1.06.00/" in url for url in hrefs)
+assert "https://github.com/kbilyal/ChessPublisher-Releases/issues/1" in hrefs
+assert "Windows downloads" not in home.html and "Windows screenshots" not in home.html
 assert "mailto:" + CONTACT_EMAIL in hrefs
 assert "/app/" in contact.values("a", "href")
 assert "Sign in to ChessPublisher" in contact.html

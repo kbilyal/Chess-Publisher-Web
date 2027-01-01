@@ -267,8 +267,10 @@ async function setup(players, rounds, accelerated) {
     const t = getCurrentTournament();
     t.settings.tournamentFormat = 'Individual Swiss';
     t.settings.tournamentType = 'test';
-    t.settings.startDate = '2026-03-01';
-    t.settings.endDate = '2026-03-01';
+    // Keep the 2026 fixture in both model and datetime-local controls.
+    // Otherwise an IndexedDB/UI round-robin restore can pick up today's year.
+    t.settings.startDate = '2026-03-01T10:00';
+    t.settings.endDate = '2026-03-01T18:00';
     t.settings.pairingSystem = accelerated ? 'FIDE Dutch System - Baku Acceleration' : 'FIDE Dutch System';
     t.settings.rounds = String(rounds);
     t.regulations.tieBreaks = [];
@@ -279,6 +281,8 @@ async function setup(players, rounds, accelerated) {
     setVal('tournamentFormat', t.settings.tournamentFormat);
     setVal('pairingSystem', t.settings.pairingSystem);
     setVal('rounds', String(rounds));
+    setVal('startDate', t.settings.startDate);
+    setVal('endDate', t.settings.endDate);
   }, { players, rounds, accelerated });
 }
 
@@ -575,6 +579,8 @@ async function simulateRoundRobin20() {
     t.settings.tournamentFormat = 'Individual Round Robin';
     t.settings.roundRobinCycles = 1;
     setVal('tournamentFormat', t.settings.tournamentFormat);
+    setVal('startDate', t.settings.startDate);
+    setVal('endDate', t.settings.endDate);
     const {schedule} = buildCompleteBergerScheduleForRows(tournamentState().rows, 1, 'w');
     return Object.values(schedule).map(boards => boards.map(b => [
       Number(b.whiteKey.split('-').at(-1)), Number(b.blackKey.split('-').at(-1)), '-'

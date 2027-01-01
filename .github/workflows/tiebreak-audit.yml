@@ -54,6 +54,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/audit-playwright" --no-save playwright@1.58.2
           "$RUNNER_TEMP/audit-playwright/node_modules/.bin/playwright" install --with-deps "$AUDIT_BROWSER"
       - name: Generate the organizer workspace
+        env:
+          LEGACY_DESKTOP_READ_TOKEN: ${{ secrets.LEGACY_DESKTOP_READ_TOKEN }}
         run: |
           bash deploy/public-site/pairing-preview/build.sh "$RUNNER_TEMP/browser-engine"
           bash deploy/public-site/desktop-web/build.sh "$RUNNER_TEMP/site/app" "$RUNNER_TEMP/browser-engine"

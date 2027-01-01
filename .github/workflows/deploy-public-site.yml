@@ -40,6 +40,40 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
 
+      - name: Read-only production hosting binding check
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          token = os.environ.get('CF_API_TOKEN', '')
+          account = os.environ.get('CF_ACCOUNT_ID', '')
+          if not token or not account:
+              print('Hosting binding check: credentials unavailable')
+              raise SystemExit(0)
+          def fetch(path):
+              request = urllib.request.Request('https://api.cloudflare.com/client/v4/' + path,
+                  headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'})
+              try:
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      data = json.load(response)
+                  return data.get('result', []) if data.get('success') else []
+              except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError):
+                  return []
+          domains = fetch(f'accounts/{account}/workers/domains')
+          matching = [d for d in domains if d.get('hostname') == 'chess-publisher.org']
+          if matching:
+              print('Custom domain worker:', [(d.get('hostname'), d.get('service'), d.get('environment')) for d in matching])
+          zones = fetch('zones?name=chess-publisher.org')
+          routes = []
+          for zone in zones:
+              routes += fetch(f"zones/{zone['id']}/workers/routes")
+          if routes:
+              print('Worker routes:', [(r.get('pattern'), r.get('script')) for r in routes if 'chess-publisher.org' in r.get('pattern','')])
+          if not matching and not routes:
+              print('Hosting binding check: no readable bindings (live smoke still required)')
+          PY
+
       - name: Materialize current production site
         shell: bash
         run: |
@@ -197,6 +231,7 @@ jobs:
       - name: Build and test the desktop web workspace
         shell: bash
         env:
+          LEGACY_DESKTOP_READ_TOKEN: ${{ secrets.LEGACY_DESKTOP_READ_TOKEN }}
           CP_AUDIT_SCREENSHOT_DIR: ${{ github.event_name == 'pull_request' && format('{0}/registration-visual-review', runner.temp) || '' }}
         run: |
           set -euo pipefail
@@ -228,7 +263,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Show only stable 1.06.00 downloads
+      - name: Retire legacy Windows distribution links
         shell: bash
         run: python deploy/public-site/stable-downloads-only.py site
 
@@ -271,7 +306,8 @@ jobs:
           test -s site/site-auth.js
           test -s site/site-auth.css
           grep -q 'Meet WEB Companion' site/news-web-companion-linux-2026.html
-          grep -q 'Linux.*In development' site/news-web-companion-linux-2026.html
+          grep -q 'Native macOS and Web' site/news-web-companion-linux-2026.html
+          ! grep -q 'Linux.*In development' site/news-web-companion-linux-2026.html
           test -s site/tournaments.js
           test -s site/tournaments.html
           grep -q 'tournaments.js?v=20261229-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3' site/tournaments.html
@@ -339,7 +375,7 @@ jobs:
             hub_css="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1" || true)"
             hub_ext="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3" || true)"
             if ! grep -q 'pre-fide-r12.js' <<<"$home" \
-              && grep -q '/releases/download/v1.06.00/' <<<"$home" \
+              && ! grep -q '/releases/download/v1.06.00/' <<<"$home" \
               && grep -q 'data-site-build="macos-first"' <<<"$home" \
               && grep -q '/site-auth.js' <<<"$home" \
               && grep -q '/site-auth.css' <<<"$home" \
@@ -350,7 +386,7 @@ jobs:
               && grep -q 'href="/tournaments"' <<<"$home" \
               && grep -q 'mailto:contact@chess-publisher.org' <<<"$home" \
               && grep -q 'Chess-Publisher for Web' <<<"$home" \
-              && grep -q 'macOS, Web, Hub, and Windows' <<<"$home" \
+              && grep -q 'macOS, Web, and Tournament Hub' <<<"$home" \
               && ! grep -qi 'Web Portal' <<<"$home" \
               && grep -q 'mailto:contact@chess-publisher.org' <<<"$contact" \
               && grep -q 'Chess-Publisher for Web' <<<"$contact" \
@@ -399,7 +435,7 @@ jobs:
             sleep 5
           done
           test "$ok" -eq 1
-          echo 'PUBLIC WEBSITE + STABLE 1.06.00 + HUB LIVE GATE: PASS'
+          echo 'PUBLIC WEBSITE + MACOS RELEASE + HUB LIVE GATE: PASS'
 
       - name: Verify live desktop web workspace
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cf.outputs.configured == 'true'
