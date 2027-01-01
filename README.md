@@ -1,6 +1,8 @@
 # Chess-Publisher Web
 
-Web and cross-platform development branch of Chess-Publisher tournament management software.
+ChessPublisher's maintained Web application, Tournament Hub and companion workflows. Native Apple Silicon macOS is the primary desktop product.
+
+[Open ChessPublisher Web](https://chess-publisher.org/app/) · [Tournament Hub](https://chess-publisher.org/tournaments) · [macOS release center](https://github.com/kbilyal/ChessPublisher/blob/main/macOS/README.md)
 
 ## Development workflow
 The source of truth is this GitHub repository. Development is intended for a normal local workstation workflow, primarily Linux + VS Code + ChatGPT + GitHub. No Google AI Studio source sync or runtime dependency is required.
