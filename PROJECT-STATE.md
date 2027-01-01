@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## macOS 1.3.6 (Build 24) preview (2027-01-01)
+
+The homepage download button, linked manuals and deployment checks target macos-v1.3.6-b24. The ad-hoc signed, unnotarized Apple Silicon DMG is 52,614,357 bytes (50.2 MiB), SHA-256 06aaff972f64734bda9bc1ded79954b0fb898f0ec65776c117ab96a32ff86608. Build 24 adds FIDE ID, sex and birth date to player entry, lists the host federation first and adds the Best Local Player prize. Sparkle and all pairing, tie-break and TRF behavior remain unchanged.
+
 ## macOS 1.3.6 (Build 22) preview (2026-12-30)
 
 The homepage, linked manuals and deployment checks target macos-v1.3.6-b22 for individual tournaments. The existing ad-hoc Apple Silicon DMG is 52,605,711 bytes (50.2 MiB), SHA-256 34e239283831e279185050b883e4822a92e179e2969de0b80347f7b46785a24a. Sparkle and all tournament logic remain unchanged.

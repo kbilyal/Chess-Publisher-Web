@@ -1,8 +1,8 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
-## macOS 1.3.6 (Build 22) preview (2026-12-30)
+## macOS 1.3.6 (Build 24) preview (2027-01-01)
 
-Verify the deployed homepage and both manuals against the public macos-v1.3.6-b22 assets. Preserve preview signing disclosures, existing tournament behavior and the independent Sparkle feed.
+Verify the deployed homepage and both manuals against the public macos-v1.3.6-b24 assets. Preserve preview signing disclosures, existing tournament behavior and the independent Sparkle feed.
 
 ## Public tournament mobile information acceptance
 
