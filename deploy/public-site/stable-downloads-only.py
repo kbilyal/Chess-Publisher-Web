@@ -15,8 +15,17 @@ for page in site.glob("*.html"):
     page.write_text(html, encoding="utf-8")
 
 (site / "pre-fide-r12.js").write_text("/* Retired legacy release selector. */\n", encoding="utf-8")
+# Preserve a navigable historical URL without advertising an obsolete release.
+retired = site / "news-release-1.06.00.html"
+html = retired.read_text(encoding="utf-8")
+html = re.sub(r"<title>.*?</title>", "<title>ChessPublisher — current releases</title>", html, count=1, flags=re.S)
+html = re.sub(r"(<main\\b[^>]*>).*?(</main>)", r"\\1<section class='cp-width cp-section'><h1>ChessPublisher current releases</h1><p>This historical release has been retired. ChessPublisher for macOS is our flagship application; Web and Tournament Hub remain available.</p><p><a href='/#macos'>Download for macOS</a> · <a href='/app/'>ChessPublisher Web</a> · <a href='/tournaments'>Tournament Hub</a></p></section>\\2", html, count=1, flags=re.S)
+retired.write_text(html, encoding="utf-8")
+support = site / "support.html"
+html = support.read_text(encoding="utf-8").replace("Support the open-source project", "Support ChessPublisher").replace("Chess-Publisher is free and open-source under the MIT License.", "ChessPublisher is free to use.").replace("Chess-Publisher remains free and open-source.", "ChessPublisher remains free to use.").replace("Free to use", "Free to use").replace("Open source", "Active development").replace("https://github.com/kbilyal/ChessPublisher/issues", "https://github.com/kbilyal/ChessPublisher-Releases/issues")
+support.write_text(html, encoding="utf-8")
 home = (site / "index.html").read_text(encoding="utf-8")
 assert "/releases/download/v1.06.00/" not in home
 assert "pre-fide-r12.js" not in home
-assert "no longer distributed" in home
+assert "Windows downloads" not in home and "Windows screenshots" not in home
 assert "/releases/download/macos-" in home
