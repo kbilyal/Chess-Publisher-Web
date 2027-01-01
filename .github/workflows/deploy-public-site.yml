@@ -306,7 +306,8 @@ jobs:
           test -s site/site-auth.js
           test -s site/site-auth.css
           grep -q 'Meet WEB Companion' site/news-web-companion-linux-2026.html
-          grep -q 'Linux.*In development' site/news-web-companion-linux-2026.html
+          grep -q 'Native macOS and Web' site/news-web-companion-linux-2026.html
+          ! grep -q 'Linux.*In development' site/news-web-companion-linux-2026.html
           test -s site/tournaments.js
           test -s site/tournaments.html
           grep -q 'tournaments.js?v=20261229-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3' site/tournaments.html
