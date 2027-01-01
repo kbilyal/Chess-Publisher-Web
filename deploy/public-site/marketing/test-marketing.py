@@ -68,11 +68,11 @@ ids = Counter(attrs["id"] for _, attrs in home.tags if "id" in attrs)
 assert all(count == 1 for count in ids.values())
 assert all(url[1:] in ids for url in hrefs if url.startswith("#"))
 assert {"macos", "chesspublisher-macos", "chesspublisher-web", "download",
-        "releaseNotesContent", "lightbox", "club-affiliation"} <= ids.keys()
-assert len(home.values("button", "data-lightbox-src")) == 4
+        "releaseNotesContent", "club-affiliation"} <= ids.keys()
+assert not home.values("button", "data-lightbox-src")
 assert not any("/releases/download/v1.06.00/" in url for url in hrefs)
 assert "https://github.com/kbilyal/ChessPublisher-Releases/issues/1" in hrefs
-assert "no longer distributed" in home.html
+assert "Windows downloads" not in home.html and "Windows screenshots" not in home.html
 assert "mailto:" + CONTACT_EMAIL in hrefs
 assert "/app/" in contact.values("a", "href")
 assert "Sign in to ChessPublisher" in contact.html
