@@ -3469,7 +3469,7 @@ async function route(request, env, ctx) {
     return getOrganizerMe(request, env);
   }
   if (request.method === "GET" && path === "/api/v1/team-capabilities") {
-    return json(request, { ok: true, snapshotSchema: TEAM_SCHEMA }, 200, { "Cache-Control": "no-store" });
+    return json(request, { ok: true, snapshotSchema: TEAM_SCHEMA, metadataVersion: 1 }, 200, { "Cache-Control": "no-store" });
   }
   if (request.method === "POST" && path === "/api/v1/organizer/team-tournaments") {
     return createOrganizerTournament(request, env, true);
@@ -8815,9 +8815,30 @@ async function getPublicTournament(request, env, idOrSlug, teamPage = false) {
     } });
   }
   if (snapshot.schemaVersion === TEAM_SCHEMA) {
-    return json(request, { ...directoryItem(row), schemaVersion: TEAM_SCHEMA, team: snapshot.team,
-      teamPageUrl: "/api/v1/public/team-tournaments/" + encodeURIComponent(row.public_slug) },
-      200, { "Cache-Control": "no-store" }, env);
+    const team = snapshot.team || {};
+    const locParts = [team.location?.city, team.location?.venue].filter(Boolean);
+    const rosterCount = Array.isArray(team.teams)
+      ? team.teams.reduce((count, item) => count + (Array.isArray(item.roster) ? item.roster.length : 0), 0)
+      : 0;
+    return json(request, {
+      ...directoryItem(row),
+      schemaVersion: TEAM_SCHEMA,
+      team,
+      boardCount: team.boardCount,
+      teamCount: Array.isArray(team.teams) ? team.teams.length : 0,
+      playerCount: rosterCount,
+      ...(locParts.length ? { location: locParts.join(", ") } : {}),
+      ...(team.ratingType ? { ratingType: team.ratingType } : {}),
+      ...(typeof team.fideRated === "boolean" ? { fideRated: team.fideRated } : {}),
+      ...(team.fideEventID ? { fideEventId: team.fideEventID } : {}),
+      ...(team.pinBoard ? { pinBoard: { enabled: true, text: team.pinBoard, updatedAt: row.updated_at || null } } : {}),
+      ...(team.staff ? { staff: team.staff } : {}),
+      ...(team.contact ? { contact: team.contact } : {}),
+      ...(team.contact?.website ? { website: team.contact.website, links: { website: team.contact.website } } : {}),
+      ...(Array.isArray(team.tieBreakLabels) && team.tieBreakLabels.length ? { tieBreaks: team.tieBreakLabels } : {}),
+      publicPageUrl: "https://chess-publisher.org/tournaments?id=" + encodeURIComponent(row.public_slug),
+      teamPageUrl: "/api/v1/public/team-tournaments/" + encodeURIComponent(row.public_slug)
+    }, 200, { "Cache-Control": "no-store" }, env);
   }
   return json(
     request,
@@ -8971,12 +8992,97 @@ function validateTeamSnapshot(snapshot) {
   requiredText(snapshot.client.version, "client.version", 80);
   object(snapshot.publication, ["hubTournamentId", "publicSlug"], "publication");
   const team = snapshot.team;
-  object(team, ["schemaVersion", "localEventID", "name", "start", "timeZone", "format", "boardCount",
-    "roundCount", "rankingRound", "primary", "swissBye", "teams", "rounds", "standings", "rankingRules"], "team");
+  const optText = (value, limit, name) => {
+    check(value == null || (typeof value === "string" && value.length <= limit), name);
+  };
+  object(team, ["schemaVersion", "localEventID", "name", "start", "end", "timeZone", "format", "boardCount",
+    "roundCount", "rankingRound", "primary", "swissBye", "teams", "rounds", "standings", "rankingRules",
+    "federation", "location", "timeControl", "ratingType", "fideRated", "fideEventID", "pinBoard",
+    "staff", "contact", "schedule", "regulations", "tieBreakLabels"], "team");
   check(team.schemaVersion === TEAM_SCHEMA && uuid(team.localEventID), "team identity");
   requiredText(team.name, "name", 240);
   check(isoOrNull(team.start) !== null, "start");
+  check(team.end == null || isoOrNull(team.end) !== null, "end");
   requiredText(team.timeZone, "timeZone", 80);
+  if (team.federation != null) federation(team.federation);
+  if (team.location != null) {
+    object(team.location, ["city", "venue"], "location");
+    optText(team.location.city, 160, "location.city");
+    optText(team.location.venue, 240, "location.venue");
+  }
+  optText(team.timeControl, 120, "timeControl");
+  optText(team.ratingType, 60, "ratingType");
+  check(team.fideRated == null || typeof team.fideRated === "boolean", "fideRated");
+  optText(team.fideEventID, 40, "fideEventID");
+  optText(team.pinBoard, 2000, "pinBoard");
+  if (team.staff != null) {
+    object(team.staff, ["organizer", "director", "chiefArbiter", "deputyArbiter", "arbiters"], "staff");
+    optText(team.staff.organizer, 200, "staff.organizer");
+    optText(team.staff.director, 200, "staff.director");
+    optText(team.staff.chiefArbiter, 200, "staff.chiefArbiter");
+    optText(team.staff.deputyArbiter, 200, "staff.deputyArbiter");
+    optText(team.staff.arbiters, 400, "staff.arbiters");
+  }
+  if (team.contact != null) {
+    object(team.contact, ["website", "email", "phone"], "contact");
+    optText(team.contact.website, 400, "contact.website");
+    optText(team.contact.email, 200, "contact.email");
+    optText(team.contact.phone, 80, "contact.phone");
+  }
+  if (team.schedule != null) {
+    object(team.schedule, ["rounds", "registrationOpens", "registrationCloses", "technicalMeeting",
+      "openingCeremony", "closingCeremony", "awardCeremony", "notes"], "schedule");
+    if (team.schedule.rounds != null) {
+      array(team.schedule.rounds, 99, "schedule.rounds");
+      for (const slot of team.schedule.rounds) {
+        object(slot, ["round", "start", "lineupDeadline", "note"], "schedule.round");
+        check(int(slot.round, 1, team.roundCount) && isoOrNull(slot.start) !== null && isoOrNull(slot.lineupDeadline) !== null, "schedule.round");
+        optText(slot.note, 240, "schedule.round.note");
+      }
+    }
+    optText(team.schedule.registrationOpens, 120, "schedule.registrationOpens");
+    optText(team.schedule.registrationCloses, 120, "schedule.registrationCloses");
+    optText(team.schedule.technicalMeeting, 120, "schedule.technicalMeeting");
+    optText(team.schedule.openingCeremony, 120, "schedule.openingCeremony");
+    optText(team.schedule.closingCeremony, 120, "schedule.closingCeremony");
+    optText(team.schedule.awardCeremony, 120, "schedule.awardCeremony");
+    optText(team.schedule.notes, 1000, "schedule.notes");
+  }
+  if (team.regulations != null) {
+    object(team.regulations, ["eligibility", "registrationDeadline", "defaultTime", "drawRules", "additional",
+      "prizeFund", "entryFee", "mainPrizes", "specialPrizes", "attachment"], "regulations");
+    optText(team.regulations.eligibility, 1000, "regulations.eligibility");
+    optText(team.regulations.registrationDeadline, 200, "regulations.registrationDeadline");
+    optText(team.regulations.defaultTime, 200, "regulations.defaultTime");
+    optText(team.regulations.drawRules, 1000, "regulations.drawRules");
+    optText(team.regulations.additional, 2000, "regulations.additional");
+    optText(team.regulations.prizeFund, 200, "regulations.prizeFund");
+    optText(team.regulations.entryFee, 200, "regulations.entryFee");
+    optText(team.regulations.mainPrizes, 1000, "regulations.mainPrizes");
+    optText(team.regulations.specialPrizes, 1000, "regulations.specialPrizes");
+    if (team.regulations.attachment != null) {
+      const att = team.regulations.attachment;
+      object(att, ["name", "size", "contentType", "uploadedAt", "objectKey", "url", "downloadUrl", "sha256", "etag"], "regulations.attachment");
+      requiredText(att.name, "regulations.attachment.name", 240);
+      check(int(att.size, 0, 20 * 1024 * 1024), "regulations.attachment.size");
+      optText(att.contentType, 160, "regulations.attachment.contentType");
+      optText(att.uploadedAt, 80, "regulations.attachment.uploadedAt");
+      optText(att.url, 500, "regulations.attachment.url");
+      optText(att.downloadUrl, 500, "regulations.attachment.downloadUrl");
+      optText(att.sha256, 128, "regulations.attachment.sha256");
+      optText(att.etag, 128, "regulations.attachment.etag");
+      if (att.objectKey != null) {
+        const expectedPrefix = `tournaments/${snapshot.publication.hubTournamentId}/regulations/`;
+        check(typeof att.objectKey === "string" && att.objectKey.startsWith(expectedPrefix) && !att.objectKey.includes(".."), "regulations.attachment.objectKey");
+      }
+    }
+  }
+  if (team.tieBreakLabels != null) {
+    array(team.tieBreakLabels, 50, "tieBreakLabels");
+    for (const label of team.tieBreakLabels) {
+      requiredText(label, "tieBreakLabels[]", 80);
+    }
+  }
   check(int(team.roundCount, 1, 99) && int(team.boardCount, 1, 99) &&
     int(team.rankingRound, 0, team.roundCount), "rounds and boards");
   check(["matchPoints", "gamePoints"].includes(team.primary), "primary");
@@ -9067,13 +9173,21 @@ function validateTeamSnapshot(snapshot) {
   // The published standings hold the official rank and numeric values. Do not retain arbitrary
   // rule metadata from a client in the public snapshot.
   delete team.rankingRules;
+  const locCity = team.location?.city || "";
+  const locVenue = team.location?.venue || "";
+  const regAttachment = team.regulations?.attachment || null;
   snapshot.tournament = {
     localKey: "team-" + team.localEventID.toLowerCase(), name: team.name,
     status: ranked === team.roundCount ? "finished" : team.rounds.length ? "playing" : "registration",
     format: swiss ? "Team Swiss" : "Team Round Robin",
     pairingSystem: swiss ? "Team Swiss" : "Berger",
-    location: { federation: "FID" }, dates: { start: team.start },
-    roundsDeclared: team.roundCount
+    timeControl: team.timeControl || "",
+    ratingType: team.ratingType || "",
+    fideRated: Boolean(team.fideRated),
+    location: { federation: team.federation || "FID", city: locCity, venue: locVenue },
+    dates: { start: team.start, ...(team.end ? { end: team.end } : {}) },
+    roundsDeclared: team.roundCount,
+    ...(regAttachment ? { regulations: { attachment: regAttachment } } : {})
   };
 }
 
@@ -9083,6 +9197,9 @@ function teamPublicHtml(snapshot, row) {
   const team = snapshot.team;
   const names = new Map(team.teams.map(item => [item.id, item.name]));
   const score = item => item ? esc(item.matchPoints + " MP · " + item.gameHalves / 2 + " GP") : "Pending";
+  const pinHtml = team.pinBoard
+    ? "<aside style='border:1px solid #d97706;border-radius:8px;padding:.75rem 1rem;margin:1rem 0'><strong>Pin Board</strong><p style='margin:.35rem 0 0;white-space:pre-wrap'>" + esc(team.pinBoard) + "</p></aside>"
+    : "";
   const standings = team.standings.map(item =>
     "<tr><td>" + esc(item.rank) + (item.tied ? "=" : "") + "</td><td>" + esc(names.get(item.teamID)) +
     "</td><td>" + esc(item.points.matchPoints) + "</td><td>" + esc(item.points.gameHalves / 2) + "</td></tr>").join("");
@@ -9104,7 +9221,7 @@ function teamPublicHtml(snapshot, row) {
     "<style>body{font:1rem system-ui;max-width:60rem;margin:2rem auto;padding:0 1rem;color-scheme:light dark}" +
     "table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.5rem;border-bottom:1px solid GrayText}" +
     "summary{cursor:pointer;padding:.4rem 0}section{margin-block:2rem}</style><main><h1>" + esc(team.name) +
-    "</h1><p>" + esc(row.format) + "</p>" +
+    "</h1><p>" + esc(row.format) + "</p>" + pinHtml +
     (standings ? "<section><h2>Standings · Round " + esc(team.rankingRound) +
       "</h2><table><thead><tr><th>Rank</th><th>Team</th><th>MP</th><th>GP</th></tr></thead><tbody>" +
       standings + "</tbody></table></section>" : "") + rounds + "</main></html>";
@@ -9361,10 +9478,19 @@ function snapshotMetadata(snapshot) {
   if (snapshot.schemaVersion === TEAM_SCHEMA) {
     const team = snapshot.team;
     return {
-      name: team.name, status: snapshot.tournament.status, format: snapshot.tournament.format,
-      pairingSystem: snapshot.tournament.pairingSystem, timeControl: "", ratingType: "",
-      fideRated: false, federation: "FID", city: "", startAt: isoOrNull(team.start),
-      endAt: null, roundsDeclared: team.roundCount, latestRound: team.rounds.at(-1)?.number ?? 0,
+      name: team.name,
+      status: snapshot.tournament.status,
+      format: snapshot.tournament.format,
+      pairingSystem: snapshot.tournament.pairingSystem,
+      timeControl: optionalText(team.timeControl, 120),
+      ratingType: optionalText(team.ratingType, 60),
+      fideRated: Boolean(team.fideRated),
+      federation: team.federation || "FID",
+      city: optionalText(team.location?.city, 160),
+      startAt: isoOrNull(team.start),
+      endAt: isoOrNull(team.end),
+      roundsDeclared: team.roundCount,
+      latestRound: team.rounds.at(-1)?.number ?? 0,
       playerCount: team.teams.reduce((count, item) => count + item.roster.length, 0)
     };
   }

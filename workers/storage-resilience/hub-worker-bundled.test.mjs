@@ -300,3 +300,130 @@ test('team Hub uses authenticated idempotent allocation, revision checks and pub
   assert.match(html, /Player &lt;2&gt;/);
   assert.doesNotMatch(html, /Player <2>/);
 });
+
+test('team Hub validates optional public metadata, serves regulations file, rejects private keys, and exposes public page URL', async t => {
+  resetStorageCaches();
+  const h = createBundledTestHarness();
+  const nativeFetch = globalThis.fetch;
+  globalThis.fetch = h.mockFetch;
+  t.after(() => { globalThis.fetch = nativeFetch; h.sqlite.close(); });
+  const call = (path, method = 'GET', body, revision = undefined, token = h.token) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    if (revision !== undefined) headers['X-Expected-Revision'] = String(revision);
+    return worker.fetch(new Request('https://api.chess-publisher.org' + path, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+    }), h.env);
+  };
+  const caps = await (await call('/api/v1/team-capabilities')).json();
+  assert.equal(caps.snapshotSchema, 'team-1.0');
+  assert.equal(caps.metadataVersion, 1);
+
+  const id = n => '00000000-0000-0000-0000-' + String(n).padStart(12, '0');
+  const created = await (await call('/api/v1/organizer/team-tournaments', 'POST', {
+    localKey: 'team-' + id(50), name: 'National Team Cup', roundsDeclared: 2
+  })).json();
+  const tid = created.tournament.id;
+  const slug = created.tournament.publicSlug;
+
+  // Upload regulations PDF via organizer regulations endpoint
+  const pdfBytes = new Uint8Array(Buffer.from('%PDF-1.4\n%Team Regulations\n%%EOF\n'));
+  const uploadRes = await worker.fetch(new Request(`https://api.chess-publisher.org/api/v1/organizer/tournaments/${tid}/regulations-file`, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + h.token,
+      'Content-Type': 'application/pdf',
+      'X-File-Name': 'Team-Regulations.pdf'
+    },
+    body: pdfBytes
+  }), h.env);
+  assert.equal(uploadRes.status, 201, await uploadRes.clone().text());
+  const uploadedFile = (await uploadRes.json()).file;
+  assert.ok(uploadedFile.objectKey.startsWith(`tournaments/${tid}/regulations/`));
+
+  const team = {
+    schemaVersion: 'team-1.0', localEventID: id(50), name: 'National Team Cup',
+    start: '2027-03-10T09:30:00Z', end: '2027-03-11T17:00:00Z', timeZone: 'Europe/Sofia',
+    format: { swiss: { rounds: 2 } }, boardCount: 2, roundCount: 2, rankingRound: 1,
+    primary: 'matchPoints', swissBye: { matchPoints: 1, gameHalves: 2 },
+    federation: 'BUL',
+    location: { city: 'Sofia', venue: 'National Hall' },
+    timeControl: '90+30', ratingType: 'Standard', fideRated: true, fideEventID: '445566',
+    pinBoard: 'Round 2 lineups due by 09:15\nhttps://chess-publisher.org',
+    staff: { organizer: 'Bulgarian Chess Federation', chiefArbiter: 'IA Ivan Petrov' },
+    contact: { website: 'https://chess-publisher.org', email: 'arbiter@example.org' },
+    schedule: {
+      rounds: [{ round: 1, start: '2027-03-10T09:30:00Z', lineupDeadline: '2027-03-10T09:15:00Z', note: 'Hall A' }],
+      openingCeremony: '2027-03-10 09:00',
+      notes: 'Captains submit lineups 15 min before round start.'
+    },
+    regulations: {
+      eligibility: 'Registered club teams',
+      defaultTime: '30 min',
+      prizeFund: '5000 EUR',
+      attachment: uploadedFile
+    },
+    tieBreakLabels: ['GP', 'EDE'],
+    teams: [51, 52].map((n, index) => ({
+      id: id(n), number: index + 1, name: 'Club ' + n, federation: 'BUL',
+      roster: [
+        { id: id(n * 10 + 1), name: 'Player ' + n + 'A', federation: 'BUL', fideID: 2900000 + n, rating: 2200 },
+        { id: id(n * 10 + 2), name: 'Player ' + n + 'B', federation: 'BUL', fideID: 2900100 + n, rating: 2100 }
+      ]
+    })),
+    rounds: [{
+      number: 1, closed: true, unpaired: [], matches: [{
+        fixture: { id: id(90), first: id(51), second: id(52), firstColour: 'white', table: 1 },
+        score: { first: { matchPoints: 2, gameHalves: 3 }, second: { matchPoints: 0, gameHalves: 1 } },
+        boards: [
+          { number: 1, white: { id: id(511), name: 'Player 51A', federation: 'BUL', fideID: 2900051, rating: 2200 },
+            black: { id: id(521), name: 'Player 52A', federation: 'BUL', fideID: 2900052, rating: 2200 }, result: 'whiteWin' },
+          { number: 2, white: { id: id(522), name: 'Player 52B', federation: 'BUL', fideID: 2900152, rating: 2100 },
+            black: { id: id(512), name: 'Player 51B', federation: 'BUL', fideID: 2900151, rating: 2100 }, result: 'draw' }
+        ]
+      }]
+    }],
+    standings: [
+      { teamID: id(51), rank: 1, tied: false, points: { matchPoints: 2, gameHalves: 3 }, tieBreakValues: [1.5, 2] },
+      { teamID: id(52), rank: 2, tied: false, points: { matchPoints: 0, gameHalves: 1 }, tieBreakValues: [0.5, 0] }
+    ]
+  };
+  const snapshot = {
+    schemaVersion: 'team-1.0',
+    client: { product: 'Chess-Publisher', version: 'test' },
+    publication: { hubTournamentId: tid, publicSlug: slug },
+    team
+  };
+  const snapPath = `/api/v1/organizer/tournaments/${tid}/snapshot`;
+
+  // Foreign attachment objectKey must be rejected
+  const badAttachment = structuredClone(snapshot);
+  badAttachment.team.regulations.attachment.objectKey = 'tournaments/other_id/regulations/evil.pdf';
+  assert.equal((await call(snapPath, 'PUT', badAttachment, 0)).status, 400);
+
+  // Private fields must still be rejected
+  const badPrivate = structuredClone(snapshot);
+  badPrivate.team.notes = 'private arbiter note';
+  assert.equal((await call(snapPath, 'PUT', badPrivate, 0)).status, 400);
+
+  const published = await call(snapPath, 'PUT', snapshot, 0);
+  assert.equal(published.status, 200, await published.clone().text());
+  assert.equal((await published.json()).revision, 1);
+
+  const detail = await (await call(`/api/v1/public/tournaments/${slug}`, 'GET', undefined, undefined, '')).json();
+  assert.equal(detail.federation, 'BUL');
+  assert.equal(detail.timeControl, '90+30');
+  assert.equal(detail.playerCount, 4);
+  assert.equal(detail.teamCount, 2);
+  assert.equal(detail.boardCount, 2);
+  assert.equal(detail.location, 'Sofia, National Hall');
+  assert.equal(detail.publicPageUrl, `https://chess-publisher.org/tournaments?id=${slug}`);
+  assert.equal(detail.pinBoard.text, team.pinBoard);
+  assert.deepEqual(detail.tieBreaks, ['GP', 'EDE']);
+
+  // Public regulations download works for team tournaments
+  const fileRes = await call(`/api/v1/public/tournaments/${slug}/regulations-file`, 'GET', undefined, undefined, '');
+  assert.equal(fileRes.status, 200);
+  assert.match(fileRes.headers.get('Content-Type'), /application\/pdf/);
+  assert.match(await fileRes.text(), /Team Regulations/);
+});

@@ -55,6 +55,14 @@
 
     isFinalStandings(data) {
       if(!data||typeof data!=='object')return false;
+      if(data.schemaVersion==='team-1.0'&&data.team&&typeof data.team==='object'){
+        const total=Number(data.team.roundCount)||0;
+        const rounds=Array.isArray(data.team.rounds)?data.team.rounds:[];
+        return Number.isSafeInteger(total)&&total>=1&&total<=99
+          &&rounds.length===total&&rounds.every(r=>r&&r.closed===true)
+          &&Number(data.team.rankingRound)===total
+          &&Array.isArray(data.team.standings)&&data.team.standings.length>0;
+      }
       if([data.standingsFinal,data.standings?.final,data.regulations?.finalStandings,data.tournament?.regulations?.finalStandings].includes(false))return false;
       const total=Number(data.rounds);
       if(!Number.isSafeInteger(total)||total<1||total>99)return false;
@@ -79,6 +87,7 @@
       if (!data || typeof data !== 'object') return null;
       const candidates = [
         data.pinBoard,
+        data.team?.pinBoard,
         data.tournament?.pinBoard,
         data.regulations?.pinBoard,
         data.tournament?.regulations?.pinBoard
@@ -384,9 +393,12 @@
     const schedInfo = data?.scheduleInfo && typeof data.scheduleInfo === 'object' ? data.scheduleInfo : {};
     const contact = data?.contact && typeof data.contact === 'object' ? data.contact : {};
     const links = data?.links && typeof data.links === 'object' ? data.links : {};
+    const isTeam = data?.schemaVersion === 'team-1.0' && data?.team && typeof data.team === 'object';
     const pairings = data?.pairings && typeof data.pairings === 'object' ? data.pairings : {};
-    const publishedRounds = Object.keys(pairings).filter(k => /^\d+$/.test(k) && Array.isArray(pairings[k]) && pairings[k].length > 0).length;
-    const totalRounds = Number(data?.rounds) || 0;
+    const publishedRounds = isTeam
+      ? (Array.isArray(data.team.rounds) ? data.team.rounds.length : 0)
+      : Object.keys(pairings).filter(k => /^\d+$/.test(k) && Array.isArray(pairings[k]) && pairings[k].length > 0).length;
+    const totalRounds = Number(isTeam ? data.team.roundCount : data?.rounds) || 0;
     const roundsSummary = totalRounds
       ? `${publishedRounds || Number(data?.currentRound) || 0} / ${totalRounds} published`
       : (publishedRounds ? `${publishedRounds} published` : '—');
@@ -409,7 +421,13 @@
       ['Location', data?.location ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.location)}" target="_blank" rel="noopener noreferrer">${esc(data.location)} ↗</a>` : '', true],
       ['Dates', data?.date],
       ['Federation', data?.federation],
-      ['Players', data?.playerCount ?? data?.players?.length ?? ''],
+      ...(isTeam ? [
+        ['Teams', data.team.teams?.length ?? ''],
+        ['Boards per match', data.team.boardCount ?? ''],
+        ['Players', data?.playerCount ?? (data.team.teams || []).reduce((n, t) => n + (t.roster?.length || 0), 0)]
+      ] : [
+        ['Players', data?.playerCount ?? data?.players?.length ?? '']
+      ]),
       ['Rounds', roundsSummary],
       ['Format', data?.format || reg.format],
       ['Pairing system', data?.pairingSystem || reg.pairingSystem],
@@ -538,7 +556,8 @@
 
   const capture = payload => {
     if (!payload || typeof payload !== 'object') return;
-    if (Array.isArray(payload.players) && (payload.slug || payload.hubTournamentId || payload.name)) {
+    const isTeam = payload.schemaVersion === 'team-1.0' && payload.team && typeof payload.team === 'object';
+    if ((Array.isArray(payload.players) || isTeam) && (payload.slug || payload.hubTournamentId || payload.name)) {
       currentData = payload;
       queueRender();
     }

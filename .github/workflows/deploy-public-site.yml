@@ -154,10 +154,10 @@ jobs:
           html = re.sub(r'<link\b[^>]*href="(?:/)?hub-enhancements[.]css(?:\?[^"]*)?"[^>]*>\s*', '', html)
           html = re.sub(r'<script\b[^>]*src="(?:/)?hub-enhancements[.]js(?:\?[^"]*)?"[^>]*>\s*</script>\s*', '', html)
           markers = [
-              '<link rel="stylesheet" href="/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1">',
+              '<link rel="stylesheet" href="/hub-enhancements.css?v=20270102-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1-team-v1">',
               '<script src="/hub-fide-event-id.js"></script>',
               '<script src="/hub-useful-links.js"></script>',
-              '<script src="/hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3"></script>',
+              '<script src="/hub-enhancements.js?v=20270102-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1"></script>',
           ]
           if '</head>' not in html:
               raise SystemExit('tournaments.html has no </head> insertion point')
@@ -177,16 +177,20 @@ jobs:
           python deploy/public-site/patch-hub-player-performance.py site/tournaments.js
           python deploy/public-site/patch-hub-schedule-info.py site/tournaments.js
           python deploy/public-site/patch-hub-header-redesign.py site/tournaments.js
+          python deploy/public-site/patch-hub-team-tournaments.py site/tournaments.js
           node --check site/tournaments.js
           node deploy/public-site/test-tournament-calendar-status.cjs site/tournaments.js
           node deploy/public-site/test-hub-schedule-info.cjs site/tournaments.js
           node deploy/public-site/test-hub-header-redesign.cjs site/tournaments.js
+          node deploy/public-site/test-hub-team-tournaments.cjs site/tournaments.js
           grep -q 'hub-calendar-status-v3' site/tournaments.js
           grep -q 'hub-compact-directory-v1' site/tournaments.js
           grep -q 'hub-compact-detail-v1' site/tournaments.js
           grep -q 'hub-player-performance-v1' site/tournaments.js
           grep -q 'hub-schedule-info-v1' site/tournaments.js
           grep -q 'hub-header-v2' site/tournaments.js
+          grep -q 'hub-team-tournaments-v1' site/tournaments.js
+          grep -q 'hub-team-tournaments-v1' site/hub-enhancements.css
           grep -q 'hub-compact-player-inspector-v1' site/hub-enhancements.css
           grep -q 'hub-mobile-info-v1' site/hub-enhancements.css
           grep -q 'hub-publication-accuracy-v3' site/tournaments.js
@@ -202,13 +206,13 @@ jobs:
           page = Path('site/tournaments.html')
           html = page.read_text(encoding='utf-8')
           pattern = r'(?P<head><script\b[^>]*\bsrc=["\x27]/?)tournaments\.js(?:\?[^"\x27]*)?(?P<tail>["\x27])'
-          html, n = re.subn(pattern, lambda m: m.group('head') + 'tournaments.js?v=20261229-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3' + m.group('tail'), html, count=1)
+          html, n = re.subn(pattern, lambda m: m.group('head') + 'tournaments.js?v=20270102-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3-team-v1' + m.group('tail'), html, count=1)
           if n != 1:
               raise SystemExit('Unable to update Hub script cache key')
           html = re.sub(r'(data-filter="completed"[^>]*>)Completed(<)', r'\1Ended\2', html, count=1)
           page.write_text(html, encoding='utf-8')
           PY
-          grep -q 'tournaments.js?v=20261229-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3' site/tournaments.html
+          grep -q 'tournaments.js?v=20270102-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3-team-v1' site/tournaments.html
 
       - name: Update sitemap for WEB Companion news and macOS User Manual
         shell: bash
@@ -310,7 +314,7 @@ jobs:
           ! grep -q 'Linux.*In development' site/news-web-companion-linux-2026.html
           test -s site/tournaments.js
           test -s site/tournaments.html
-          grep -q 'tournaments.js?v=20261229-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3' site/tournaments.html
+          grep -q 'tournaments.js?v=20270102-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3-team-v1' site/tournaments.html
           test -s site/hub-config.js
           test -s site/hub-fide-event-id.js
           test -s site/hub-useful-links.js
@@ -372,8 +376,8 @@ jobs:
             fide_badge="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-fide-event-id.js?cb=${cb}" || true)"
             hub_links="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-useful-links.js?cb=${cb}" || true)"
             tournament_js="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/tournaments.js?cb=${cb}" || true)"
-            hub_css="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1" || true)"
-            hub_ext="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3" || true)"
+            hub_css="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.css?v=20270102-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1-team-v1" || true)"
+            hub_ext="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.js?v=20270102-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1" || true)"
             if ! grep -q 'pre-fide-r12.js' <<<"$home" \
               && ! grep -q '/releases/download/v1.06.00/' <<<"$home" \
               && grep -q 'data-site-build="macos-first"' <<<"$home" \
@@ -406,7 +410,7 @@ jobs:
               && grep -q '/hub-useful-links.js' <<<"$tournaments" \
               && grep -q 'id="hubPageHeader"' <<<"$tournaments" \
               && grep -q 'ChessPublisher-macOS-1.3.6-24.dmg' <<<"$home" \
-              && grep -q 'tournaments.js?v=20261229-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3' <<<"$tournaments" \
+              && grep -q 'tournaments.js?v=20270102-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3-team-v1' <<<"$tournaments" \
               && grep -q 'hub-fide-event-id-v1' <<<"$fide_badge" \
               && grep -q 'hub-useful-links-v1' <<<"$hub_links" \
               && grep -q 'hub-calendar-status-v3' <<<"$tournament_js" \
@@ -415,13 +419,15 @@ jobs:
               && grep -q 'hub-player-performance-v1' <<<"$tournament_js" \
               && grep -q 'hub-schedule-info-v1' <<<"$tournament_js" \
               && grep -q 'hub-header-v2' <<<"$tournament_js" \
+              && grep -q 'hub-team-tournaments-v1' <<<"$tournament_js" \
               && grep -q 'hub-publication-accuracy-v3' <<<"$tournament_js" \
-              && grep -q 'hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1' <<<"$tournaments" \
-              && grep -q 'hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3' <<<"$tournaments" \
+              && grep -q 'hub-enhancements.css?v=20270102-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1-team-v1' <<<"$tournaments" \
+              && grep -q 'hub-enhancements.js?v=20270102-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1' <<<"$tournaments" \
               && grep -q 'hub-compact-detail-v1' <<<"$hub_css" \
               && grep -q 'hub-player-performance-v1' <<<"$hub_css" \
               && grep -q 'hub-pinboard-v1' <<<"$hub_css" \
               && grep -q 'hub-header-v2' <<<"$hub_css" \
+              && grep -q 'hub-team-tournaments-v1' <<<"$hub_css" \
               && grep -q 'hub-compact-player-inspector-v1' <<<"$hub_css" \
               && grep -q 'hub-mobile-info-v1' <<<"$hub_css" \
               && grep -q 'cp-compact-mobile' <<<"$hub_ext" \
