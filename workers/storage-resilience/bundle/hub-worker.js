@@ -3468,6 +3468,12 @@ async function route(request, env, ctx) {
   if (request.method === "GET" && path === "/api/v1/organizer/me") {
     return getOrganizerMe(request, env);
   }
+  if (request.method === "GET" && path === "/api/v1/team-capabilities") {
+    return json(request, { ok: true, snapshotSchema: TEAM_SCHEMA }, 200, { "Cache-Control": "no-store" });
+  }
+  if (request.method === "POST" && path === "/api/v1/organizer/team-tournaments") {
+    return createOrganizerTournament(request, env, true);
+  }
   if (request.method === "GET" && path === "/api/v1/organizer/tournaments") {
     return listOrganizerTournaments(request, env);
   }
@@ -3701,6 +3707,10 @@ async function route(request, env, ctx) {
       env,
       decodeURIComponent(cloudMatch[1])
     );
+  }
+  const teamPage = path.match(/^\/api\/v1\/public\/team-tournaments\/([^/]+)$/);
+  if (request.method === "GET" && teamPage) {
+    return getPublicTournament(request, env, decodeURIComponent(teamPage[1]), true);
   }
   if (request.method === "GET" && path === "/api/v1/public/tournaments") {
     return withPublicEdgeCache(request, env, ctx, () => listPublicTournaments(request, env));
@@ -7401,7 +7411,7 @@ async function listOrganizerTournaments(request, env) {
     { "Cache-Control": "no-store" }
   );
 }
-async function createOrganizerTournament(request, env) {
+async function createOrganizerTournament(request, env, team = false) {
   const organizer = await organizerFromBearer(
     request,
     env
@@ -7415,6 +7425,9 @@ async function createOrganizerTournament(request, env) {
     "localKey",
     180
   );
+  if (team !== TEAM_LOCAL_KEY.test(localKey)) {
+    throw new ApiError(400, "invalid_team_identity", "A team-specific local tournament key is required for this route.");
+  }
   const name = requiredText(
     body.name,
     "name",
@@ -7436,6 +7449,7 @@ async function createOrganizerTournament(request, env) {
       SELECT
         id,
         public_slug,
+        current_revision,
         deleted_at
       FROM tournaments
       WHERE
@@ -7446,6 +7460,11 @@ async function createOrganizerTournament(request, env) {
     organizer.organizer_id,
     localKey
   ).first();
+  if (existing && team && !existing.deleted_at) {
+    return json(request, { ok: true, tournament: {
+      id: existing.id, publicSlug: existing.public_slug, revision: Number(existing.current_revision || 0)
+    } }, 200, { "Cache-Control": "no-store" });
+  }
   if (existing) {
     throw new ApiError(
       409,
@@ -7453,7 +7472,9 @@ async function createOrganizerTournament(request, env) {
       "This organizer already has a Hub tournament linked to that local tournament key."
     );
   }
-  const id = `hub_${crypto.randomUUID().replace(/-/g, "")}`;
+  const id = team
+    ? "hub_team_" + (await sha256Hex2(encodeUtf8(JSON.stringify([organizer.organizer_id, localKey])))).slice(0, 40)
+    : `hub_${crypto.randomUUID().replace(/-/g, "")}`;
   const publicSlug = `${slugify(name)}-${randomHex(4)}`.slice(0, 120);
   const manageToken = randomToken(32);
   const manageKeyHash = await sha256Hex2(
@@ -7547,7 +7568,7 @@ async function createOrganizerTournament(request, env) {
       ),
       roundsDeclared,
       isPublic,
-      SCHEMA_VERSION,
+      team ? TEAM_SCHEMA : SCHEMA_VERSION,
       manageKeyHash,
       now,
       now,
@@ -8373,7 +8394,17 @@ async function publishSnapshot(request, env, tournamentId, authMode = "managed",
     request,
     MAX_SNAPSHOT_BYTES
   );
-  validateSnapshot(snapshot);
+  if (snapshot?.schemaVersion === TEAM_SCHEMA) {
+    validateTeamSnapshot(snapshot);
+    if (authMode !== "organizer" || row.local_key !== snapshot.tournament.localKey) {
+      throw new ApiError(409, "team_identity_mismatch", "The snapshot belongs to a different team tournament.");
+    }
+  } else {
+    if (TEAM_LOCAL_KEY.test(row.local_key || "")) {
+      throw new ApiError(400, "team_schema_required", "This tournament requires a team snapshot.");
+    }
+    validateSnapshot(snapshot);
+  }
   if (snapshot.publication?.hubTournamentId && snapshot.publication.hubTournamentId !== row.id) {
     throw new ApiError(
       409,
@@ -8502,7 +8533,7 @@ async function publishSnapshot(request, env, tournamentId, authMode = "managed",
     revision,
     checksum,
     objectKey,
-    SCHEMA_VERSION,
+    snapshot.schemaVersion,
     now,
     now,
     row.id,
@@ -8539,7 +8570,7 @@ async function publishSnapshot(request, env, tournamentId, authMode = "managed",
     revision,
     checksum,
     objectKey,
-    SCHEMA_VERSION,
+    snapshot.schemaVersion,
     optionalText(
       snapshot.client?.version,
       80
@@ -8706,7 +8737,7 @@ async function listPublicTournaments(request, env) {
     { publicCacheable: true }
   );
 }
-async function getPublicTournament(request, env, idOrSlug) {
+async function getPublicTournament(request, env, idOrSlug, teamPage = false) {
   const row = await env.DB.prepare(`
       SELECT
         id,
@@ -8773,6 +8804,20 @@ async function getPublicTournament(request, env, idOrSlug) {
       "snapshot_unavailable",
       "Tournament snapshot is unavailable."
     );
+  }
+  if (teamPage) {
+    if (snapshot.schemaVersion !== TEAM_SCHEMA) throw new ApiError(404, "team_not_found", "Team tournament not found.");
+    return new Response(teamPublicHtml(snapshot, row), { headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+      "X-Content-Type-Options": "nosniff"
+    } });
+  }
+  if (snapshot.schemaVersion === TEAM_SCHEMA) {
+    return json(request, { ...directoryItem(row), schemaVersion: TEAM_SCHEMA, team: snapshot.team,
+      teamPageUrl: "/api/v1/public/team-tournaments/" + encodeURIComponent(row.public_slug) },
+      200, { "Cache-Control": "no-store" }, env);
   }
   return json(
     request,
@@ -8883,6 +8928,188 @@ async function getPublicRegulationsFile(request, env, idOrSlug) {
     }
   );
 }
+const TEAM_SCHEMA = "team-1.0";
+const TEAM_UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const TEAM_LOCAL_KEY = /^team-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const TEAM_RESULTS = new Set([
+  "whiteWin", "blackWin", "draw", "whiteForfeitWin", "blackForfeitWin",
+  "doubleForfeit", "whiteVacancyWin", "blackVacancyWin", "bothVacant"
+]);
+
+function validateTeamSnapshot(snapshot) {
+  function check(condition, name) {
+    if (!condition) throw new ApiError(400, "invalid_team_snapshot", "Invalid team snapshot field: " + name);
+  }
+  function object(value, keys, name) {
+    check(value && typeof value === "object" && !Array.isArray(value) &&
+      Object.keys(value).every(key => keys.includes(key)), name);
+  }
+  function array(value, limit, name) {
+    check(Array.isArray(value) && value.length <= limit, name);
+  }
+  const int = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+  const uuid = value => typeof value === "string" && TEAM_UUID.test(value);
+  const mark = (set, value, name) => { check(!set.has(value), name); set.add(value); };
+  const federation = value => {
+    check(typeof value === "string" && /^[A-Z]{3}$/.test(value), "federation");
+  };
+  function player(value) {
+    object(value, ["id", "name", "federation", "fideID", "rating"], "player");
+    check(uuid(value.id), "player.id");
+    requiredText(value.name, "player.name", 300);
+    federation(value.federation);
+    check(value.fideID == null || int(value.fideID, 1, Number.MAX_SAFE_INTEGER), "fideID");
+    check(value.rating == null || int(value.rating, 1, 4000), "rating");
+  }
+  function points(value, maxGP, maxMP) {
+    object(value, ["gameHalves", "matchPoints"], "points");
+    check(int(value.gameHalves, 0, maxGP) && int(value.matchPoints, 0, maxMP), "points");
+  }
+  object(snapshot, ["schemaVersion", "client", "publication", "team"], "snapshot");
+  object(snapshot.client, ["product", "version"], "client");
+  check(snapshot.client.product === PRODUCT, "client.product");
+  requiredText(snapshot.client.version, "client.version", 80);
+  object(snapshot.publication, ["hubTournamentId", "publicSlug"], "publication");
+  const team = snapshot.team;
+  object(team, ["schemaVersion", "localEventID", "name", "start", "timeZone", "format", "boardCount",
+    "roundCount", "rankingRound", "primary", "swissBye", "teams", "rounds", "standings", "rankingRules"], "team");
+  check(team.schemaVersion === TEAM_SCHEMA && uuid(team.localEventID), "team identity");
+  requiredText(team.name, "name", 240);
+  check(isoOrNull(team.start) !== null, "start");
+  requiredText(team.timeZone, "timeZone", 80);
+  check(int(team.roundCount, 1, 99) && int(team.boardCount, 1, 99) &&
+    int(team.rankingRound, 0, team.roundCount), "rounds and boards");
+  check(["matchPoints", "gamePoints"].includes(team.primary), "primary");
+  object(team.format, ["swiss", "roundRobin"], "format");
+  check(Object.keys(team.format).length === 1, "format");
+  const swiss = Boolean(team.format.swiss);
+  if (swiss) {
+    object(team.format.swiss, ["rounds"], "swiss format");
+    check(team.format.swiss.rounds === team.roundCount, "swiss rounds");
+    if (team.swissBye != null) points(team.swissBye, team.boardCount * 2, 2);
+  } else {
+    object(team.format.roundRobin, ["cycles"], "round robin format");
+    check(int(team.format.roundRobin.cycles, 1, 2) && team.swissBye == null, "cycles");
+  }
+  array(team.teams, 512, "teams");
+  check(team.teams.length >= 2, "teams");
+  const teamIDs = new Set();
+  const players = new Set();
+  team.teams.forEach((value, index) => {
+    object(value, ["id", "number", "name", "federation", "roster"], "team entry");
+    check(uuid(value.id) && value.number === index + 1, "team id and number");
+    mark(teamIDs, value.id, "duplicate team");
+    requiredText(value.name, "team.name", 300);
+    federation(value.federation);
+    array(value.roster, 150, "roster");
+    for (const entry of value.roster) {
+      player(entry);
+      mark(players, entry.id, "duplicate roster player");
+    }
+  });
+  array(team.rounds, team.roundCount, "rounds");
+  let ranked = 0;
+  let previousRound = 0;
+  for (const round of team.rounds) {
+    object(round, ["number", "closed", "matches", "unpaired"], "round");
+    check(int(round.number, previousRound + 1, team.roundCount) && typeof round.closed === "boolean", "round state");
+    previousRound = round.number;
+    if (round.closed) ranked = round.number;
+    array(round.matches, team.teams.length, "matches");
+    array(round.unpaired, team.teams.length, "unpaired");
+    const seenTeams = new Set();
+    const tables = new Set();
+    for (const match of round.matches) {
+      object(match, ["fixture", "score", "boards"], "match");
+      const fixture = match.fixture;
+      object(fixture, ["id", "first", "second", "firstColour", "table"], "fixture");
+      check(uuid(fixture.id) && int(fixture.table, 1, 512) &&
+        ["white", "black"].includes(fixture.firstColour), "fixture");
+      for (const id of [fixture.first, fixture.second]) {
+        check(teamIDs.has(id), "match team");
+        mark(seenTeams, id, "team appears twice in round");
+      }
+      mark(tables, fixture.table, "duplicate table");
+      if (match.score != null) {
+        object(match.score, ["first", "second"], "score");
+        points(match.score.first, team.boardCount * 2, 2);
+        points(match.score.second, team.boardCount * 2, 2);
+      }
+      check(!round.closed || match.score != null, "unsigned closed match");
+      array(match.boards, team.boardCount, "boards");
+      const boards = new Set();
+      for (const board of match.boards) {
+        object(board, ["number", "white", "black", "result"], "board");
+        check(int(board.number, 1, team.boardCount), "board number");
+        mark(boards, board.number, "duplicate board");
+        if (board.white != null) player(board.white);
+        if (board.black != null) player(board.black);
+        check(board.result == null || (match.score != null && TEAM_RESULTS.has(board.result)), "board result");
+      }
+    }
+    for (const entry of round.unpaired) {
+      object(entry, ["team", "reason"], "unpaired team");
+      check(teamIDs.has(entry.team) && ["swissBye", "rest", "absent", "withdrawn"].includes(entry.reason), "unpaired team");
+      mark(seenTeams, entry.team, "unpaired team also paired");
+    }
+  }
+  check(ranked === team.rankingRound, "ranking round");
+  array(team.standings, team.teams.length, "standings");
+  const listed = new Set();
+  for (const entry of team.standings) {
+    object(entry, ["teamID", "rank", "tied", "points", "tieBreakValues"], "standing");
+    check(teamIDs.has(entry.teamID) && int(entry.rank, 1, team.teams.length) && typeof entry.tied === "boolean", "standing");
+    mark(listed, entry.teamID, "duplicate standing");
+    points(entry.points, ranked * team.boardCount * 2, ranked * 2);
+    array(entry.tieBreakValues, 50, "tie-breaks");
+    check(entry.tieBreakValues.every(value => value === null || Number.isFinite(value)), "tie-break values");
+  }
+  // The published standings hold the official rank and numeric values. Do not retain arbitrary
+  // rule metadata from a client in the public snapshot.
+  delete team.rankingRules;
+  snapshot.tournament = {
+    localKey: "team-" + team.localEventID.toLowerCase(), name: team.name,
+    status: ranked === team.roundCount ? "finished" : team.rounds.length ? "playing" : "registration",
+    format: swiss ? "Team Swiss" : "Team Round Robin",
+    pairingSystem: swiss ? "Team Swiss" : "Berger",
+    location: { federation: "FID" }, dates: { start: team.start },
+    roundsDeclared: team.roundCount
+  };
+}
+
+function teamPublicHtml(snapshot, row) {
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, char =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+  const team = snapshot.team;
+  const names = new Map(team.teams.map(item => [item.id, item.name]));
+  const score = item => item ? esc(item.matchPoints + " MP · " + item.gameHalves / 2 + " GP") : "Pending";
+  const standings = team.standings.map(item =>
+    "<tr><td>" + esc(item.rank) + (item.tied ? "=" : "") + "</td><td>" + esc(names.get(item.teamID)) +
+    "</td><td>" + esc(item.points.matchPoints) + "</td><td>" + esc(item.points.gameHalves / 2) + "</td></tr>").join("");
+  const rounds = team.rounds.map(round => {
+    const matches = round.matches.map(match => {
+      const fixture = match.fixture;
+      const boards = match.boards.map(board => "<li>" + esc(board.number) + ". " + esc(board.white?.name ?? "—") +
+        " – " + esc(board.black?.name ?? "—") + " · " + esc(board.result ?? "Pending") + "</li>").join("");
+      return "<details><summary>" + esc(fixture.table) + ". " + esc(names.get(fixture.first)) + " – " +
+        esc(names.get(fixture.second)) + " · " + score(match.score?.first) + " / " + score(match.score?.second) +
+        "</summary><ol>" + boards + "</ol></details>";
+    }).join("");
+    const unpaired = round.unpaired.map(item => "<li>" + esc(names.get(item.team)) + " · " + esc(item.reason) + "</li>").join("");
+    return "<section><h2>Round " + esc(round.number) + "</h2>" + matches +
+      (unpaired ? "<ul>" + unpaired + "</ul>" : "") + "</section>";
+  }).join("");
+  return "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'>" +
+    "<title>" + esc(team.name) + " · Tournament Hub</title>" +
+    "<style>body{font:1rem system-ui;max-width:60rem;margin:2rem auto;padding:0 1rem;color-scheme:light dark}" +
+    "table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.5rem;border-bottom:1px solid GrayText}" +
+    "summary{cursor:pointer;padding:.4rem 0}section{margin-block:2rem}</style><main><h1>" + esc(team.name) +
+    "</h1><p>" + esc(row.format) + "</p>" +
+    (standings ? "<section><h2>Standings · Round " + esc(team.rankingRound) +
+      "</h2><table><thead><tr><th>Rank</th><th>Team</th><th>MP</th><th>GP</th></tr></thead><tbody>" +
+      standings + "</tbody></table></section>" : "") + rounds + "</main></html>";
+}
+
 function validateSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
     throw new ApiError(
@@ -9101,6 +9328,9 @@ function validateSnapshot(snapshot) {
   }
 }
 function canonicalState(snapshot) {
+  if (snapshot.schemaVersion === TEAM_SCHEMA) {
+    return canonicalize({ schemaVersion: TEAM_SCHEMA, team: snapshot.team });
+  }
   return canonicalize({
     schemaVersion: snapshot.schemaVersion,
     tournament: snapshot.tournament,
@@ -9128,6 +9358,16 @@ function canonicalize(value) {
   return value;
 }
 function snapshotMetadata(snapshot) {
+  if (snapshot.schemaVersion === TEAM_SCHEMA) {
+    const team = snapshot.team;
+    return {
+      name: team.name, status: snapshot.tournament.status, format: snapshot.tournament.format,
+      pairingSystem: snapshot.tournament.pairingSystem, timeControl: "", ratingType: "",
+      fideRated: false, federation: "FID", city: "", startAt: isoOrNull(team.start),
+      endAt: null, roundsDeclared: team.roundCount, latestRound: team.rounds.at(-1)?.number ?? 0,
+      playerCount: team.teams.reduce((count, item) => count + item.roster.length, 0)
+    };
+  }
   const tournament = snapshot.tournament;
   const roundNos = (snapshot.rounds || []).map(
     (round) => Number(

@@ -22,7 +22,7 @@ concurrency:
 env:
   HUB_WORKER_NAME: chess-publisher-hub-api-beta
   HUB_PUBLIC_BASE: https://api.chess-publisher.org
-  EXPECTED_BASELINE_SHA256: 54078cbff96def6bfcb47b91183c7bff5c34420792f9816fcf023f1dfbccb7a9
+  EXPECTED_BASELINE_SHA256: 61696cc14ac69b93916dfac88fe9380ff0e3b13716529470fc4f42ac3ddc3f99
 
 jobs:
   verify:
@@ -149,7 +149,7 @@ jobs:
               raise SystemExit('Unexpected live Worker content; refusing overwrite')
           health = json.loads((work / 'health-before.json').read_text() or '{}')
           contract_live = health.get('ok') is True and 'storageMode' in health
-          deploy_needed = 'false' if contract_live else 'true'
+          deploy_needed = 'false' if status == '0' and contract_live else 'true'
           live_sha = 'target' if status == '0' else os.environ['EXPECTED_BASELINE_SHA256']
           print(f'Active traffic serves storage-hardening health contract: {contract_live}')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
@@ -248,7 +248,9 @@ jobs:
           healthy=''
           for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
             if curl --silent --show-error --max-time 15 "$HUB_PUBLIC_BASE/api/v1/health?verify=$attempt" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['ok'] is True and d['b2'] is True and 'storageMode' in d; print('Live health:', {k:d.get(k) for k in ('ok','d1','b2','storageMode','r2Bound','b2Circuit')})"; then
-              healthy=yes; break
+              if curl --fail --silent --show-error --max-time 15 "$HUB_PUBLIC_BASE/api/v1/team-capabilities" | python3 -c 'import json,sys; assert json.load(sys.stdin)["snapshotSchema"] == "team-1.0"'; then
+                healthy=yes; break
+              fi
             fi
             echo "Edge still propagating new Hub version (attempt $attempt)"
             sleep 5
