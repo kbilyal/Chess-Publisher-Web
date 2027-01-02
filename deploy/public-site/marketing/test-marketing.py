@@ -61,6 +61,7 @@ label = "{version} (Build {build})".format(**release)
 assert [url for url in hrefs if url.endswith(".dmg")] == [release["asset"] + ".dmg"]
 assert "Apple Silicon" in home.html and "macOS 26 or later" in home.html
 assert "not been notarized" in home.html
+assert "View → Appearance" in macos_manual.html and "System, Light or Dark" in macos_manual.html
 assert release["sha256"] in macos_manual.html
 assert label in manual.html and label in macos_manual.html and label in home.html
 for asset in (".dmg", "-SHA256.txt"):
