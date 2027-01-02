@@ -9,6 +9,11 @@
       window.location.replace(invite.href);
       return;
     }
+    // Preserve bookmarks to the former product homepage.
+    if (!window.location.search && /^#(macos|download|features|workflow|release-notes|chesspublisher-web|chesspublisher-macos|support-project|project-links)$/.test(window.location.hash)) {
+      window.location.replace('/download' + window.location.hash);
+      return;
+    }
   }
 
   const API_BASE = 'https://api.chess-publisher.org';

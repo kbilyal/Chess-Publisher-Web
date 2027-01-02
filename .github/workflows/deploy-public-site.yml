@@ -40,6 +40,12 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
 
+      - name: Validate release metadata and anonymous installer download
+        run: |
+          python deploy/public-site/marketing/test-release.py
+          python deploy/public-site/marketing/release.py --verify-public
+          echo "MAC_DMG=$(python deploy/public-site/marketing/release.py --filename)" >> "$GITHUB_ENV"
+
       - name: Read-only production hosting binding check
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: bash
@@ -157,7 +163,7 @@ jobs:
               '<link rel="stylesheet" href="/hub-enhancements.css?v=20270102-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1-team-v1">',
               '<script src="/hub-fide-event-id.js"></script>',
               '<script src="/hub-useful-links.js"></script>',
-              '<script src="/hub-enhancements.js?v=20270102-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1"></script>',
+              '<script src="/hub-enhancements.js?v=20270102-home-v1-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1"></script>',
           ]
           if '</head>' not in html:
               raise SystemExit('tournaments.html has no </head> insertion point')
@@ -223,6 +229,7 @@ jobs:
           p = Path('site/sitemap.xml')
           text = p.read_text(encoding='utf-8')
           for url in (
+              'https://chess-publisher.org/download',
               'https://chess-publisher.org/news-web-companion-linux-2026.html',
               'https://chess-publisher.org/macos-user-manual.html',
           ):
@@ -301,8 +308,9 @@ jobs:
             echo 'Unexpected direct Companion link or BETA navigation badge' >&2
             exit 1
           fi
-          grep -q 'data-home-web-entry="protected-v1"' site/index.html
-          grep -q 'ChessPublisher-macOS-1.3.6-26.dmg' site/index.html
+          grep -q 'data-home-web-entry="protected-v1"' site/download.html
+          grep -Fq "$MAC_DMG" site/download.html
+          grep -q 'id="hubPageHeader"' site/index.html
           grep -q 'id="hubPageHeader"' site/tournaments.html
           grep -q 'Tournament Hub' site/tournaments.html
           grep -q '/site-auth.js' site/index.html
@@ -330,7 +338,7 @@ jobs:
           from pathlib import Path
           class Gate(HTMLParser):
               pass
-          for name in ('index.html', 'news-web-companion-linux-2026.html', 'tournaments.html', 'user-manual.html', 'macos-user-manual.html'):
+          for name in ('index.html', 'download.html', 'news-web-companion-linux-2026.html', 'tournaments.html', 'user-manual.html', 'macos-user-manual.html'):
               parser = Gate()
               parser.feed(Path('site', name).read_text(encoding='utf-8'))
               parser.close()
@@ -367,7 +375,8 @@ jobs:
           ok=0
           for attempt in $(seq 1 12); do
             cb="${GITHUB_SHA}-${attempt}-$(date +%s)"
-            home="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/?cb=${cb}" || true)"
+            directory="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/?cb=${cb}" || true)"
+            home="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/download?cb=${cb}" || true)"
             contact="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/contact?cb=${cb}" || true)"
             manual="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/user-manual.html?cb=${cb}" || true)"
             macos_manual="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/macos-user-manual.html?cb=${cb}" || true)"
@@ -377,8 +386,11 @@ jobs:
             hub_links="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-useful-links.js?cb=${cb}" || true)"
             tournament_js="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/tournaments.js?cb=${cb}" || true)"
             hub_css="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.css?v=20270102-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1-team-v1" || true)"
-            hub_ext="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.js?v=20270102-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1" || true)"
-            if ! grep -q 'pre-fide-r12.js' <<<"$home" \
+            hub_ext="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.js?v=20270102-home-v1-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1" || true)"
+            if grep -q 'id="hubPageHeader"' <<<"$directory" \
+              && grep -q 'href="/download"' <<<"$directory" \
+              && grep -Fq "$MAC_DMG" <<<"$home" \
+              && ! grep -q 'pre-fide-r12.js' <<<"$home" \
               && ! grep -q '/releases/download/v1.06.00/' <<<"$home" \
               && grep -q 'data-site-build="macos-first"' <<<"$home" \
               && grep -q '/site-auth.js' <<<"$home" \
@@ -409,7 +421,6 @@ jobs:
               && grep -q '/hub-fide-event-id.js' <<<"$tournaments" \
               && grep -q '/hub-useful-links.js' <<<"$tournaments" \
               && grep -q 'id="hubPageHeader"' <<<"$tournaments" \
-              && grep -q 'ChessPublisher-macOS-1.3.6-26.dmg' <<<"$home" \
               && grep -q 'tournaments.js?v=20270102-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3-team-v1' <<<"$tournaments" \
               && grep -q 'hub-fide-event-id-v1' <<<"$fide_badge" \
               && grep -q 'hub-useful-links-v1' <<<"$hub_links" \
@@ -422,7 +433,7 @@ jobs:
               && grep -q 'hub-team-tournaments-v1' <<<"$tournament_js" \
               && grep -q 'hub-publication-accuracy-v3' <<<"$tournament_js" \
               && grep -q 'hub-enhancements.css?v=20270102-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1-team-v1' <<<"$tournaments" \
-              && grep -q 'hub-enhancements.js?v=20270102-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1' <<<"$tournaments" \
+              && grep -q 'hub-enhancements.js?v=20270102-home-v1-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1' <<<"$tournaments" \
               && grep -q 'hub-compact-detail-v1' <<<"$hub_css" \
               && grep -q 'hub-player-performance-v1' <<<"$hub_css" \
               && grep -q 'hub-pinboard-v1' <<<"$hub_css" \
@@ -450,7 +461,8 @@ jobs:
           set -euo pipefail
           home="$(curl --fail --silent --show-error --retry 3 "$PUBLIC_ORIGIN/?preview_build=$GITHUB_SHA")"
           grep -q 'href="/app/"' <<<"$home"
-          grep -q 'id="chesspublisher-web"' <<<"$home"
+          download="$(curl --fail --silent --show-error --location --retry 3 "$PUBLIC_ORIGIN/download?preview_build=$GITHUB_SHA")"
+          grep -q 'id="chesspublisher-web"' <<<"$download"
           for route in /app/ /app/workspace; do
             cache_policy_ready=0
             for attempt in 1 2 3 4 5 6; do

@@ -39,3 +39,7 @@ For production work, read `AI_HANDOVER.md` and the current Production Parity Mat
 ## macOS-first public release infrastructure
 
 Preserve Web and Tournament Hub while keeping legacy desktop source private. Follow [Legacy private source migration](docs/LEGACY-PRIVATE-SOURCE-MIGRATION.md), including exact pinned-revision authentication, release URL verification and production gates. Do not re-publish the legacy source or Windows/Linux binaries.
+
+## Public macOS releases for Codex and Antigravity
+
+Read [the public release guide](docs/PUBLIC_MACOS_RELEASE.md) and the private Mac release runbook before any public release or website version change. Use `deploy/public-site/marketing/release.py --prepare` with the verified installer after publication. Keep the release manifest authoritative. Publication requires an explicit owner request.

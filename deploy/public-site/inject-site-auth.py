@@ -5,10 +5,10 @@ import sys
 
 site_dir = Path(sys.argv[1])
 css_tag = '<link href="/site-auth.css?v=20261124-web-entry" rel="stylesheet"/>'
-js_tag = '<script defer="" src="/site-auth.js?v=20261228-account-label"></script>'
+js_tag = '<script defer="" src="/site-auth.js?v=20270102-hub-home"></script>'
 
 pages = [
-    site_dir / "index.html",
+    site_dir / "download.html",
     site_dir / "tournaments.html",
     site_dir / "tournaments" / "index.html",
     site_dir / "user-manual.html",

@@ -1,5 +1,13 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Public release workflow (2027-01-02)
+
+Keep the anonymous release check and Chromium workflow enabled for deployment. Review [the public release guide](docs/PUBLIC_MACOS_RELEASE.md) for subsequent versions.
+
+## Tournament Hub homepage (2027-01-02)
+
+For future changes, verify mobile navigation, /download, /app/ and shared tournament links in the public-site browser suite and after deployment.
+
 ## Team Tournament Hub verification
 
 Verify the team Worker candidate through the Hub workflow, including exact live bundle and binding checks. Run an authenticated publish with a disposable event and compare the public team page, standings and match results. Use the existing Worker rollback if deployment verification fails.

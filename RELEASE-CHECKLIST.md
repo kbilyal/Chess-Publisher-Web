@@ -1,5 +1,7 @@
 # Chess-Publisher Web — Release / Handoff Checklist
 
+[Publish a macOS preview and update the website](docs/PUBLIC_MACOS_RELEASE.md)
+
 No RC, Stable, or autonomous-handoff claim is valid unless all applicable items are checked.
 
 ## Source state

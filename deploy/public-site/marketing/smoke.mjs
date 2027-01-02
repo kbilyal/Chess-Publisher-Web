@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -5,6 +6,8 @@ import path from 'node:path';
 const [, , origin, packageDir, executablePath] = process.argv;
 const require = createRequire(path.resolve(packageDir, 'package.json'));
 const { chromium } = require('playwright-core');
+const release = JSON.parse(readFileSync(new URL('./release.json', import.meta.url), 'utf8'));
+const base = 'https://github.com/' + release.repository;
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox'] });
 
 try {
@@ -15,9 +18,11 @@ try {
     route.fulfill({ json: { ok: true, authenticated: false } })
   );
 
-  await page.goto(origin);
+  await page.goto(new URL('/download.html', origin).href);
   const macDownload = page.getByRole('link', { name: 'Download for macOS' });
-  assert.match(await macDownload.getAttribute('href'), /ChessPublisher-macOS-1\.3\.6-26\.dmg$/);
+  assert.equal(await macDownload.getAttribute('href'),
+    base + '/releases/download/macos-v' + release.version + '-b' + release.build +
+    '/ChessPublisher-macOS-' + release.version + '-' + release.build + '.dmg');
   assert.ok(await macDownload.isVisible());
   assert.equal(await page.locator('.cp-hero-secondary').getAttribute('href'), '/app/');
   assert.equal(await page.locator('.cp-hero-secondary').textContent(), 'Chess-Publisher for Web');
@@ -35,12 +40,12 @@ try {
   assert.equal(await page.locator('#chesspublisher-web h3 a').textContent(), 'Chess-Publisher for Web');
   assert.equal(await page.locator('#chesspublisher-macos h3 a').getAttribute('href'), '#macos');
   assert.equal(await page.locator('a[href*="/releases/download/v1.06.00/"]').count(), 0);
-  assert.match(await page.getByRole('link', { name: 'Mac preview feedback' }).getAttribute('href'), /ChessPublisher-Releases\/issues\/1$/);
+  assert.equal(await page.getByRole('link', { name: 'Mac preview feedback' }).getAttribute('href'), base + '/issues/1');
   assert.equal(await page.getByText('Historical Windows screenshots', { exact: true }).count(), 0);
 
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto(origin);
+    await page.goto(new URL('/download.html', origin).href);
     await page.getByRole('link', { name: 'Sign in', exact: true }).waitFor();
     assert.ok(await macDownload.isVisible());
     const layout = await page.evaluate(() => ({
@@ -92,6 +97,12 @@ try {
   await account.click();
   await page.getByText('No Cloud tournaments yet.', { exact: true }).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+  await page.route(new URL('/download', origin).href, route =>
+    route.fulfill({ body: 'Product page', contentType: 'text/plain' })
+  );
+  await page.goto(new URL('/index.html#macos', origin).href);
+  await page.waitForURL(new URL('/download#macos', origin).href);
 
   await page.route('https://web.chess-publisher.org/?arbiter=marketing-smoke', route =>
     route.fulfill({ body: 'Test invitation destination', contentType: 'text/plain' })

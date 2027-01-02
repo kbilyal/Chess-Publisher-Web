@@ -4,6 +4,8 @@ import re
 import shutil
 import sys
 
+from release import load, render
+
 SOURCE = Path(__file__).resolve().parent
 OLD_EMAIL = "kyamranbilyal@gmail.com"
 CONTACT_EMAIL = "contact@chess-publisher.org"
@@ -13,6 +15,9 @@ ICON = "/assets/chesspublisher-mac.png"
 
 def brand_page(html):
     html = html.replace(OLD_EMAIL, CONTACT_EMAIL)
+    # Older support and news pages used fragments on the former landing page.
+    html = re.sub(r'href="(?:/?index[.]html|/)#(features|workflow|release-notes|macos|download|open-source|screenshots)"',
+                  lambda m: 'href="/download#' + {"open-source": "project-links", "screenshots": "features"}.get(m[1], m[1]) + '"', html)
     html = re.sub(
         r'(?P<attribute>\b(?:src|href)=["\'])/?assets/chess-publisher-icon\.png(?=["\'])',
         lambda match: match["attribute"] + ICON,
@@ -83,8 +88,10 @@ def install(site):
     (site / "assets").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(SOURCE / "chesspublisher-mac.png", site / ICON.lstrip("/"))
     shutil.copyfile(SOURCE / "marketing.css", site / "marketing.css")
+    release = load()
     for name in ("index.html", "contact.html", "user-manual.html", "macos-user-manual.html"):
-        shutil.copyfile(SOURCE / name, site / name)
+        destination = site / ("download.html" if name == "index.html" else name)
+        destination.write_text(render((SOURCE / name).read_text(encoding="utf-8"), release), encoding="utf-8")
     for page in site.glob("*.html"):
         html = page.read_text(encoding="utf-8")
         if page.name == "user-manual.html":

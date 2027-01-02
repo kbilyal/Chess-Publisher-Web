@@ -32,7 +32,7 @@
       </a>
       <button class="nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false">Menu</button>
       <nav class="site-nav" id="site-nav" aria-label="Primary navigation">
-        <a href="/#macos">macOS</a>
+        <a href="/download">Download</a>
         <a href="/app/">Chess-Publisher for Web</a>
         <a href="/tournaments">Tournament Hub</a>
         <a href="/contact">Contact</a>
@@ -49,18 +49,18 @@
           <p>A practical guide for arbiters and organizers covering Chess-Publisher for Web and the Online Tournament Hub: setup, players, pairings, results, tie-breaks, Chess-Results, schedules, regulations, exports, backups, and troubleshooting.</p>
           <div class="manual-edition">
             <span>Manual edition 2.1</span>
-            <span>macOS preview: <b>1.3.6 (Build 26)</b></span>
+            <span>macOS preview: <b>{{mac.version}} (Build {{mac.build}})</b></span>
             <span>Chess-Publisher for Web &amp; Online Hub</span>
           </div>
           <nav class="cp-manual-switcher" aria-label="Manual editions">
             <a href="/user-manual.html" aria-current="page">Web User Manual</a>
-            <a href="/macos-user-manual.html">macOS User Manual (Preview 1.3.6)</a>
+            <a href="/macos-user-manual.html">macOS User Manual (Preview {{mac.version}})</a>
             <a href="/app/">Open Chess-Publisher for Web</a>
           </nav>
         </div>
         <div class="manual-actions">
           <a class="button button-white" href="/macos-user-manual.html">Read macOS User Manual</a>
-          <a class="button button-outline-light" href="/#macos">Download for macOS</a>
+          <a class="button button-outline-light" href="/download">Download for macOS</a>
           <button class="button button-outline-light" type="button" onclick="window.print()">Print / Save as PDF</button>
         </div>
       </div>
@@ -115,7 +115,7 @@
           <div class="manual-section-head"><span class="manual-section-number">01</span><div><h2>About this manual</h2><p>Understand how the desktop applications, Chess-Publisher for Web, and the Online Tournament Hub fit together.</p></div></div>
           <p>Chess-Publisher is a local-first tournament management ecosystem built for arbiters and organizers. On desktop, the active tournament is shared across the workspace tabs so switching events updates every view consistently.</p>
           <p>You can run an entire tournament offline on desktop. Online services are optional: classic <b>Chess-Results</b> publishing, the public <b>Online Tournament Hub</b> (<a href="/tournaments">chess-publisher.org/tournaments</a>), and your browser workspace in <a href="/app/">Chess-Publisher for Web</a> operate as independent layers.</p>
-          <div class="manual-tip"><strong>Using ChessPublisher on macOS?</strong> The native Apple Silicon app (Preview 1.3.6, macOS 26 or later) has its own menus, shortcuts, dual-engine Gacrux + BBP verification, fixed board assignment, and DGT PGN skeleton export. Read the complete <a href="/macos-user-manual.html">ChessPublisher for macOS User Manual</a>.</div>
+          <div class="manual-tip"><strong>Using ChessPublisher on macOS?</strong> The native Apple Silicon app (Preview {{mac.version}}, macOS 26 or later) has its own menus, shortcuts, dual-engine Gacrux + BBP verification, fixed board assignment, and DGT PGN skeleton export. Read the complete <a href="/macos-user-manual.html">ChessPublisher for macOS User Manual</a>.</div>
           <div class="manual-warning"><strong>Keep organizer credentials private.</strong> Sign in to your own organizer account. The application handles private device and tournament-management credentials. Never share credentials or private tournament data.</div>
           <h3>Main workspace areas</h3>
           <ul class="manual-checklist">
@@ -127,7 +127,7 @@
           <div class="manual-section-head"><span class="manual-section-number">02</span><div><h2>Installation and first launch</h2><p>Use native macOS on Apple Silicon or ChessPublisher for Web in your browser.</p></div></div>
           <h3>macOS (Apple Silicon) &amp; Chess-Publisher for Web</h3>
           <ul>
-            <li><b>macOS (Apple Silicon, macOS 26.0+):</b> Download the Preview 1.3.6 (Build 26) DMG from the <a href="/#macos">homepage</a> and follow the SHA-256 and Gatekeeper steps in the <a href="/macos-user-manual.html#macos-install">macOS User Manual</a>.</li>
+            <li><b>macOS (Apple Silicon, macOS 26.0+):</b> Download the Preview {{mac.version}} (Build {{mac.build}}) DMG from the <a href="/download">download page</a> and follow the SHA-256 and Gatekeeper steps in the <a href="/macos-user-manual.html#macos-install">macOS User Manual</a>.</li>
             <li><b>Chess-Publisher for Web:</b> Open <a href="/app/">chess-publisher.org/app/</a> in any modern browser to manage tournaments online, sync Cloud tournaments, or accept an Arbiter Companion invitation without installing desktop software.</li>
           </ul>
         </section>
@@ -296,7 +296,7 @@
         <section class="manual-section" id="dgt">
           <div class="manual-section-head"><span class="manual-section-number">14</span><div><h2>DGT Boards</h2><p>DGT PGN skeleton exports on macOS.</p></div></div>
           <h3>macOS DGT PGN Skeleton export</h3>
-          <p>On macOS (Preview 1.3.6), use <b>Other → DGT PGN Skeleton…</b> (<code>⇧⌘D</code>) to generate UTF-8 skeleton PGNs (<code>Round-XX.pgn</code> and optional <code>games.pgn</code>) ready for DGT LiveChess and Lichess Broadcaster. See <a href="/macos-user-manual.html#macos-dgt">DGT PGN Skeleton Export in the macOS User Manual</a>.</p>
+          <p>On macOS (Preview {{mac.version}}), use <b>Other → DGT PGN Skeleton…</b> (<code>⇧⌘D</code>) to generate UTF-8 skeleton PGNs (<code>Round-XX.pgn</code> and optional <code>games.pgn</code>) ready for DGT LiveChess and Lichess Broadcaster. See <a href="/macos-user-manual.html#macos-dgt">DGT PGN Skeleton Export in the macOS User Manual</a>.</p>
           <div class="manual-note"><strong>Current scope:</strong> treat DGT tooling as a broadcast/diagnostics helper rather than an independent source of official tournament results.</div>
         </section>
 
@@ -369,12 +369,12 @@
               <p class="manual-contact-role">Arbiter and Organizer</p>
               <p><a href="mailto:contact@chess-publisher.org">contact@chess-publisher.org</a></p>
               <p><a href="https://t.me/chesspublisher" target="_blank" rel="noopener">Telegram @chesspublisher ↗</a></p>
-              <p><a href="https://github.com/kbilyal/ChessPublisher-Releases/issues" target="_blank" rel="noopener">Report a reproducible bug on GitHub Issues ↗</a></p>
+              <p><a href="{{mac.base}}/issues" target="_blank" rel="noopener">Report a reproducible bug on GitHub Issues ↗</a></p>
             </div>
           </div>
           <h3>Organizer account access</h3>
           <p><a href="/app/">Sign in to ChessPublisher</a> to manage your own tournaments in Chess-Publisher for Web. Contact support if an existing tournament is missing from your account.</p>
-          <p>For macOS preview feedback, use the dedicated <a href="https://github.com/kbilyal/ChessPublisher-Releases/issues/1" target="_blank" rel="noopener">Mac preview feedback thread ↗</a> or review the <a href="/macos-user-manual.html">macOS User Manual</a>. To support ongoing development, visit <a href="/support.html">Support the project</a>.</p>
+          <p>For macOS preview feedback, use the dedicated <a href="{{mac.base}}/issues/1" target="_blank" rel="noopener">Mac preview feedback thread ↗</a> or review the <a href="/macos-user-manual.html">macOS User Manual</a>. To support ongoing development, visit <a href="/support.html">Support the project</a>.</p>
         </section>
 
         <p class="manual-footer-note">Chess-Publisher User Manual · Manual edition 2.1 · ChessPublisher Web &amp; Tournament Hub</p>
@@ -393,10 +393,10 @@
         <li><a href="mailto:contact@chess-publisher.org">contact@chess-publisher.org</a></li>
       </ul>
       <ul class="cp-link-list">
-        <li><a href="https://github.com/kbilyal/ChessPublisher-Releases">GitHub</a></li>
-        <li><a href="https://github.com/kbilyal/ChessPublisher-Releases/issues">Report an issue</a></li>
-        <li><a href="https://github.com/kbilyal/ChessPublisher-Releases/blob/main/SECURITY.md">Security</a></li>
-        <li><a href="https://github.com/kbilyal/ChessPublisher-Releases/blob/main/PRIVACY.md">Privacy</a></li>
+        <li><a href="{{mac.base}}">GitHub</a></li>
+        <li><a href="{{mac.base}}/issues">Report an issue</a></li>
+        <li><a href="{{mac.base}}/blob/main/SECURITY.md">Security</a></li>
+        <li><a href="{{mac.base}}/blob/main/PRIVACY.md">Privacy</a></li>
       </ul>
       <p>ChessPublisher is a project of Chess Club Krumovgrad (SHAHMATEN CLUB KRUMOVGRAD), a nonprofit registered in Bulgaria (UIC 207571765).</p>
       <p>© <span id="year"></span> ChessPublisher · No FIDE endorsement is claimed.</p>
