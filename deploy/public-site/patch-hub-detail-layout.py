@@ -19,10 +19,18 @@ PAIRS_LEGACY = """    const publishedPairs=data.pairings?.[String(round)]||[];
     const status=publishedPairs.length&&publishedPairs.every(p=>isFinishedResult(p.result))?'Completed':round<current?'Completed':round===current&&String(data?.status||'').toLowerCase()==='live'?'Current round':publishedPairs.some(p=>isFinishedResult(p.result))?'Results recorded':'Scheduled';"""
 PAIRS_NEW = """    const publishedPairs=data.pairings?.[String(round)]||[];
     const status=publishedPairs.length&&publishedPairs.every(p=>isFinishedResult(p?.result))?'Completed':publishedPairs.length&&round===current&&String(data?.status||'').toLowerCase()==='live'?'Current round':publishedPairs.some(p=>isFinishedResult(p?.result))?'Results recorded':publishedPairs.length?'Pending results':'Scheduled';"""
+# Live redeploys already include the team-aware status written by patch-hub-team-tournaments.py.
+PAIRS_TEAM = """    const teamRound=data?.schemaVersion==='team-1.0'&&Array.isArray(data?.team?.rounds)?data.team.rounds.find(r=>Number(r?.number)===Number(round)):null;
+    const publishedPairs=data.pairings?.[String(round)]||[];
+    const status=teamRound?(teamRound.closed?'Completed':(Array.isArray(teamRound.matches)&&teamRound.matches.length&&teamRound.matches.every(m=>m?.score!=null)?'Completed':(Array.isArray(teamRound.matches)&&teamRound.matches.some(m=>m?.score!=null)?'Results recorded':(Number(round)===current&&String(data?.status||'').toLowerCase()==='live'?'Current round':'Pending results')))):(publishedPairs.length&&publishedPairs.every(p=>isFinishedResult(p?.result))?'Completed':publishedPairs.length&&round===current&&String(data?.status||'').toLowerCase()==='live'?'Current round':publishedPairs.some(p=>isFinishedResult(p?.result))?'Results recorded':publishedPairs.length?'Pending results':'Scheduled');"""
 AVAILABLE_OLD = """  function availableRounds(data){
     return Object.keys(data.pairings||{}).map(Number).filter(Number.isFinite).sort((a,b)=>b-a);
   }"""
 AVAILABLE_NEW = r"""  function availableRounds(data){
+    return Object.keys(data.pairings||{}).filter(key=>/^[1-9]\d*$/.test(key)&&Number.isSafeInteger(Number(key))&&Array.isArray(data.pairings[key])&&data.pairings[key].length>0).map(Number).sort((a,b)=>b-a);
+  }"""
+AVAILABLE_TEAM = r"""  function availableRounds(data){
+    if(data&&data.schemaVersion==='team-1.0'&&data.team&&typeof data.team==='object')return (data.team.rounds||[]).map(r=>Number(r.number)).filter(n=>Number.isSafeInteger(n)&&n>=1).sort((a,b)=>b-a);
     return Object.keys(data.pairings||{}).filter(key=>/^[1-9]\d*$/.test(key)&&Number.isSafeInteger(Number(key))&&Array.isArray(data.pairings[key])&&data.pairings[key].length>0).map(Number).sort((a,b)=>b-a);
   }"""
 LABEL_OLD = "completed:'Completed',published:'Published'"
@@ -64,6 +72,11 @@ def once(source, old, new):
 def migrate(source, old, legacy, new):
     if source.count(new)==1:
         return source
+    # Later team patches rewrite pairing status and availableRounds. Leave those live forms intact.
+    if new==PAIRS_NEW and source.count(PAIRS_TEAM)==1:
+        return source
+    if new==AVAILABLE_NEW and source.count(AVAILABLE_TEAM)==1:
+        return source
     for anchor in (legacy,old):
         if anchor and source.count(anchor)==1:
             return once(source,anchor,new)
@@ -80,10 +93,12 @@ def patch(source):
         source=migrate(source,old,legacy,new)
     if MARKER in source:
         required = (
-            [SCHEDULE_NEW, PAIRS_NEW, PAIR_STATUS_NEW, INFO_HEAD_NEW]
+            [SCHEDULE_NEW, PAIR_STATUS_NEW, INFO_HEAD_NEW]
             if "// hub-header-v2" in source
-            else [SCHEDULE_NEW, PAIRS_NEW, ROUND_NEW, DETAILS_NEW, DETAIL_STATUS_NEW, PAIR_STATUS_NEW, INFO_HEAD_NEW]
+            else [SCHEDULE_NEW, ROUND_NEW, DETAILS_NEW, DETAIL_STATUS_NEW, PAIR_STATUS_NEW, INFO_HEAD_NEW]
         )
+        if source.count(PAIRS_NEW)+source.count(PAIRS_TEAM)!=1:
+            raise ValueError("Existing detail patch is incomplete or duplicated")
         for expected in required:
             if source.count(expected)!=1:
                 raise ValueError("Existing detail patch is incomplete or duplicated")

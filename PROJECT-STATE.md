@@ -4,6 +4,10 @@
 
 The team Hub candidate adds authenticated team allocation, team snapshot validation and a public team results page. It uses the existing Organizer ownership boundary and optimistic publication revisions. A team UUID is bound to the owning account and the same Hub ID on retries. Team snapshots publish rosters, released boards, signed MP and GP, and standings. The bundled Worker test exercises anonymous and cross-owner rejection, mismatched event IDs, private-field rejection, revision conflicts and escaped HTML. Production deployment requires the existing exact Worker and binding verification.
 
+## Public Hub redeploy after team pages (2027-01-02)
+
+The public-site deploy now accepts the already published team-aware pairing status, available rounds and header meta grid, so a later marketing release can rematerialize the live Hub script without rewriting those team pages.
+
 ## macOS 1.3.6 (Build 26) preview (2027-01-02)
 
 The homepage download button, linked manuals and deployment checks target macos-v1.3.6-b26. The ad-hoc signed, unnotarized Apple Silicon DMG is 54,683,429 bytes (52.2 MiB), SHA-256 c78c0cebf7c6c9d798cb5c7f6a4d8b6d60cb0fa8a6059667694d4ed5c4a99a62. Build 26 is the combined Individual and Team preview, with File → Save and unsaved-change close prompts in Team mode. Sparkle and all pairing, tie-break and TRF behavior remain unchanged.

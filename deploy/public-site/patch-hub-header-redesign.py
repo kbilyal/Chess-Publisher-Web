@@ -266,6 +266,14 @@ RENDER_HEADER_NEW = """      <section class="detail-header cp-header-v2 status-t
       </section>
       ${renderPinBoardHtml(data)}
       <div class="detail-tabs-wrap">"""
+# Live redeploys already include the team-aware header meta written by patch-hub-team-tournaments.py.
+RENDER_HEADER_TEAM = RENDER_HEADER_NEW.replace(
+    "          <div><span>Players</span><strong>${esc(players)}</strong></div>\n"
+    "          <div><span>Format</span><strong>${esc(formatDisplayValue(data))}</strong></div>",
+    "          <div><span>${isTeamTournament(data)?'Teams':'Players'}</span><strong>${isTeamTournament(data)?`${esc(data.team.teams?.length??0)} · ${esc(players)} players`:esc(players)}</strong></div>\n"
+    "          <div><span>Format</span><strong>${esc(formatDisplayValue(data))}${isTeamTournament(data)&&data.team.boardCount?` · ${esc(data.team.boardCount)} boards`:''}</strong></div>",
+    1,
+)
 
 
 def patch(source: str) -> str:
@@ -289,7 +297,7 @@ def patch(source: str) -> str:
         source = source.replace(HEADER_INFO_OLD, HEADER_INFO_NEW, 1)
 
     # 3. Upgrade renderTournament header card + synchronous Pin Board
-    if RENDER_HEADER_NEW not in source:
+    if RENDER_HEADER_NEW not in source and RENDER_HEADER_TEAM not in source:
         if source.count(RENDER_HEADER_OLD) != 1:
             raise ValueError("Expected exactly one renderTournament detail-header anchor")
         source = source.replace(RENDER_HEADER_OLD, RENDER_HEADER_NEW, 1)
