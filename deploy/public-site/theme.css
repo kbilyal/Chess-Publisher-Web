@@ -118,3 +118,23 @@ html[data-theme=light] :is(.empty-tournaments p, .cp-public-links-title, [data-h
 html[data-theme=light] .result-chip:not(.is-final),
 html[data-theme=light] .fide-id-link span[aria-hidden] { color: #365578 !important; }
 html .fide-id-link span[aria-hidden], html .fide-rating-change span { opacity: 1 !important; }
+
+/* Archived news uses a standalone header and its own action classes. */
+html[data-theme=light] { color-scheme: light; }
+.site-header > .shell:has(.cp-theme) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.news-page main { overflow-wrap: anywhere; }
+.news-page main :is(.news-hero-grid, .news-preview-top, .news-mini-item, .wc-hero-grid) > * { min-width: 0; }
+.news-page main :is(.news-preview-top, .news-flow) { flex-wrap: wrap; }
+html[data-theme] .news-page :is(.wc-btn.primary, .news-button-primary, .wc-num, .news-card-icon, .news-scenario b) {
+  background: #18559c !important; color: white !important;
+}
+html[data-theme] .news-page :is(.wc-btn.primary, .news-button-primary):hover { background: #123d75 !important; }
+html[data-theme=light] .news-page :is(.wc-hero, .news-hero) { background: linear-gradient(135deg,#061224,#0b2449); }
+html[data-theme=light] .news-page :is(.news-flow i, .news-kicker, .news-callout small, .install-step i, .wc-section p, .install-step span, .news-scenario span, .news-card p, .news-copy p) { color: #285489; }
+html[data-theme=light] .news-page :is(.wc-preview-item span, .news-mini-item span, .news-device-card span) { color: #d3e6fd; }
+@media screen {
+  html[data-theme=dark] .news-page :is(.wc-card, .news-card, .install-box, .wc-preview, .news-callout,
+    .news-hero, .wc-hero, .news-final-panel, .news-preview) { background: var(--surface) !important; }
+  html[data-theme=dark] .news-page :is(.wc-btn.secondary, .news-button-secondary, .wc-preview-item,
+    .news-mini-item, .news-device-card) { background: var(--raised) !important; color: white !important; }
+}

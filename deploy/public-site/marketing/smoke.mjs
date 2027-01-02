@@ -90,6 +90,14 @@ try {
   await audit(page,'Contact');
   await page.goto(new URL('/support.html', origin).href);
   await audit(page,'Support');
+  for (const news of ['news-web-companion-linux-2026.html','news-october-2026.html','news-release-1.06.00.html']) {
+    await page.goto(new URL('/'+news,origin).href);
+    assert.ok(await theme.isVisible(),news);
+    for(const width of [320,1440]){
+      await page.setViewportSize({width,height:844});
+      await audit(page, news+' '+width);
+    }
+  }
   for (const manualPath of ['/user-manual.html', '/macos-user-manual.html']) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(new URL(manualPath, origin).href);

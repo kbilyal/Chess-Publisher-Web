@@ -23,7 +23,8 @@
   });
   document.addEventListener('DOMContentLoaded', () => {
     const toggle = document.querySelector('.site-header .nav-toggle');
-    if (!toggle) return;
+    const host = document.querySelector('.site-header > .shell');
+    if (!toggle && !host) return;
     button = document.createElement('button');
     button.type = 'button';
     button.className = 'cp-theme';
@@ -37,7 +38,8 @@
       try { localStorage.setItem(key, choice); } catch {}
       apply();
     });
-    toggle.before(button);
+    if (toggle) toggle.before(button);
+    else host.append(button);
     apply();
   });
 })();
