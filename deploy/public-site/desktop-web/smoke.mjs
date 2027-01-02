@@ -541,12 +541,23 @@ async function macSidebarPreview() {
         'Selected page must be visually distinct in ' + scheme);
       await snap(page, 'registration-visual-mac-setup-' + scheme);
     }
-    const snapshot = () => page.evaluate(() => [stateDirty, JSON.stringify(getCurrentTournament())]);
+    // Complete initial ownership assignment before measuring appearance-only changes.
+    // Compare the entire tournament including Cloud metadata after another flush.
+    const snapshot = () => page.evaluate(async () => {
+      await cpFlushPersistence();
+      await window.cpWebFlushAutosave();
+      await window.cpWebWaitAutosaveIdle();
+      return [stateDirty, JSON.stringify(getCurrentTournament())];
+    });
+    await snapshot();
+    await page.waitForFunction(owner => getCurrentTournament()?.cloud?.ownerId === owner &&
+      Number(getCurrentTournament()?.cloud?.baseRevision) > 0, userA.organizerId);
     const before = await snapshot();
     for (const [mode, expected] of [['System','Light'], ['Light','Dark'], ['Dark','Light']]) {
       await action('Appearance: ' + mode).click();
       assert.equal(await page.locator('#appWindow').getAttribute('data-mac-theme'), expected);
     }
+    assert.deepEqual(await page.evaluate(() => [stateDirty, JSON.stringify(getCurrentTournament())]), before);
     assert.deepEqual(await snapshot(), before);
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.waitForFunction(() => document.getElementById('appWindow').dataset.macTheme === 'Dark');
