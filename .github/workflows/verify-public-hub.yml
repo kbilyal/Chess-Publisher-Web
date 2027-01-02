@@ -24,22 +24,31 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p diagnostics
+          # Read the expected versioned paths from the deployment workflow.
+          asset() {
+            grep -oE "$1[?]v=[a-zA-Z0-9._-]+" .github/workflows/deploy-public-site.yml | sort -u
+          }
+          directory="$(asset 'tournaments[.]js')"
+          css="$(asset 'hub-enhancements[.]css')"
+          js="$(asset 'hub-enhancements[.]js')"
           file="$(mktemp)"
-          http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$file" 'https://chess-publisher.org/tournaments.js?verify_calendar=1' || true)"
+          http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$file" "https://chess-publisher.org/$directory" || true)"
           html_file="$(mktemp)"
-          html_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$html_file" 'https://chess-publisher.org/tournaments.html?verify_calendar=2' || true)"
+          html_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$html_file" "https://chess-publisher.org/tournaments?verify_calendar=$GITHUB_RUN_ID" || true)"
           css_file="$(mktemp)"
           js_file="$(mktemp)"
-          css_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$css_file" 'https://chess-publisher.org/hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1' || true)"
-          js_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$js_file" 'https://chess-publisher.org/hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3' || true)"
+          css_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$css_file" "https://chess-publisher.org/$css" || true)"
+          js_http="$(curl -L --silent --show-error --max-time 30 --retry 3 -w '%{http_code}' -o "$js_file" "https://chess-publisher.org/$js" || true)"
           if [[ "$http" == "200" && "$html_http" == "200" && "$css_http" == "200" && "$js_http" == "200" ]] \
-            && grep -q 'tournaments.js?v=20261229-calendar-v3-compact-directory-v1-detail-v2-player-v1-schedule-v1-header-v2-publication-v3' "$html_file" \
+            && grep -Fq "$directory" "$html_file" \
+            && grep -Fq 'href="/download"' "$html_file" \
+            && grep -q 'hub-team-tournaments-v1' "$file" \
             && grep -q 'hub-compact-directory-v1' "$file" \
             && grep -q 'hub-compact-detail-v1' "$file" \
             && grep -q 'hub-player-performance-v1' "$file" \
             && grep -q 'hub-publication-accuracy-v3' "$file" \
-            && grep -q 'hub-enhancements.css?v=20261229-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1' "$html_file" \
-            && grep -q 'hub-enhancements.js?v=20261229-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3' "$html_file" \
+            && grep -Fq "$css" "$html_file" \
+            && grep -Fq "$js" "$html_file" \
             && grep -q 'hub-compact-detail-v1' "$css_file" \
             && grep -q 'hub-player-performance-v1' "$css_file" \
             && grep -q 'hub-compact-player-inspector-v1' "$css_file" \

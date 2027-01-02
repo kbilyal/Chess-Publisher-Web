@@ -1,6 +1,6 @@
 {
-  "publicReleaseManifest": "Local Build 26 installer and offline release tests passed. Anonymous asset verification and browser checks pending.",
-  "hubHomepage": "Local candidate. Directory at / and /tournaments, product page at /download. Browser and deployment verification pending.",
+  "publicReleaseManifest": "Local Build 26 installer and offline release tests passed. Anonymous download and Chromium checks passed in PR 200 run 53272322025.",
+  "hubHomepage": "Local candidate. Directory at / and /tournaments, product page at /download. Chromium checks passed in PR 200 run 53272322025. Check the production deployment workflow for live status.",
   "teamTournamentHub": "Team schema, authenticated allocation and public results page passed bundled Worker fixture tests. Exact production deployment and authenticated live publication must be verified separately.",
   "publicHubMobileInformation": "Shared public details use a compact collapsed mobile disclosure, paired light and dark information colors, wrapping values and non-sticky mobile site navigation. Chromium directory/detail, 15 public snapshots and iPhone-profile WebKit at 320–430 px passed. Real iPhone Safari and production release gate pending.",
   "publicHubCompactPlayerInspector": "Desktop-only CSS density change, 700px inspector and compact rows. Existing data, FIDE calculation, mobile touch UI and public JS unchanged. Initial PR CI PASS; combined Build 20 CI and live verification required.",

@@ -6,7 +6,7 @@ The download page and both manuals now use one release manifest. Local Build 26 
 
 ## Tournament Hub homepage (2027-01-02)
 
-The public site builds the tournament directory at / and /tournaments. Product information and Mac releases are at /download. Local build, lint, freeze, generated HTML and Hub fixture checks passed. Browser checks and deployment pending.
+The public site builds the tournament directory at / and /tournaments. Product information and Mac releases are at /download. Local build, lint, freeze, generated HTML and Hub fixture checks passed. GitHub Actions run 53272322025 passed anonymous download and Chromium checks. The post-deploy check reads current asset versions from the deploy workflow.
 
 ## Team Tournament Hub schema
 
