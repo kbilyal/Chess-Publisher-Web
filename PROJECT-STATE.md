@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Hub shortcuts (2027-01-02)
+
+Hub header shortcuts use the verified Mac preview, Mac manual and Web app. Mobile keeps the shortcuts in the menu.
+
 ## Public release workflow (2027-01-02)
 
 The download page and both manuals now use one release manifest. Local Build 26 DMG and checksum match. See [the release guide](docs/PUBLIC_MACOS_RELEASE.md).

@@ -388,6 +388,8 @@ jobs:
             hub_css="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.css?v=20270102-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1-team-v1" || true)"
             hub_ext="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.js?v=20270102-home-v1-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1" || true)"
             if grep -q 'id="hubPageHeader"' <<<"$directory" \
+              && grep -Fq "$MAC_DMG" <<<"$directory" \
+              && grep -Fq '/macos-user-manual.html' <<<"$directory" \
               && grep -q 'href="/download"' <<<"$directory" \
               && grep -Fq "$MAC_DMG" <<<"$home" \
               && ! grep -q 'pre-fide-r12.js' <<<"$home" \

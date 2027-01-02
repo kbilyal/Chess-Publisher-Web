@@ -1,4 +1,5 @@
 {
+  "hubShortcuts": "Public header links to the current DMG, Mac manual and Web app. Signed-in and mobile layout checks in deployment CI.",
   "publicReleaseManifest": "Local Build 26 installer and offline release tests passed. Anonymous download and Chromium checks passed in PR 200 run 53272322025.",
   "hubHomepage": "Local candidate. Directory at / and /tournaments, product page at /download. Chromium checks passed in PR 200 run 53272322025. Check the production deployment workflow for live status.",
   "teamTournamentHub": "Team schema, authenticated allocation and public results page passed bundled Worker fixture tests. Exact production deployment and authenticated live publication must be verified separately.",

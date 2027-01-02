@@ -94,6 +94,19 @@ try {
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(origin);
   const account = page.getByRole('button', { name: 'Account for Test Organizer' });
+  await account.waitFor();
+  for (const width of [760, 980, 1280, 1441]) {
+    await page.setViewportSize({ width, height: 844 });
+    const header = page.locator('.site-header');
+    assert.equal(await header.locator('.hub-tool:visible').count(), 3);
+    const geometry = await header.evaluate(el => {
+      const boxes = [...el.querySelectorAll('.brand, .hub-tool, .cp-site-auth-btn, .nav-toggle')]
+        .map(n => n.getBoundingClientRect()).filter(r => r.width).sort((a,b) => a.left - b.left);
+      return boxes.every((r,i) => r.right <= innerWidth && (!i || r.left >= boxes[i-1].right - 1));
+    });
+    assert.ok(geometry, 'Signed-in header fits at ' + width);
+  }
+  await page.setViewportSize({ width: 320, height: 844 });
   await account.click();
   await page.getByText('No Cloud tournaments yet.', { exact: true }).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

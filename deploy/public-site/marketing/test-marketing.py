@@ -54,6 +54,9 @@ for page_name, page_obj in (
     assert "web portal" not in page_obj.html.lower(), f"Unexpected 'Web Portal' in {page_name}"
     assert "__CF$cv$params" not in page_obj.html, f"Stale Cloudflare challenge script in {page_name}"
 release = load()
+for directory in (hub, Page(site / "tournaments.html")):
+    tools = [a["href"] for tag, a in directory.tags if tag == "a" and a.get("class") == "hub-tool"]
+    assert tools == [release["asset"] + ".dmg", "/macos-user-manual.html", "/app/"] * 2
 label = "{version} (Build {build})".format(**release)
 assert [url for url in hrefs if url.endswith(".dmg")] == [release["asset"] + ".dmg"]
 assert "Apple Silicon" in home.html and "macOS 26 or later" in home.html

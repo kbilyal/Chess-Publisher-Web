@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import sys
 
+from marketing.release import load
+
 HUB_NAV_STYLE = """<style id="cp-hub-nav-styles">
   .site-nav a.nav-hub {
     display: inline-flex;
@@ -35,6 +37,29 @@ HUB_NAV_STYLE = """<style id="cp-hub-nav-styles">
   }
   .site-nav a.nav-hub.tournaments-nav-active .nav-hub-dot {
     background: #86efac;
+  }
+  .hub-tools { display: none; }
+  .site-header .hub-tool {
+    display: inline-flex; gap: 7px; align-items: center; min-height: 44px;
+    padding: 0 10px; border-radius: 9px; color: #334860;
+    font-size: 14px; font-weight: 600; white-space: nowrap; text-decoration: none;
+  }
+  .site-header .hub-tool svg { color: #356597; flex: none; }
+  .site-header .hub-tool:hover { background: #edf4fb; color: #123e6b; }
+  .site-header .hub-tool:focus-visible { outline: 2px solid #125dbb; outline-offset: 1px; }
+  @media (min-width: 760px) and (max-width: 1440px) {
+    .site-header .hub-tools { display: flex; margin-left: auto; gap: 4px; }
+    .site-header .hub-tools ~ .nav-toggle { margin-left: 0; }
+    .site-header .hub-tools ~ .cp-site-auth-slot { order: -1; }
+    .site-header .nav-shell:has(.hub-tools) > .brand { order: -2; }
+    .site-header .site-nav .hub-tool { display: none; }
+  }
+  @media (min-width: 760px) and (max-width: 979px) {
+    .hub-tools .hub-tool span { display: none; }
+    .hub-tools .hub-tool { width: 44px; justify-content: center; }
+  }
+  @media (max-width: 759px) {
+    .site-header .site-nav:has(.hub-tool) { max-height: calc(100dvh - 84px); overflow-y: auto; }
   }
 </style>"""
 
@@ -95,14 +120,33 @@ def patch_tournaments_page(html: str) -> str:
         r'<a\b(?=[^>]*\bhref=["\'](?:/app/?|(?:index\.html|/)?#(?:download|macos))["\'])[^>]*>.*?</a>',
         '', html, flags=re.S | re.I,
     )
-    # Replace the legacy product menu while keeping the Hub controls separate.
+    # On mid-sized screens the normal navigation is collapsed into the menu.
+    # Remove the previous inline copy before rebuilding from the current release.
+    html = re.sub(r'<div class="hub-tools".*?</div>\s*', '', html, flags=re.S)
+    shortcuts = (
+        (load()["asset"] + ".dmg", "Download for Mac", "Download for Mac installer (Apple Silicon preview)",
+         "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"),
+        ("/macos-user-manual.html", "User Manual", "User Manual for macOS",
+         "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"),
+        ("/app/", "Web App", "Web App",
+         "M3 4h18v16H3zM3 9h18M6 6.5h.2M9 6.5h.2"),
+    )
+    links = "".join(
+        f'<a class="hub-tool" href="{url}" aria-label="{label}" title="{label}">'
+        f'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+        f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        f'<path d="{icon}"/></svg><span>{text}</span></a>'
+        for url, text, label, icon in shortcuts
+    )
+    html = html.replace('<button class="nav-toggle"',
+                        f'<div class="hub-tools" role="group" aria-label="ChessPublisher shortcuts">{links}</div>\n      <button class="nav-toggle"', 1)
     html = re.sub(
         r'(<nav\b(?=[^>]*\bid="site-nav")[^>]*>).*?</nav>',
-        r'''\1
+        lambda m: m[1] + f'''
         <a href="/tournaments" aria-current="page">Tournament Hub</a>
+        {links}
+        <a href="/download">App info &amp; releases</a>
         <a href="/download#features">About</a>
-        <a href="/download">Download</a>
-        <a href="/app/">ChessPublisher Web</a>
         <a href="/contact">Contact</a>
       </nav>''', html, count=1, flags=re.S,
     )
