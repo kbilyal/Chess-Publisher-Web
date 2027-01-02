@@ -111,7 +111,9 @@ async function seedGoogleCookieSession(page, user) {
   }, { user, scope });
 }
 
-async function installCloudFixture(page, expectedUser = userA, { authenticated = true } = {}) {
+async function installCloudFixture(page, expectedUser = userA,
+    { authenticated = true, storage = { rows, hubRows } } = {}) {
+  const { rows: privateRows, hubRows: publicRows } = storage;
   let isAuthed = authenticated;
   await page.route('https://accounts.google.com/**', route =>
     route.fulfill({ status: 200, contentType: 'application/javascript', body: '' })
@@ -146,28 +148,28 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
     }
 
     if (path === '/api/v1/cloud/workspace') {
-      return reply({ ok: true, organizer: { id: expectedUser.organizerId, displayName: expectedUser.name }, storage: { tournamentCount: rows.size, revisionCount: rows.size } });
+      return reply({ ok: true, organizer: { id: expectedUser.organizerId, displayName: expectedUser.name }, storage: { tournamentCount: privateRows.size, revisionCount: privateRows.size } });
     }
     if (path === '/api/v1/cloud/settings') {
       return reply({ ok: true, revision: 0, settings: null });
     }
     if (path === '/api/v1/cloud/tournaments') {
-      if (method === 'GET') return reply({ ok: true, tournaments: [...rows.values()].map(r => r.tournament) });
+      if (method === 'GET') return reply({ ok: true, tournaments: [...privateRows.values()].map(r => r.tournament) });
       if (method === 'POST') {
         const { name, localKey } = request.postDataJSON();
-        const id = `cloud_${String(rows.size + 1).padStart(32, '0')}`;
+        const id = `cloud_${String(privateRows.size + 1).padStart(32, '0')}`;
         const tournament = { id, name, localKey, revision: 0, updatedAt: new Date().toISOString() };
-        rows.set(id, { tournament, snapshot: null, revisions: [] });
+        privateRows.set(id, { tournament, snapshot: null, revisions: [] });
         return reply({ ok: true, tournament }, 201);
       }
     }
 
     const submissions = /^\/api\/v1\/cloud\/tournaments\/([^/]+)\/arbiter-results$/.exec(path);
-    if (submissions && method === 'GET') return reply({ ok: true, results: rows.get(submissions[1])?.pending || [] });
+    if (submissions && method === 'GET') return reply({ ok: true, results: privateRows.get(submissions[1])?.pending || [] });
     const arbiterMatch = /^\/api\/v1\/cloud\/tournaments\/([^/]+)\/arbiter-access$/.exec(path);
     if (arbiterMatch) {
       if (method === 'GET') {
-        const row = rows.get(arbiterMatch[1]);
+        const row = privateRows.get(arbiterMatch[1]);
         return reply({ ok: true, tournamentId: arbiterMatch[1], grant: arbiterGrant, sessions: [],
           pendingResults: row?.reportedPending ?? row?.pending?.length ?? 0 });
       }
@@ -183,19 +185,19 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
 
     const revMatch = /^\/api\/v1\/cloud\/tournaments\/([^/]+)\/revisions$/.exec(path);
     if (revMatch && method === 'GET') {
-      const row = rows.get(revMatch[1]);
+      const row = privateRows.get(revMatch[1]);
       return reply({ ok: true, tournament: row?.tournament, revisions: row?.revisions || [] });
     }
 
     const historical = /^\/api\/v1\/cloud\/tournaments\/([^/]+)\/revisions\/(\d+)$/.exec(path);
     if (historical && method === 'GET') {
-      const row = rows.get(historical[1]);
+      const row = privateRows.get(historical[1]);
       const snapshot = row?.history?.get(Number(historical[2]));
       return snapshot ? reply({ ok: true, snapshot, tournament: { ...row.tournament, revision: Number(historical[2]) } }) : reply({ error: 'not_found' }, 404);
     }
     const match = /^\/api\/v1\/cloud\/tournaments\/([^/]+)(?:\/(snapshot))?$/.exec(path);
     if (match) {
-      const row = rows.get(match[1]);
+      const row = privateRows.get(match[1]);
       if (!row || (method === 'GET' && match[2] && !row.snapshot)) return reply({ error: 'not_found' }, 404);
       if (method === 'GET') return match[2]
         ? reply({ ok: true, private: true, snapshot: row.snapshot, tournament: row.tournament })
@@ -236,17 +238,17 @@ async function installCloudFixture(page, expectedUser = userA, { authenticated =
     }
 
     if (path === '/api/v1/organizer/tournaments') {
-      if (method === 'GET') return reply({ ok: true, organizer: { id: expectedUser.organizerId }, tournaments: [...hubRows.values()] });
+      if (method === 'GET') return reply({ ok: true, organizer: { id: expectedUser.organizerId }, tournaments: [...publicRows.values()] });
       if (method === 'POST') {
         const body = request.postDataJSON();
         const rec = { id: 'hub_smoke1', publicSlug: 'smoke-open', publicPageUrl: 'https://chess-publisher.org/tournaments?id=smoke-open', revision: 0, name: body.name, isPublic: true, deleted: false, manageToken: 'mg_smoke_1' };
-        hubRows.set(rec.id, rec);
+        publicRows.set(rec.id, rec);
         return reply({ ok: true, tournament: rec }, 201);
       }
     }
     const pubSnap = /^\/api\/v1\/organizer\/tournaments\/([^/]+)\/snapshot$/.exec(path);
     if (pubSnap && method === 'PUT') {
-      const rec = hubRows.get(pubSnap[1]);
+      const rec = publicRows.get(pubSnap[1]);
       if (rec) rec.revision += 1;
       return reply({ ok: true, revision: rec?.revision || 1, checksum: 'sha256-smoke' });
     }
@@ -485,6 +487,139 @@ async function checkCloudDeletion() {
   console.log('Private Cloud deletion, Guest Arbiter access, pending result review, optional backup and recovery passed.');
 }
 
+async function macSidebarPreview() {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await installCloudFixture(page, userA, { storage: { rows: new Map(), hubRows: new Map() } });
+    await seedGoogleCookieSession(page, userA);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(new URL('workspace.html?ui=mac', url).href);
+    await page.locator('#firstTournamentName').fill('Sidebar preview');
+    await page.locator('#cpNewTournamentCreateBtn').click();
+    await page.locator('#main').waitFor();
+    const nav = page.locator('#cpMacSidebar');
+    await nav.waitFor();
+    const action = name => nav.getByRole('button', { name, exact: true });
+    assert.equal(await nav.locator('.cp-mac-link').count(), 9);
+    for (const name of ['Pairings & Results', 'Standings', 'Special Prizes']) {
+      assert.ok(await action(name).isDisabled(), name);
+    }
+    async function checkContrast(selector) {
+      const ratio = await page.locator(selector).first().evaluate(node => {
+        const rgb = color => color.match(/[\d.]+/g).map(Number);
+        const lum = values => values.slice(0, 3).reduce((sum, channel, i) => {
+          const s = channel / 255;
+          return sum + [0.2126,0.7152,0.0722][i] *
+            (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
+        }, 0);
+        const fg = lum(rgb(getComputedStyle(node).color));
+        for (let parent = node; parent; parent = parent.parentElement) {
+          const color = rgb(getComputedStyle(parent).backgroundColor);
+          if (color.length === 4 && color[3] < 1) continue;
+          const bg = lum(color);
+          return (Math.max(fg,bg) + 0.05) / (Math.min(fg,bg) + 0.05);
+        }
+        throw new Error('No solid background found');
+      });
+      assert.ok(ratio >= 4.5, selector + ' has contrast ' + ratio);
+    }
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForFunction(() => document.getElementById('appWindow').dataset.macTheme === 'Dark');
+    await page.evaluate(() => { void appAlert('Preview warning', 'Workspace test', 'warning'); });
+    await page.locator('#appMessageOk').waitFor();
+    await checkContrast('#appMessageText');
+    await page.locator('#appMessageOk').click();
+    for (const scheme of ['dark','light']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForFunction(mode => document.getElementById('appWindow').dataset.macTheme === mode,
+        scheme === 'dark' ? 'Dark' : 'Light');
+      for (const selector of ['#cpMacSidebar .cp-mac-brand','#cpMacSidebar .cp-mac-group',
+        '#cpMacSidebar [aria-current]', '#mainTournamentName']) await checkContrast(selector);
+      await checkContrast('#currentFileLabel');
+      const surface = loc => loc.evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(await surface(action('Tournament Setup')), await surface(action('Players')),
+        'Selected page must be visually distinct in ' + scheme);
+      await snap(page, 'registration-visual-mac-setup-' + scheme);
+    }
+    // Complete initial ownership assignment before measuring appearance-only changes.
+    // Compare the entire tournament including Cloud metadata after another flush.
+    const snapshot = () => page.evaluate(async () => {
+      await cpFlushPersistence();
+      await window.cpWebFlushAutosave();
+      await window.cpWebWaitAutosaveIdle();
+      return [stateDirty, JSON.stringify(getCurrentTournament())];
+    });
+    await snapshot();
+    await page.waitForFunction(owner => getCurrentTournament()?.cloud?.ownerId === owner &&
+      Number(getCurrentTournament()?.cloud?.baseRevision) > 0, userA.organizerId);
+    const before = await snapshot();
+    for (const [mode, expected] of [['System','Light'], ['Light','Dark'], ['Dark','Light']]) {
+      await action('Appearance: ' + mode).click();
+      assert.equal(await page.locator('#appWindow').getAttribute('data-mac-theme'), expected);
+    }
+    assert.deepEqual(await page.evaluate(() => [stateDirty, JSON.stringify(getCurrentTournament())]), before);
+    assert.deepEqual(await snapshot(), before);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForFunction(() => document.getElementById('appWindow').dataset.macTheme === 'Dark');
+    await action('Tie-Breaks').click();
+    await page.waitForFunction(() => document.activeElement?.id === 'tieBreakAddSelect');
+    for (const [label, id] of [['Schedule','schedule'], ['Players','registration'],
+      ['Publishing','chessresults'], ['Export & Print','exportPage'], ['Tournament Setup','main']]) {
+      await action(label).click();
+      await page.locator('#' + id + '.active').waitFor();
+      assert.equal(await nav.locator('[aria-current]').count(), 1);
+      await checkContrast('#' + id);
+      await snap(page, 'registration-visual-mac-' + id + '-dark');
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await nav.isHidden());
+    assert.ok(await page.locator('#tabMain').isVisible());
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await action('Players').click();
+    const disclosure = page.locator('.cp-reg-manual-collapse-btn');
+    if (await disclosure.count() && await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+    await page.locator('#manualName').fill('Alpha');
+    await page.locator('#manualFirstName').fill('One');
+    await page.locator('#manualAddPlayerBtn').click();
+    await page.locator('#registeredBody tr').first().locator('td').nth(2).click();
+    await action('Player Inspector').click();
+    await page.locator('#cpMacInspector h3').waitFor();
+    assert.equal(await page.locator('#cpMacInspector h3').textContent(), 'Alpha, One');
+    assert.ok(await page.locator('#cpMacInspector button').last().isHidden());
+    await checkContrast('#cpMacInspector h3');
+    await checkContrast('#cpRatingListLibraryStatus');
+    await checkContrast('.cp-reg-fide-search-hint');
+    await checkContrast('.cp-reg-export-label');
+    const exports = '#startingRankBox .cp-reg-export-segmented button:visible';
+    assert.equal(await page.locator(exports).count(), 3);
+    for (let index = 0; index < 3; index++) {
+      const selector = exports + ' >> nth=' + index;
+      await checkContrast(selector);
+      await page.locator(selector).hover();
+      await checkContrast(selector);
+    }
+    await page.locator('#cpMacInspector h3').hover();
+    const clipped = await page.locator('#startingRankBox .cp-reg-subbar-muted button:visible').evaluateAll(buttons =>
+      buttons.filter(button => {
+        const bounds = button.closest('#startingRankBox').getBoundingClientRect();
+        const rect = button.getBoundingClientRect();
+        return rect.left < bounds.left - 1 || rect.right > bounds.right + 1;
+      }).map(button => button.textContent));
+    assert.deepEqual(clipped, [], 'Inspector must not clip player export actions');
+    await snap(page, 'registration-visual-mac-inspector-dark');
+    await action('Tournament Setup').click();
+    assert.ok(await page.locator('#cpMacInspector').isHidden());
+    await action('Classic view').click();
+    assert.equal(await page.locator('#cpMacInspector').count(), 0);
+    assert.equal(await page.locator('#appWindow').getAttribute('data-mac-theme'), null);
+    assert.equal(await nav.count(), 0);
+    assert.ok(await page.locator('#tabMain').isVisible());
+    assert.equal(await page.locator('#mainTournamentSelect').inputValue(), 'Sidebar preview');
+  } finally {
+    await page.close();
+  }
+}
+
 async function crossBrowserSaveOnly() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, acceptDownloads: true });
   await installCloudFixture(page, userA);
@@ -597,6 +732,7 @@ try {
   } else {
   await checkCloudDeletion();
   // 1. Verify login page has no manual token entry and unauthenticated workspace redirects to ./
+  if (['localhost','127.0.0.1'].includes(new URL(url).hostname)) await macSidebarPreview();
   const unauthPage = await browser.newPage();
   await installCloudFixture(unauthPage, userA, { authenticated: false });
   await unauthPage.goto(new URL('workspace.html', url).href);
