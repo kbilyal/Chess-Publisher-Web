@@ -19,14 +19,15 @@
   .site-header .cp-theme { flex-basis: 36px; height: 36px; }
   .site-header .nav-toggle { margin-left: 0; }
 }
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   /* Size the wordmark before the account and theme buttons mount. */
   .site-header .nav-shell .brand { gap: 5px; }
-  .site-header .nav-shell .brand span { font-size: clamp(12px, 8vw - 14px, 19px); }
+  .site-header .nav-shell .brand span { font-size: clamp(11px, 8vw - 16px, 19px); line-height: 1.25; }
 }
 @media (max-width: 359px) {
   .site-header .nav-shell .brand img { width: 30px; height: 30px; }
   .site-header .nav-shell:has(.cp-theme) { gap: 4px; }
+  .cp-marketing .site-header .nav-shell { width: calc(100% - 16px); }
 }
 @media print { .cp-theme { display: none !important; } }
 /* Keep the light palette readable on tinted cards and in native controls. */
