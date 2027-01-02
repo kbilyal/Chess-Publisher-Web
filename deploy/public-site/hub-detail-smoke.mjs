@@ -171,6 +171,7 @@ try {
         const lightSurface = await card.evaluate(el=>getComputedStyle(el).backgroundColor);
         await infoContrast(information, selector, 'Light information '+width);
         await page.emulateMedia({colorScheme:'dark'});
+        await page.locator('html[data-theme="dark"]').waitFor({state:'attached'});
         const darkSurface = await card.evaluate(el=>getComputedStyle(el).backgroundColor);
         assert.notEqual(darkSurface, lightSurface, 'Information follows the system appearance');
         await infoContrast(information, selector, 'Dark information '+width);
@@ -179,6 +180,7 @@ try {
         await infoContrast(panel, '.cp-info-card h3, .cp-info-row dt, .cp-info-row dd, .cp-info-row a, .cp-arbiter-item', 'Dark Info tab '+width);
         await tabs.first().click();
         await page.emulateMedia({colorScheme:'light'});
+        await page.locator('html[data-theme="light"]').waitFor({state:'attached'});
       }
       await information.locator('summary').click();
     }

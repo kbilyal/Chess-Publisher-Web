@@ -864,8 +864,8 @@
   --cp-info-notice: #fffbeb;
   --cp-info-notice-border: #fcd34d;
 }
-@media (prefers-color-scheme: dark) {
-  .tournament-detail {
+@media screen {
+  html[data-theme=dark] .tournament-detail {
     --cp-info-surface: #18263a;
     --cp-info-surface-raised: #202f45;
     --cp-info-ink: #eef4fc;

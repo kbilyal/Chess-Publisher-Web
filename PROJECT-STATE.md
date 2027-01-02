@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Public site themes (2027-01-02)
+
+The public header includes a saved appearance toggle. Public pages follow the system by default. Browser checks cover both themes, individual and team events, account menus, manuals, and narrow layouts.
+
 ## Hub shortcuts (2027-01-02)
 
 Hub header shortcuts use the verified Mac preview, Mac manual and Web app. Mobile keeps the shortcuts in the menu.

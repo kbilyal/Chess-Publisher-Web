@@ -28,6 +28,9 @@ try {
   await page.emulateMedia({colorScheme:'dark'});
   await theme.press('Enter');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+  await page.goto(new URL('/contact.html',origin).href);
+  assert.equal(await theme.getAttribute('aria-pressed'),'false');
+  await page.goto(new URL('/download.html',origin).href);
   await page.emulateMedia({colorScheme:'light'});
   const macDownload = page.getByRole('link', { name: 'Download for macOS' });
   assert.equal(await macDownload.getAttribute('href'),

@@ -108,9 +108,15 @@ try {
   await page.locator('#tournamentSearch').fill('Istanbul');
   assert.equal(await rows.count(),1);
   assert.match(await rows.first().textContent(),/World Rapid Open/);
+  const theme = page.getByRole('button',{name:'Dark theme'});
+  await theme.click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  assert.equal(await page.locator('#tournamentSearch').inputValue(),'Istanbul');
+  assert.equal(await rows.count(),1);
   await page.locator('#tournamentSearch').fill('not found');
   assert.equal(await rows.count(),0);
   assert.equal(await page.getByText('Get Chess-Publisher',{exact:true}).count(),0);
+  await audit(page,'No results');
   await page.getByRole('button',{name:'Clear filters'}).click();
   assert.equal(await rows.count(),events.length);
   for(const [status,id] of [['live','live-fixture'],['upcoming','arabic-fixture'],['completed','rapid-fixture']]){
@@ -122,6 +128,11 @@ try {
   await page.locator('#federationSelect').selectOption('IRQ');
   assert.equal(await rows.count(),1);
   assert.match(page.url(),/fed=IRQ/);
+  const filteredURL=page.url();
+  await theme.click();
+  assert.equal(page.url(),filteredURL);
+  assert.equal(await page.locator('#federationSelect').inputValue(),'IRQ');
+  assert.equal(await rows.count(),1);
   await page.locator('#federationSelect').selectOption('');
   assert.equal(await rows.count(),events.length);
   await rows.first().focus();
