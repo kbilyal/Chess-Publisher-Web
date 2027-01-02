@@ -39,9 +39,13 @@ try {
     return route.fulfill({response:res});
   });
   const rows=page.locator('.cp-directory-row');
-  for(const width of [320,390,768,980,1440,1600]){
+  for(const width of [320,360,390,402,420,421,768,980,1440,1600]){
     await page.setViewportSize({width,height:844});
     await page.goto(origin);
+    const wordmark = page.locator('.site-header .brand span');
+    await page.locator('.cp-theme').waitFor();
+    assert.ok(await wordmark.isVisible(), 'Missing wordmark at '+width);
+    assert.ok(await wordmark.evaluate(el=>el.scrollWidth <= el.clientWidth+1), 'Clipped wordmark at '+width);
     const download = page.locator('#site-nav a[href="/download"]');
     const toggle = page.locator('.nav-toggle');
     const collapsed = await toggle.isVisible();
@@ -102,6 +106,10 @@ try {
   }
 
   await page.setViewportSize({width:390,height:844});
+  await page.reload();
+  await rows.first().waitFor();
+  await page.locator('.cp-theme').waitFor();
+  assert.ok(await page.locator('.site-header .brand span').isVisible());
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await rows.first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s','Respect reduced motion');
   await page.emulateMedia({reducedMotion:'no-preference'});
