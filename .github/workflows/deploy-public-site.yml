@@ -301,9 +301,11 @@ jobs:
           http_pid=$!
           trap 'kill "$http_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 6 --retry-connrefused http://127.0.0.1:8794/ >/dev/null
-          node deploy/public-site/marketing/smoke.mjs http://127.0.0.1:8794/ "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"
-          node deploy/public-site/hub-directory-smoke.mjs http://127.0.0.1:8794/ "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"
-          node deploy/public-site/hub-detail-smoke.mjs http://127.0.0.1:8794/ "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)"
+          failures=0
+          for test in marketing/smoke hub-directory-smoke hub-detail-smoke; do
+            node "deploy/public-site/$test.mjs" http://127.0.0.1:8794/ "$RUNNER_TEMP/cp-preview-test" "$(command -v google-chrome)" || failures=1
+          done
+          test "$failures" = 0
           if grep -Eq 'href="https://web[.]chess-publisher[.]org/?["?]' site/*.html || grep -q 'nav-beta-index">BETA' site/index.html; then
             echo 'Unexpected direct Companion link or BETA navigation badge' >&2
             exit 1
@@ -388,6 +390,8 @@ jobs:
             hub_css="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.css?v=20270102-compact-directory-v1-detail-v2-player-v1-pinboard-v1-header-v2b-brand-v1-touch-v1-inspector-v1-mobile-info-v1-team-v1" || true)"
             hub_ext="$(curl --fail --silent --show-error --location --retry 2 "${PUBLIC_ORIGIN}/hub-enhancements.js?v=20270102-home-v1-detail-v2-player-v1-pinboard-v1-header-v2-publication-v3-team-v1" || true)"
             if grep -q 'id="hubPageHeader"' <<<"$directory" \
+              && grep -Fq '/theme.js?v=' <<<"$directory" \
+              && grep -Fq '/theme.css?v=' <<<"$directory" \
               && grep -Fq "$MAC_DMG" <<<"$directory" \
               && grep -Fq '/macos-user-manual.html' <<<"$directory" \
               && grep -q 'href="/download"' <<<"$directory" \

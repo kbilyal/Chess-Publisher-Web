@@ -1,3 +1,4 @@
+import { audit, finishAudit } from '../theme-audit.mjs';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -19,6 +20,15 @@ try {
   );
 
   await page.goto(new URL('/download.html', origin).href);
+  const theme = page.getByRole('button',{name:'Dark theme'});
+  await theme.click();
+  assert.equal(await theme.getAttribute('aria-pressed'),'true');
+  await page.reload();
+  assert.equal(await theme.getAttribute('aria-pressed'),'true');
+  await page.emulateMedia({colorScheme:'dark'});
+  await theme.press('Enter');
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+  await page.emulateMedia({colorScheme:'light'});
   const macDownload = page.getByRole('link', { name: 'Download for macOS' });
   assert.equal(await macDownload.getAttribute('href'),
     base + '/releases/download/macos-v' + release.version + '-b' + release.build +
@@ -33,6 +43,7 @@ try {
   await page.getByText('Installation and release details', { exact: true }).click();
   assert.ok(await page.getByRole('link', { name: 'SHA-256 checksum' }).isVisible());
 
+  await audit(page,'Download');
   const nav = page.getByRole('navigation', { name: 'Primary navigation' });
   assert.equal(await nav.getByRole('link', { name: 'Chess-Publisher for Web' }).getAttribute('href'), '/app/');
   assert.equal(await nav.getByRole('link', { name: 'Tournament Hub' }).getAttribute('href'), '/tournaments');
@@ -61,6 +72,7 @@ try {
       assert.equal(await menu.getAttribute('aria-expanded'), 'false');
       await menu.click();
       assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+      await audit(page,'Open menu '+width);
       assert.ok(await nav.getByRole('link', { name: 'Tournament Hub' }).isVisible());
     }
   }
@@ -72,6 +84,9 @@ try {
   assert.equal(await page.getByText('Request an Organizer Token', { exact: true }).count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
+  await audit(page,'Contact');
+  await page.goto(new URL('/support.html', origin).href);
+  await audit(page,'Support');
   for (const manualPath of ['/user-manual.html', '/macos-user-manual.html']) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(new URL(manualPath, origin).href);
@@ -79,7 +94,11 @@ try {
     assert.ok(await nav.getByRole('link', { name: 'Chess-Publisher for Web' }).isVisible());
     assert.equal(await page.getByText('Web Portal', { exact: false }).count(), 0);
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(()=>document.querySelectorAll('details').forEach(el=>el.open=true));
+    await audit(page,manualPath+' mobile');
     const manualOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    await page.setViewportSize({width:1440,height:900});
+    await audit(page,manualPath+' desktop');
     assert.ok(manualOverflow, `Manual horizontal overflow at 390px on ${manualPath}`);
   }
 
@@ -111,6 +130,7 @@ try {
   await page.getByText('No Cloud tournaments yet.', { exact: true }).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
+  await audit(page,'Account');
   await page.route(new URL('/download', origin).href, route =>
     route.fulfill({ body: 'Product page', contentType: 'text/plain' })
   );
@@ -124,6 +144,7 @@ try {
   await page.waitForURL('https://web.chess-publisher.org/?arbiter=marketing-smoke');
   assert.deepEqual(errors, []);
   console.log('Marketing Chromium smoke passed at 320, 390, 768, and 1440 px');
+  finishAudit();
 } finally {
   await browser.close();
 }

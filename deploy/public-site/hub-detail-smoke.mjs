@@ -1,3 +1,4 @@
+import { audit, finishAudit } from './theme-audit.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -59,6 +60,7 @@ try {
   const tabs=page.locator('.detail-tabs .detail-tab');
   const clickTab=async id=>{await page.locator(id.startsWith('extra:')?'[data-cp-extra-tab="'+id.slice(6)+'"]':'[data-tab="'+id+'"]').click();};
   const pageFits=async label=>{
+    if(!previewPath) await audit(page,label);
     const layout=await page.evaluate(()=>({w:innerWidth,sw:document.documentElement.scrollWidth}));
     assert.ok(layout.sw<=layout.w+1,label+' overflow: '+JSON.stringify(layout));
   };
@@ -209,6 +211,7 @@ try {
       assert.match(await page.locator('#playerModalTitle').textContent(),/Alex Baker/);
       assert.ok(await page.locator('#playerHistoryModal a[href*="ratings.fide.com/profile/"]').first().isVisible());
       const modal=page.locator('#playerHistoryModal');
+      await audit(page,'Player '+width);
       const history=width<=760?modal.locator('.cp-player-round'):modal.locator('.player-history-table tbody tr');
       assert.equal(await history.count(),2);
       assert.match(await history.first().textContent(),/Zeynep Demir/);
@@ -315,6 +318,7 @@ try {
       assert.equal(await panel.locator('.cp-arbiter-item').count(),2);
       assert.ok(await panel.locator('a[href="https://worldrapidandblitz.fide.com/"]').isVisible());
       await clickTab('overview');
+      await audit(page,'Overview '+width);
       assert.equal(await visible('#players [data-search-row]').count(),228);
     }
   }
@@ -342,4 +346,5 @@ try {
   }
   assert.deepEqual(errors,[]);
   console.log((mobileWebKit?'Mobile WebKit':'Chromium')+' detail views ('+widths.join(', ')+' px): responsive tabs, 228 players, 114 pairings, search, FIDE links/history, standings/tie-breaks, schedule, regulations, alphabetical list and special prizes PASS');
+  finishAudit();
 } finally { await browser.close(); }

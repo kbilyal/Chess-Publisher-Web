@@ -1,3 +1,4 @@
+import { audit, finishAudit } from './theme-audit.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -51,6 +52,7 @@ try {
     assert.match(await tools.nth(0).getAttribute('href'), /ChessPublisher-macOS-[0-9.]+-[0-9]+[.]dmg$/);
     assert.equal(await tools.nth(1).getAttribute('href'), '/macos-user-manual.html');
     assert.equal(await tools.nth(2).getAttribute('href'), '/app/');
+    await audit(page,'Directory menu '+width);
     assert.ok(await download.isVisible());
     assert.equal(await page.locator('#site-nav a[href="/app/"]').count(), 1);
     if (collapsed) await toggle.click();
@@ -87,6 +89,7 @@ try {
     assert.ok((await rows.nth(2).locator('.cp-directory-stats').textContent()).includes('0'));
     assert.equal(await rows.locator('a').count(),0,'No nested links inside clickable row');
     assert.equal(await rows.nth(3).locator('.cp-directory-name strong img').count(),0,'Text must remain escaped');
+    await audit(page,'Directory '+width);
     const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>[el.tagName,el.id,el.className,Math.round(el.getBoundingClientRect().right)])}));
     assert.ok(layout.scrollWidth<=width,'No horizontal overflow at '+width+': '+JSON.stringify(layout));
     if(width===390){
@@ -133,4 +136,5 @@ try {
   assert.equal(await rows.count(),events.length);
   assert.deepEqual(errors,[]);
   console.log('Compact public Hub: viewport, status, filtering, recency, escaped names, keyboard navigation and detail route PASS');
+  finishAudit();
 } finally { await browser.close(); }

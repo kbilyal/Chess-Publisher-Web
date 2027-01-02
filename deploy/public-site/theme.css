@@ -1,0 +1,105 @@
+.site-header .cp-theme {
+  display: inline-grid; place-items: center; flex: 0 0 40px; height: 40px;
+  padding: 0; border-radius: 50%; border: 1px solid #c9d5e4;
+  color: #233f66; background: #f5f8fc; cursor: pointer;
+}
+.site-header .cp-theme:hover { background: #dfecfb; }
+.site-header .cp-theme:focus-visible { outline: 3px solid #2164ae; outline-offset: 2px; }
+.cp-marketing .cp-theme { order: 2; }
+.cp-theme .sun, [data-theme=dark] .cp-theme .moon { display: none; }
+[data-theme=dark] .cp-theme .sun { display: block; }
+@media (max-width: 1100px) {
+  .site-header .nav-shell:has(.cp-theme) { gap: 8px; }
+  .site-header .nav-shell:has(.cp-theme) .cp-site-auth-name { max-width: 90px; }
+}
+@media (max-width: 759px) {
+  .site-header .nav-shell:has(.cp-theme) { gap: 6px; }
+  .site-header .nav-shell:has(.cp-theme) .brand { min-width: 0; flex: 1 1 auto; }
+  .site-header .nav-shell:has(.cp-theme) .brand span { overflow: hidden; text-overflow: ellipsis; }
+  .site-header .cp-theme { flex-basis: 36px; height: 36px; }
+  .site-header .nav-toggle { margin-left: 0; }
+}
+@media (max-width: 420px) {
+  .site-header .nav-shell:has(.cp-theme) .brand span { display: none; }
+}
+@media print { .cp-theme { display: none !important; } }
+/* Keep the light palette readable on tinted cards and in native controls. */
+html .site-header .site-nav a.nav-hub.tournaments-nav-active { color: white !important; }
+html input::placeholder, html textarea::placeholder { opacity: 1; color: #526379; }
+html .mobile-tiebreaks { color: #475b70 !important; }
+html .mobile-tiebreaks span { font-size: 11px !important; }
+@media screen {
+  html[data-theme=dark] {
+    color-scheme: dark;
+    --night: #0c1522; --surface: #142236; --raised: #1c3049;
+    --edge: #405671; --text: #edf4ff; --secondary: #c1d1e4;
+    --accent: #9dcaff; --gold: #f6cf83;
+    background: var(--night);
+  }
+  /* The Hub and manuals include legacy styles with hard-coded foregrounds.
+     Reset those painted surfaces before applying the shared palette. */
+  html[data-theme=dark] body,
+  html[data-theme=dark] :where(body) :where(*:not(svg, svg *, img, video, canvas, .cp-art-board, .fed-flag, .nav-hub-dot, .live-dot, .cp-hub-live-dot, .piece-dot, .cp-site-auth-avatar)) {
+    background-color: transparent !important;
+    background-image: none !important;
+    border-color: var(--edge) !important;
+    color: var(--text) !important;
+    text-shadow: none !important;
+  }
+  html[data-theme=dark] body { background: var(--night) !important; }
+  html[data-theme=dark] :is(.site-header, .site-nav.open, .site-footer, .cp-footer, .cp-site-auth-popover,
+    .cp-directory-row, .detail-header, .detail-info-card, .cp-info-card, .detail-tabs-wrap,
+    .player-modal, .manual-toc, .manual-section, .manual-intro-card, .cp-platforms,
+    .cp-feature-grid > div, .cp-team-card, .cp-team-match, .cp-hub-prize-card,
+    .mobile-standing-card, .mobile-pairing-card, .public-text-card, .pairing-schedule-card,
+    .regulations-file-card, .fide-rating-panel, .cp-player-round, .hub-toast, .empty-tournaments,
+    .schedule-key-grid > div, .overview-stat, .starting-summary > div, .cp-contact-card,
+    .donation-card, .support-values, .detail-tabs, table, input, select, option, textarea) {
+    background: var(--surface) !important;
+  }
+  html[data-theme=dark] :is(th, tr:nth-child(even), .manual-tip, .manual-note, .manual-warning,
+    .player-modal-head, .player-modal-stats > div, .mobile-pairing-head, .mobile-standing-card:nth-child(even),
+    .cp-team-match-head, .cp-team-card-head, .cp-team-match-score, .cp-site-auth-btn, .cp-site-auth-signout,
+    .player-modal-close, .filter-pill, .detail-tab, .round-pill, .cp-theme, .result-chip, .fed-chip,
+    .rank-badge, .cp-manual-switcher a, .nav-support, .nav-github, .manual-section-number, pre, code) {
+    background: var(--raised) !important;
+  }
+  html[data-theme=dark] :is(.site-header .nav-toggle span, .nav-hub-dot) {
+    background: currentColor !important;
+  }
+  html[data-theme=dark] .player-modal-backdrop { background: rgb(3 9 18 / 78%) !important; }
+  html[data-theme=dark] :is(.cp-mac-hero, .manual-header-band, .support-hero, .cp-header-v2) {
+    background: linear-gradient(120deg,#132239,#203b57) !important;
+  }
+  html[data-theme=dark] :is(small, time, dt, .cp-directory-date, .cp-directory-properties,
+    .directory-summary, .manual-footer-note, .cp-requirements, .detail-event-subtitle, .mobile-tiebreaks) {
+    color: var(--secondary) !important;
+  }
+  html[data-theme=dark] input::placeholder, html[data-theme=dark] textarea::placeholder { color: #bacce1; }
+  html[data-theme=dark] :is(a, summary, .player-link, .hub-tool svg, .cp-site-auth-btn, .cp-info-row a) {
+    color: var(--accent) !important;
+  }
+  html[data-theme=dark] :is(a:hover, button:hover, summary:hover, tbody tr:hover, .cp-directory-row:hover) {
+    background-color: #28415e !important; color: white !important;
+  }
+  html[data-theme=dark] :is(.detail-tab.active, .round-pill.active, .filter-pill.active,
+    .site-nav a[aria-current=page], .cp-manual-switcher a[aria-current=page], .button-primary,
+    .cp-hub-live-btn, .regulations-download, .manual-toc a.active) {
+    background: #275786 !important; color: #fff !important; border-color: #85baff !important;
+  }
+  html[data-theme=dark] :is(.cp-theme, .cp-mac-copy h1 em, .cp-hero-browse, .manual-warning strong,
+    .rank-1, .cp-hub-final-pill, .cp-team-match-score.is-pending) { color: var(--gold) !important; }
+  html[data-theme=dark] .cp-download { background: var(--gold) !important; color: #11253a !important; }
+  html[data-theme=dark] :is(.status-live, .history-win, .positive, .is-final) { color: #80e6b1 !important; }
+  html[data-theme=dark] :is(.status-upcoming, .history-draw) { color: #9dcaff !important; }
+  html[data-theme=dark] :is(.status-completed, .history-pending) { color: #c2cdde !important; }
+  html[data-theme=dark] :is(.history-loss, .negative, .detail-error) { color: #ffabae !important; }
+  html[data-theme=dark] .cp-directory-row.status-live { border-left-color: #57c895 !important; }
+  html[data-theme=dark] .cp-directory-row.status-upcoming { border-left-color: #74acfa !important; }
+  html[data-theme=dark] .cp-directory-row.status-completed { border-left-color: #8593a6 !important; }
+  html[data-theme=dark] .fide-initial-progress > i { background: var(--edge) !important; }
+  html[data-theme=dark] .fide-initial-progress > i b { background: var(--accent) !important; }
+  html[data-theme=dark] .piece-dot.white { background: white !important; }
+  html[data-theme=dark] .piece-dot.black { background: #05080c !important; }
+  html[data-theme=dark] :focus-visible { outline: 3px solid var(--gold) !important; outline-offset: 2px; }
+}
