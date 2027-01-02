@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Hub shortcuts (2027-01-02)
+
+Check the Hub header against the release manifest after version changes. Keep the tournament controls and results clear.
+
 ## Public release workflow (2027-01-02)
 
 Keep the anonymous release check and Chromium workflow enabled for deployment. Review [the public release guide](docs/PUBLIC_MACOS_RELEASE.md) for subsequent versions.

@@ -38,13 +38,19 @@ try {
     return route.fulfill({response:res});
   });
   const rows=page.locator('.cp-directory-row');
-  for(const width of [320,390,768,1440]){
+  for(const width of [320,390,768,980,1440,1600]){
     await page.setViewportSize({width,height:844});
     await page.goto(origin);
     const download = page.locator('#site-nav a[href="/download"]');
     const toggle = page.locator('.nav-toggle');
     const collapsed = await toggle.isVisible();
+    const tools = page.locator('.site-header .hub-tool:visible');
+    assert.equal(await tools.count(), width < 760 ? 0 : 3);
     if (collapsed) await toggle.click();
+    assert.equal(await tools.count(), 3);
+    assert.match(await tools.nth(0).getAttribute('href'), /ChessPublisher-macOS-[0-9.]+-[0-9]+[.]dmg$/);
+    assert.equal(await tools.nth(1).getAttribute('href'), '/macos-user-manual.html');
+    assert.equal(await tools.nth(2).getAttribute('href'), '/app/');
     assert.ok(await download.isVisible());
     assert.equal(await page.locator('#site-nav a[href="/app/"]').count(), 1);
     if (collapsed) await toggle.click();
