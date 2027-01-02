@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from urllib.parse import urlsplit
 
+from release import load
 from install import CONTACT_EMAIL, ICON, OLD_EMAIL, brand_page, account_manual
 
 
@@ -24,7 +25,11 @@ class Page(HTMLParser):
 
 
 site = Path(sys.argv[1])
-home = Page(site / "index.html")
+hub = Page(site / "index.html")
+assert 'id="hubPageHeader"' in hub.html and 'id="directoryView"' in hub.html
+assert {"/download", "/download#features", "/app/", "/contact"} <= set(hub.values("a", "href"))
+assert "cp-hero-browse" not in hub.html
+home = Page(site / "download.html")
 contact = Page(site / "contact.html")
 manual = Page(site / "user-manual.html")
 macos_manual = Page(site / "macos-user-manual.html")
@@ -41,29 +46,26 @@ assert "Chess-Publisher for Web" in contact.html
 assert "Chess-Publisher for Web" in manual.html
 assert "Chess-Publisher for Web" in macos_manual.html
 for page_name, page_obj in (
-    ("index.html", home),
+    ("download.html", home),
     ("contact.html", contact),
     ("user-manual.html", manual),
     ("macos-user-manual.html", macos_manual),
 ):
     assert "web portal" not in page_obj.html.lower(), f"Unexpected 'Web Portal' in {page_name}"
     assert "__CF$cv$params" not in page_obj.html, f"Stale Cloudflare challenge script in {page_name}"
-assert [url for url in hrefs if url.endswith(".dmg")] == [
-    "https://github.com/kbilyal/ChessPublisher-Releases/releases/download/"
-    "macos-v1.3.6-b26/ChessPublisher-macOS-1.3.6-26.dmg"
-]
+release = load()
+label = "{version} (Build {build})".format(**release)
+assert [url for url in hrefs if url.endswith(".dmg")] == [release["asset"] + ".dmg"]
 assert "Apple Silicon" in home.html and "macOS 26 or later" in home.html
-assert "Build 26" in home.html and "not been notarized" in home.html
-assert any(url.endswith("26-SHA256.txt") for url in hrefs)
-assert "c78c0cebf7c6c9d798cb5c7f6a4d8b6d60cb0fa8a6059667694d4ed5c4a99a62" in macos_manual.html
-assert "1.3.6 (Build 26)" in manual.html and "1.3.6 (Build 26)" in macos_manual.html
+assert "not been notarized" in home.html
+assert release["sha256"] in macos_manual.html
+assert label in manual.html and label in macos_manual.html and label in home.html
 for asset in (".dmg", "-SHA256.txt"):
-    url = "https://github.com/kbilyal/ChessPublisher-Releases/releases/download/macos-v1.3.6-b26/ChessPublisher-macOS-1.3.6-26" + asset
+    url = release["asset"] + asset
     assert url in hrefs and url in macos_manual.values("a", "href")
-assert "https://github.com/kbilyal/ChessPublisher-Releases/releases/tag/macos-v1.3.6-b26" in hrefs
+assert "{base}/releases/tag/{tag}".format(**release) in hrefs
 for page in (home, macos_manual):
-    assert "52.2 MiB" in page.html
-    assert "macos-v1.3.5-b21" not in page.html
+    assert release["size"] in page.html
 ids = Counter(attrs["id"] for _, attrs in home.tags if "id" in attrs)
 assert all(count == 1 for count in ids.values())
 assert all(url[1:] in ids for url in hrefs if url.startswith("#"))
@@ -71,7 +73,7 @@ assert {"macos", "chesspublisher-macos", "chesspublisher-web", "download",
         "releaseNotesContent", "club-affiliation"} <= ids.keys()
 assert not home.values("button", "data-lightbox-src")
 assert not any("/releases/download/v1.06.00/" in url for url in hrefs)
-assert "https://github.com/kbilyal/ChessPublisher-Releases/issues/1" in hrefs
+assert release["base"] + "/issues/1" in hrefs
 assert "Windows downloads" not in home.html and "Windows screenshots" not in home.html
 assert "mailto:" + CONTACT_EMAIL in hrefs
 assert "/app/" in contact.values("a", "href")
@@ -113,6 +115,7 @@ for manual_name, manual_page, required_ids, cross_link in (
 
 for file in sorted(site.glob("*.html")):
     page = Page(file)
+    assert "{{mac." not in page.html, file.name
     assert OLD_EMAIL not in page.html, file.name
     assert brand_page(page.html) == page.html, file.name
     if file.name == "user-manual.html":
@@ -124,8 +127,8 @@ for file in sorted(site.glob("*.html")):
         path = urlsplit(url).path
         if path in (ICON, "/marketing.css"):
             assert (site / path.lstrip("/")).stat().st_size > 0, url
-    if file.name in {"index.html", "contact.html", "support.html", "tournaments.html", "user-manual.html", "macos-user-manual.html"}:
+    if file.name in {"index.html", "download.html", "contact.html", "support.html", "tournaments.html", "user-manual.html", "macos-user-manual.html"}:
         assert ICON in page.values("link", "href"), file.name
         assert any(url.startswith("/site-auth.js") for url in page.values("script", "src")), file.name
 
-print("Mac homepage, release links, public branding, contact routing, and idempotence: PASS")
+print("Hub homepage, Mac download page, release links, public branding, contact routing, and idempotence: PASS")

@@ -89,13 +89,25 @@ def unify_subpage_header(html: str) -> str:
 
 
 def patch_tournaments_page(html: str) -> str:
-    html = unify_subpage_header(html)
     # The directory is for spectators, not product acquisition. Site-wide
     # sign-in remains available in the account header.
     html = re.sub(
         r'<a\b(?=[^>]*\bhref=["\'](?:/app/?|(?:index\.html|/)?#(?:download|macos))["\'])[^>]*>.*?</a>',
         '', html, flags=re.S | re.I,
     )
+    # Replace the legacy product menu while keeping the Hub controls separate.
+    html = re.sub(
+        r'(<nav\b(?=[^>]*\bid="site-nav")[^>]*>).*?</nav>',
+        r'''\1
+        <a href="/tournaments" aria-current="page">Tournament Hub</a>
+        <a href="/download#features">About</a>
+        <a href="/download">Download</a>
+        <a href="/app/">ChessPublisher Web</a>
+        <a href="/contact">Contact</a>
+      </nav>''', html, count=1, flags=re.S,
+    )
+    html = unify_subpage_header(html)
+    html = html.replace('href="index.html"', 'href="/"').replace('href="index.html#features"', 'href="/download#features"')
     html = html.replace('<p>Open-source chess tournament management software for Windows.</p>', '')
     html = re.sub(
         r'<title>.*?</title>',
@@ -138,6 +150,8 @@ def main(site_dir: Path) -> None:
         if patch_tournaments_page(after) != after:
             raise ValueError("tournaments.html Hub header patch is not idempotent")
         tournaments.write_text(after, encoding="utf-8")
+        homepage = after.replace('content="https://chess-publisher.org/tournaments"', 'content="https://chess-publisher.org/"')
+        (site_dir / "index.html").write_text(homepage, encoding="utf-8")
 
     for name in ("user-manual.html", "macos-user-manual.html", "support.html", "contact.html", "news-web-companion-linux-2026.html"):
         page = site_dir / name

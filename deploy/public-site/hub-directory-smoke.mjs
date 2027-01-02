@@ -40,7 +40,14 @@ try {
   const rows=page.locator('.cp-directory-row');
   for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:844});
-    await page.goto(new URL('/tournaments',origin).href);
+    await page.goto(origin);
+    const download = page.locator('#site-nav a[href="/download"]');
+    const toggle = page.locator('.nav-toggle');
+    const collapsed = await toggle.isVisible();
+    if (collapsed) await toggle.click();
+    assert.ok(await download.isVisible());
+    assert.equal(await page.locator('#site-nav a[href="/app/"]').count(), 1);
+    if (collapsed) await toggle.click();
     await rows.first().waitFor();
     assert.equal(await rows.count(),events.length);
     assert.deepEqual(await rows.locator('.cp-directory-name > strong').allTextContents(),events.map(t=>t.name));

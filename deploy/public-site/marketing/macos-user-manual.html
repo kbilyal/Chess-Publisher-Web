@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d1a31">
   <title>ChessPublisher for macOS User Manual | ChessPublisher</title>
-  <meta name="description" content="Official ChessPublisher for macOS user manual (Preview 1.3.6 Build 26): Apple Silicon installation, Gatekeeper, Gacrux &amp; BBP pairings, offline FIDE lists, fixed boards, DGT PGN export, Online Hub, Chess-Results, Cloud sync, and keyboard shortcuts.">
+  <meta name="description" content="Official ChessPublisher for macOS user manual (Preview {{mac.version}} Build {{mac.build}}): Apple Silicon installation, Gatekeeper, Gacrux &amp; BBP pairings, offline FIDE lists, fixed boards, DGT PGN export, Online Hub, Chess-Results, Cloud sync, and keyboard shortcuts.">
   <link rel="canonical" href="https://chess-publisher.org/macos-user-manual.html">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="ChessPublisher">
   <meta property="og:title" content="ChessPublisher for macOS User Manual">
-  <meta property="og:description" content="Complete arbiter and organizer guide for ChessPublisher for macOS on Apple Silicon (Preview 1.3.6 Build 26).">
+  <meta property="og:description" content="Complete arbiter and organizer guide for ChessPublisher for macOS on Apple Silicon (Preview {{mac.version}} Build {{mac.build}}).">
   <meta property="og:url" content="https://chess-publisher.org/macos-user-manual.html">
   <meta property="og:image" content="https://chess-publisher.org/assets/chesspublisher-mac.png">
   <link rel="icon" href="/assets/chesspublisher-mac.png" type="image/png">
@@ -31,7 +31,7 @@
       </a>
       <button class="nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false">Menu</button>
       <nav class="site-nav" id="site-nav" aria-label="Primary navigation">
-        <a href="/#macos">macOS</a>
+        <a href="/download">Download</a>
         <a href="/app/">Chess-Publisher for Web</a>
         <a href="/tournaments">Tournament Hub</a>
         <a href="/contact">Contact</a>
@@ -47,19 +47,19 @@
           <h1>ChessPublisher for macOS <br>User Manual</h1>
           <p>Complete offline-first reference for ChessPublisher for macOS: installation and Gatekeeper verification, FIDE Swiss Dutch and Berger Round Robin workflows, dual-engine Gacrux + BBP pairing verification, offline FIDE rating databases, fixed boards, FIDE C.07 tie-breaks, DGT PGN skeleton exports, Online Hub, Chess-Results, and Cloud sync.</p>
           <div class="manual-edition">
-            <span>Version <b>1.3.6 (Build 26)</b></span>
+            <span>Version <b>{{mac.version}} (Build {{mac.build}})</b></span>
             <span>Apple Silicon (<code>arm64</code>)</span>
             <span>macOS 26.0 or later</span>
             <span>Gacrux 1.12.66 + BBP 6.0.0</span>
           </div>
           <nav class="cp-manual-switcher" aria-label="Manual editions">
-            <a href="/macos-user-manual.html" aria-current="page">macOS User Manual (Preview 1.3.6)</a>
+            <a href="/macos-user-manual.html" aria-current="page">macOS User Manual (Preview {{mac.version}})</a>
             <a href="/user-manual.html">Web User Manual</a>
             <a href="/app/">Open Chess-Publisher for Web</a>
           </nav>
         </div>
         <div class="manual-actions">
-          <a class="button button-white" href="https://github.com/kbilyal/ChessPublisher-Releases/releases/download/macos-v1.3.6-b26/ChessPublisher-macOS-1.3.6-26.dmg">Download for macOS</a>
+          <a class="button button-white" href="{{mac.base}}/releases/download/{{mac.tag}}/{{mac.stem}}.dmg">Download for macOS</a>
           <a class="button button-outline-light" href="/user-manual.html">Web User Manual</a>
           <button class="button button-outline-light" type="button" onclick="window.print()">Print / Save as PDF</button>
         </div>
@@ -132,22 +132,22 @@
         </section>
 
         <section class="manual-section" id="macos-install">
-          <div class="manual-section-head"><span class="manual-section-number">02</span><div><h2>Installation, SHA-256 Verification &amp; Gatekeeper</h2><p>How to install and open the Preview 1.3.6 (Build 26) Apple Silicon DMG safely.</p></div></div>
+          <div class="manual-section-head"><span class="manual-section-number">02</span><div><h2>Installation, SHA-256 Verification &amp; Gatekeeper</h2><p>How to install and open the Preview {{mac.version}} (Build {{mac.build}}) Apple Silicon DMG safely.</p></div></div>
           <div class="manual-table-wrap">
-            <table class="manual-table"><thead><tr><th>Item</th><th>Preview 1.3.6 (Build 26)</th></tr></thead><tbody>
+            <table class="manual-table"><thead><tr><th>Item</th><th>Preview {{mac.version}} (Build {{mac.build}})</th></tr></thead><tbody>
               <tr><td>Platform &amp; OS</td><td>Apple Silicon (M-series, <code>arm64</code>) · macOS 26.0 or later</td></tr>
-              <tr><td>DMG Download</td><td><a href="https://github.com/kbilyal/ChessPublisher-Releases/releases/download/macos-v1.3.6-b26/ChessPublisher-macOS-1.3.6-26.dmg">ChessPublisher-macOS-1.3.6-26.dmg</a> (52.2 MiB)</td></tr>
-              <tr><td>SHA-256 Checksum</td><td><a href="https://github.com/kbilyal/ChessPublisher-Releases/releases/download/macos-v1.3.6-b26/ChessPublisher-macOS-1.3.6-26-SHA256.txt">SHA-256 file</a> · <code>c78c0cebf7c6c9d798cb5c7f6a4d8b6d60cb0fa8a6059667694d4ed5c4a99a62</code></td></tr>
+              <tr><td>DMG Download</td><td><a href="{{mac.base}}/releases/download/{{mac.tag}}/{{mac.stem}}.dmg">{{mac.stem}}.dmg</a> ({{mac.size}})</td></tr>
+              <tr><td>SHA-256 Checksum</td><td><a href="{{mac.base}}/releases/download/{{mac.tag}}/{{mac.stem}}-SHA256.txt">SHA-256 file</a> · <code>{{mac.sha256}}</code></td></tr>
               <tr><td>Signing status</td><td>Ad-hoc signed preview (not yet Apple Developer ID signed or notarized)</td></tr>
               <tr><td>Updates</td><td>Sparkle <code>2.11.1</code> integrated with tournament-safe restart deferral (live <code>appcast.xml</code> held until Developer ID signing is active)</td></tr>
             </tbody></table>
           </div>
           <h3>First-launch installation steps</h3>
           <ol class="manual-steps">
-            <li>Download <a href="https://github.com/kbilyal/ChessPublisher-Releases/releases/download/macos-v1.3.6-b26/ChessPublisher-macOS-1.3.6-26.dmg">ChessPublisher-macOS-1.3.6-26.dmg</a> from the official GitHub Release.</li>
+            <li>Download <a href="{{mac.base}}/releases/download/{{mac.tag}}/{{mac.stem}}.dmg">{{mac.stem}}.dmg</a> from the official GitHub Release.</li>
             <li>Verify the SHA-256 checksum in Terminal:
-              <pre><code>shasum -a 256 ~/Downloads/ChessPublisher-macOS-1.3.6-26.dmg</code></pre>
-              Confirm the output matches <code>c78c0cebf7c6c9d798cb5c7f6a4d8b6d60cb0fa8a6059667694d4ed5c4a99a62</code>.
+              <pre><code>shasum -a 256 ~/Downloads/{{mac.stem}}.dmg</code></pre>
+              Confirm the output matches <code>{{mac.sha256}}</code>.
             </li>
             <li>Open the DMG and drag <b>ChessPublisher.app</b> into your <b>Applications</b> folder.</li>
             <li>In <b>Applications</b>, Control-click (right-click) <b>ChessPublisher.app</b> → choose <b>Open</b> → click <b>Open</b>.</li>
@@ -352,7 +352,7 @@
         </section>
 
         <section class="manual-section" id="macos-shortcuts">
-          <div class="manual-section-head"><span class="manual-section-number">15</span><div><h2>Menu Bar &amp; Keyboard Shortcuts</h2><p>Verified macOS menu map and shortcuts in Preview 1.3.6 (Build 26).</p></div></div>
+          <div class="manual-section-head"><span class="manual-section-number">15</span><div><h2>Menu Bar &amp; Keyboard Shortcuts</h2><p>Verified macOS menu map and shortcuts in Preview {{mac.version}} (Build {{mac.build}}).</p></div></div>
           <h3>Application &amp; menu bar shortcuts</h3>
           <div class="manual-table-wrap">
             <table class="manual-table"><thead><tr><th>Shortcut</th><th>Action</th><th>Menu</th></tr></thead><tbody>
@@ -404,21 +404,21 @@
             </tbody></table>
           </div>
           <h3>Known preview limits</h3>
-          <p>Apple Developer ID signing, notarization, and live Sparkle automatic in-place updates are pending certificate installation. Before running a live event with Preview 1.3.6 (Build 26), perform a dry run with your venue printers and DGT LiveChess / Lichess Broadcaster.</p>
+          <p>Apple Developer ID signing, notarization, and live Sparkle automatic in-place updates are pending certificate installation. Before running a live event with Preview {{mac.version}} (Build {{mac.build}}), perform a dry run with your venue printers and DGT LiveChess / Lichess Broadcaster.</p>
           <h3>Arbiter feedback &amp; support</h3>
           <div class="manual-contact-card">
             <div>
               <h3>Share macOS Preview Feedback</h3>
               <p class="manual-contact-role">Built by an arbiter for arbiters and organizers</p>
-              <p><a href="https://github.com/kbilyal/ChessPublisher-Releases/issues/1" target="_blank" rel="noopener">Mac preview feedback thread (GitHub Issue #1) ↗</a></p>
-              <p><a href="https://github.com/kbilyal/ChessPublisher-Releases/blob/main/macOS/README.md" target="_blank" rel="noopener">Apple Silicon release center ↗</a></p>
+              <p><a href="{{mac.base}}/issues/1" target="_blank" rel="noopener">Mac preview feedback thread (GitHub Issue #1) ↗</a></p>
+              <p><a href="{{mac.base}}/blob/main/macOS/README.md" target="_blank" rel="noopener">Apple Silicon release center ↗</a></p>
               <p><a href="mailto:contact@chess-publisher.org">contact@chess-publisher.org</a> · <a href="https://t.me/chesspublisher" target="_blank" rel="noopener">Telegram @chesspublisher ↗</a></p>
             </div>
           </div>
           <p>Please avoid sharing confidential player personal data when posting public issue reports. Need the Web documentation? Switch back to the <a href="/user-manual.html">Web User Manual</a>.</p>
         </section>
 
-        <p class="manual-footer-note">ChessPublisher for macOS User Manual · Preview 1.3.6 (Build 26) · Apple Silicon (macOS 26.0+) · No FIDE endorsement is claimed</p>
+        <p class="manual-footer-note">ChessPublisher for macOS User Manual · Preview {{mac.version}} (Build {{mac.build}}) · Apple Silicon (macOS 26.0+) · No FIDE endorsement is claimed</p>
       </article>
     </div>
   </main>
@@ -434,10 +434,10 @@
         <li><a href="mailto:contact@chess-publisher.org">contact@chess-publisher.org</a></li>
       </ul>
       <ul class="cp-link-list">
-        <li><a href="https://github.com/kbilyal/ChessPublisher-Releases">GitHub</a></li>
-        <li><a href="https://github.com/kbilyal/ChessPublisher-Releases/issues">Report an issue</a></li>
-        <li><a href="https://github.com/kbilyal/ChessPublisher-Releases/blob/main/SECURITY.md">Security</a></li>
-        <li><a href="https://github.com/kbilyal/ChessPublisher-Releases/blob/main/PRIVACY.md">Privacy</a></li>
+        <li><a href="{{mac.base}}">GitHub</a></li>
+        <li><a href="{{mac.base}}/issues">Report an issue</a></li>
+        <li><a href="{{mac.base}}/blob/main/SECURITY.md">Security</a></li>
+        <li><a href="{{mac.base}}/blob/main/PRIVACY.md">Privacy</a></li>
       </ul>
       <p>ChessPublisher is a project of Chess Club Krumovgrad (SHAHMATEN CLUB KRUMOVGRAD), a nonprofit registered in Bulgaria (UIC 207571765).</p>
       <p>© <span id="year"></span> ChessPublisher · No FIDE endorsement is claimed.</p>

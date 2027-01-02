@@ -144,7 +144,7 @@
     return;
   }
 
-  if (!/^\/tournaments(?:\.html)?$/.test(window.location.pathname)) return;
+  if (!/^\/(?:index\.html|tournaments(?:\.html)?)?$/.test(window.location.pathname)) return;
   if (!new URLSearchParams(window.location.search).get('id')) return;
 
   let currentData = null;

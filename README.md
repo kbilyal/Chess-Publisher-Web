@@ -1,5 +1,7 @@
 # Chess-Publisher Web
 
+[Publish a macOS preview and update the website](docs/PUBLIC_MACOS_RELEASE.md)
+
 ChessPublisher's maintained Web application, Tournament Hub and companion workflows. Native Apple Silicon macOS is the primary desktop product.
 
 [Open ChessPublisher Web](https://chess-publisher.org/app/) · [Tournament Hub](https://chess-publisher.org/tournaments) · [macOS release center](https://github.com/kbilyal/ChessPublisher/blob/main/macOS/README.md)

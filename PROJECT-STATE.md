@@ -1,5 +1,13 @@
 # Chess-Publisher Web — Project State
 
+## Public release workflow (2027-01-02)
+
+The download page and both manuals now use one release manifest. Local Build 26 DMG and checksum match. See [the release guide](docs/PUBLIC_MACOS_RELEASE.md).
+
+## Tournament Hub homepage (2027-01-02)
+
+The public site builds the tournament directory at / and /tournaments. Product information and Mac releases are at /download. Local build, lint, freeze, generated HTML and Hub fixture checks passed. Browser checks and deployment pending.
+
 ## Team Tournament Hub schema
 
 The team Hub candidate adds authenticated team allocation, team snapshot validation and a public team results page. It uses the existing Organizer ownership boundary and optimistic publication revisions. A team UUID is bound to the owning account and the same Hub ID on retries. Team snapshots publish rosters, released boards, signed MP and GP, and standings. The bundled Worker test exercises anonymous and cross-owner rejection, mismatched event IDs, private-field rejection, revision conflicts and escaped HTML. Production deployment requires the existing exact Worker and binding verification.

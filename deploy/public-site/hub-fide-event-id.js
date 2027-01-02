@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  if (!/^\/tournaments(?:\.html)?$/.test(window.location.pathname)) return;
+  if (!/^\/(?:index\.html|tournaments(?:\.html)?)?$/.test(window.location.pathname)) return;
 
   const detailId = new URLSearchParams(window.location.search).get('id');
   if (!detailId) return;
