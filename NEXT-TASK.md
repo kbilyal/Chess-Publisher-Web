@@ -4,9 +4,9 @@
 
 Verify the team Worker candidate through the Hub workflow, including exact live bundle and binding checks. Run an authenticated publish with a disposable event and compare the public team page, standings and match results. Use the existing Worker rollback if deployment verification fails.
 
-## macOS 1.3.6 (Build 24) preview (2027-01-01)
+## macOS 1.3.6 (Build 26) preview (2027-01-02)
 
-Verify the deployed homepage and both manuals against the public macos-v1.3.6-b24 assets. Preserve preview signing disclosures, existing tournament behavior and the independent Sparkle feed.
+Verify the deployed homepage and both manuals against the public macos-v1.3.6-b26 assets. Preserve preview signing disclosures, existing tournament behavior and the independent Sparkle feed.
 
 ## Public tournament mobile information acceptance
 
