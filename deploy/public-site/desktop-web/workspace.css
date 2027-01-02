@@ -5280,6 +5280,12 @@ button[onclick*="showFideComplianceLog"],
     color: var(--mac-secondary) !important; background: var(--mac-panel) !important;
     border-color: var(--mac-line) !important;
   }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #registration #startingRankBox .cp-reg-export-segmented button {
+    background: var(--mac-panel) !important; color: var(--mac-ink) !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #registration #startingRankBox .cp-reg-export-segmented button:enabled:hover {
+    background: var(--mac-active) !important; color: var(--mac-blue) !important;
+  }
   #appWindow.cp-mac-preview #registration .cp-reg-export-label { color: var(--mac-secondary) !important; }
   #appWindow.cp-mac-preview[data-mac-theme="Dark"] #registration :is(#fideResults,.cp-reg-manual-box > .toolbar,.cp-reg-rating-segmented) {
     background: var(--mac-base) !important; color: var(--mac-ink) !important; border-color: var(--mac-line) !important;

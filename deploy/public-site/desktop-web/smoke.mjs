@@ -590,6 +590,15 @@ async function macSidebarPreview() {
     await checkContrast('#cpRatingListLibraryStatus');
     await checkContrast('.cp-reg-fide-search-hint');
     await checkContrast('.cp-reg-export-label');
+    const exports = '#startingRankBox .cp-reg-export-segmented button:visible';
+    assert.equal(await page.locator(exports).count(), 3);
+    for (let index = 0; index < 3; index++) {
+      const selector = exports + ' >> nth=' + index;
+      await checkContrast(selector);
+      await page.locator(selector).hover();
+      await checkContrast(selector);
+    }
+    await page.locator('#cpMacInspector h3').hover();
     const clipped = await page.locator('#startingRankBox .cp-reg-subbar-muted button:visible').evaluateAll(buttons =>
       buttons.filter(button => {
         const bounds = button.closest('#startingRankBox').getBoundingClientRect();
