@@ -94,6 +94,10 @@ def install(site):
         destination.write_text(render((SOURCE / name).read_text(encoding="utf-8"), release), encoding="utf-8")
     for page in site.glob("*.html"):
         html = page.read_text(encoding="utf-8")
+        # The shared app.js writes the year on both archived news pages.
+        if page.name in {"news-web-companion-linux-2026.html", "news-october-2026.html"} and 'id="year"' not in html:
+            footer = '<div class="shell footer-bottom"><span>© <span id="year"></span> ChessPublisher</span></div>'
+            html = html.replace("</footer>", footer + "</footer>", 1)
         if page.name == "user-manual.html":
             html = account_manual(html)
         page.write_text(brand_page(html), encoding="utf-8")

@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Public site themes (2027-01-02)
+
+Keep the light and dark browser checks for new public pages. Verify contrast, control states and wrapping with representative tournament data.
+
 ## Hub shortcuts (2027-01-02)
 
 Check the Hub header against the release manifest after version changes. Keep the tournament controls and results clear.

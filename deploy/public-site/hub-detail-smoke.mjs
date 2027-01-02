@@ -1,3 +1,5 @@
+import team from './team-fixture.cjs';
+import { audit, finishAudit } from './theme-audit.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -59,6 +61,7 @@ try {
   const tabs=page.locator('.detail-tabs .detail-tab');
   const clickTab=async id=>{await page.locator(id.startsWith('extra:')?'[data-cp-extra-tab="'+id.slice(6)+'"]':'[data-tab="'+id+'"]').click();};
   const pageFits=async label=>{
+    if(!previewPath) await audit(page,label);
     const layout=await page.evaluate(()=>({w:innerWidth,sw:document.documentElement.scrollWidth}));
     assert.ok(layout.sw<=layout.w+1,label+' overflow: '+JSON.stringify(layout));
   };
@@ -168,6 +171,7 @@ try {
         const lightSurface = await card.evaluate(el=>getComputedStyle(el).backgroundColor);
         await infoContrast(information, selector, 'Light information '+width);
         await page.emulateMedia({colorScheme:'dark'});
+        await page.locator('html[data-theme="dark"]').waitFor({state:'attached'});
         const darkSurface = await card.evaluate(el=>getComputedStyle(el).backgroundColor);
         assert.notEqual(darkSurface, lightSurface, 'Information follows the system appearance');
         await infoContrast(information, selector, 'Dark information '+width);
@@ -176,6 +180,7 @@ try {
         await infoContrast(panel, '.cp-info-card h3, .cp-info-row dt, .cp-info-row dd, .cp-info-row a, .cp-arbiter-item', 'Dark Info tab '+width);
         await tabs.first().click();
         await page.emulateMedia({colorScheme:'light'});
+        await page.locator('html[data-theme="light"]').waitFor({state:'attached'});
       }
       await information.locator('summary').click();
     }
@@ -209,6 +214,7 @@ try {
       assert.match(await page.locator('#playerModalTitle').textContent(),/Alex Baker/);
       assert.ok(await page.locator('#playerHistoryModal a[href*="ratings.fide.com/profile/"]').first().isVisible());
       const modal=page.locator('#playerHistoryModal');
+      await audit(page,'Player '+width);
       const history=width<=760?modal.locator('.cp-player-round'):modal.locator('.player-history-table tbody tr');
       assert.equal(await history.count(),2);
       assert.match(await history.first().textContent(),/Zeynep Demir/);
@@ -315,6 +321,7 @@ try {
       assert.equal(await panel.locator('.cp-arbiter-item').count(),2);
       assert.ok(await panel.locator('a[href="https://worldrapidandblitz.fide.com/"]').isVisible());
       await clickTab('overview');
+      await audit(page,'Overview '+width);
       assert.equal(await visible('#players [data-search-row]').count(),228);
     }
   }
@@ -339,7 +346,22 @@ try {
     assert.equal(await finalPill.textContent(),'Final');
     assert.equal(await page.locator('.detail-round-smart strong').textContent(),'2 / 2');
     await pageFits('Final standings');
+    data=team;
+    for(const width of [320,390,1440]){
+      await page.setViewportSize({width,height:844});
+      await page.goto(new URL('/tournaments?id='+team.id,origin).href);
+      await page.locator('#tournamentDetail h1').waitFor();
+      await clickTab('overview');
+      await page.locator('#teamRostersList').waitFor();
+      await pageFits('Team rosters '+width);
+      await clickTab('pairings');
+      await pageFits('Team pairings '+width);
+      await clickTab('standings');
+      await page.locator('#teamStandingsWrap').waitFor();
+      await pageFits('Team standings '+width);
+    }
   }
   assert.deepEqual(errors,[]);
   console.log((mobileWebKit?'Mobile WebKit':'Chromium')+' detail views ('+widths.join(', ')+' px): responsive tabs, 228 players, 114 pairings, search, FIDE links/history, standings/tie-breaks, schedule, regulations, alphabetical list and special prizes PASS');
+  finishAudit();
 } finally { await browser.close(); }
