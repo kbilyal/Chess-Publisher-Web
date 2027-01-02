@@ -1,5 +1,9 @@
 # Next Task — TRF Full Parity (Integration Gate G)
 
+## Mobile Hub header (2027-01-02)
+
+Keep the wordmark visible before and after the theme button mounts. Check narrow Safari screens when changing account controls.
+
 ## Public site themes (2027-01-02)
 
 Keep the light and dark browser checks for new public pages. Verify contrast, control states and wrapping with representative tournament data.

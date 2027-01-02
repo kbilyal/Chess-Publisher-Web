@@ -1,5 +1,9 @@
 # Chess-Publisher Web — Project State
 
+## Mobile Hub header (2027-01-02)
+
+The mobile Hub keeps ChessPublisher visible when the theme button mounts. Dark directory fields share their wrapper background. Browser coverage includes refresh and the 420px boundary.
+
 ## Public site themes (2027-01-02)
 
 The public header includes a saved appearance toggle. Public pages follow the system by default. Browser checks cover both themes, individual and team events, account menus, manuals, and narrow layouts.

@@ -1,4 +1,5 @@
 {
+  "mobileHubHeader": "Responsive wordmark, dark directory fields and mobile reload checks.",
   "publicThemes": "Light and dark public pages, saved preference and Chromium checks for visible text and layout.",
   "hubShortcuts": "Public header links to the current DMG, Mac manual and Web app. Signed-in and mobile layout checks in deployment CI.",
   "publicReleaseManifest": "Build 27 matched the local installer and anonymous GitHub download. Deployment and browser results are recorded in Deploy Public Website.",
