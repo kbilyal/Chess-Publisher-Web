@@ -535,6 +535,10 @@ async function macSidebarPreview() {
         scheme === 'dark' ? 'Dark' : 'Light');
       for (const selector of ['#cpMacSidebar .cp-mac-brand','#cpMacSidebar .cp-mac-group',
         '#cpMacSidebar [aria-current]', '#mainTournamentName']) await checkContrast(selector);
+      await checkContrast('#currentFileLabel');
+      const surface = loc => loc.evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(await surface(action('Tournament Setup')), await surface(action('Players')),
+        'Selected page must be visually distinct in ' + scheme);
       await snap(page, 'registration-visual-mac-setup-' + scheme);
     }
     const snapshot = () => page.evaluate(() => [stateDirty, JSON.stringify(getCurrentTournament())]);
@@ -572,6 +576,16 @@ async function macSidebarPreview() {
     assert.equal(await page.locator('#cpMacInspector h3').textContent(), 'Alpha, One');
     assert.ok(await page.locator('#cpMacInspector button').last().isHidden());
     await checkContrast('#cpMacInspector h3');
+    await checkContrast('#cpRatingListLibraryStatus');
+    await checkContrast('.cp-reg-fide-search-hint');
+    await checkContrast('.cp-reg-export-label');
+    const clipped = await page.locator('#startingRankBox .cp-reg-subbar-muted button:visible').evaluateAll(buttons =>
+      buttons.filter(button => {
+        const bounds = button.closest('#startingRankBox').getBoundingClientRect();
+        const rect = button.getBoundingClientRect();
+        return rect.left < bounds.left - 1 || rect.right > bounds.right + 1;
+      }).map(button => button.textContent));
+    assert.deepEqual(clipped, [], 'Inspector must not clip player export actions');
     await snap(page, 'registration-visual-mac-inspector-dark');
     await action('Tournament Setup').click();
     assert.ok(await page.locator('#cpMacInspector').isHidden());

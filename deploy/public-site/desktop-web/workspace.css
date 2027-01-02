@@ -5231,3 +5231,73 @@ button[onclick*="showFideComplianceLog"],
     background: #35475c; color: #f2f6fd; border-color: #7588a0;
   }
 }
+
+/* The pinned desktop shell gives all secondary buttons important colors.
+   Restore the selected destination and keep the compact rail independent. */
+@media screen and (min-width: 1200px) and (min-height: 620px) {
+  #appWindow.cp-mac-preview #cpMacSidebar button {
+    background: transparent !important; color: var(--mac-ink) !important;
+    border: 0 !important; box-shadow: none !important; font-weight: 500 !important;
+    height: auto !important; min-height: 34px !important; padding: 7px 8px !important;
+    border-radius: 7px !important; justify-content: flex-start !important;
+  }
+  #appWindow.cp-mac-preview #cpMacSidebar button:disabled {
+    color: var(--mac-secondary) !important; opacity: 1 !important; filter: none !important;
+    text-decoration: none !important; cursor: not-allowed !important;
+  }
+  #appWindow.cp-mac-preview #cpMacSidebar button:enabled:hover {
+    background: var(--mac-hover) !important;
+  }
+  #appWindow.cp-mac-preview #cpMacSidebar button[aria-current="page"],
+  #appWindow.cp-mac-preview #cpMacSidebar button[aria-expanded="true"] {
+    background: var(--mac-active) !important; color: var(--mac-blue) !important;
+    font-weight: 650 !important;
+  }
+  #appWindow.cp-mac-preview #cpMacSidebar button.cp-mac-appearance,
+  #appWindow.cp-mac-preview #cpMacInspector button {
+    background: var(--mac-base) !important; color: var(--mac-ink) !important;
+    border: 1px solid var(--mac-line) !important; box-shadow: none !important;
+  }
+  #appWindow.cp-mac-preview #registration #startingRankBox :is(.cp-reg-subbar,.cp-reg-tpn-group,.cp-reg-export-segmented,.group-title) {
+    flex-wrap: wrap !important; height: auto !important; max-height: none !important;
+    min-width: 0 !important; max-width: 100%; row-gap: 4px;
+  }
+  #appWindow.cp-mac-preview #registration #startingRankBox > .cp-reg-subbar {
+    flex: 0 0 auto !important;
+  }
+  #appWindow.cp-mac-preview #registration #startingRankBox .table-frame { overflow: auto !important; }
+  #appWindow.cp-mac-preview #registration #startingRankBox table { min-width: 650px; }
+  #appWindow.cp-mac-preview #registration.page.active { overflow-y: auto !important; }
+  #appWindow.cp-mac-preview #registration #registrationListsContainer { min-height: 375px; }
+  #appWindow.cp-mac-preview #currentFileLabel,
+  #appWindow.cp-mac-preview #cpRatingListLibraryStatus,
+  #appWindow.cp-mac-preview #registration .cp-reg-manual-hint {
+    color: var(--mac-secondary) !important; opacity: 1 !important;
+  }
+  #appWindow.cp-mac-preview #registration #cpRatingListLibraryStatus,
+  #appWindow.cp-mac-preview #registration .cp-reg-fide-search-hint,
+  #appWindow.cp-mac-preview #registration .cp-reg-export-segmented {
+    color: var(--mac-secondary) !important; background: var(--mac-panel) !important;
+    border-color: var(--mac-line) !important;
+  }
+  #appWindow.cp-mac-preview #registration .cp-reg-export-label { color: var(--mac-secondary) !important; }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #registration :is(#fideResults,.cp-reg-manual-box > .toolbar,.cp-reg-rating-segmented) {
+    background: var(--mac-base) !important; color: var(--mac-ink) !important; border-color: var(--mac-line) !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #registration #fideResults .fide-item:not(.selected) {
+    background: var(--mac-base) !important; color: var(--mac-ink) !important; border-color: var(--mac-line) !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #registration #fideResults .fide-item:is(.selected,:hover) {
+    background: var(--mac-active) !important; color: var(--mac-blue) !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #fideResults :is(.fide-name,.fide-info) { color: inherit !important; }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] :is(#exportPage .report-export-grid,#registration .cp-reg-manual-box,#cpPlayersRatingDataBox,#schedule .cp-ws-card,#chessresults .cp-ws-card)
+    button:enabled:not(.primary,.danger,.active,[aria-pressed=true]) {
+    background: var(--mac-panel) !important; color: var(--mac-ink) !important;
+    border-color: var(--mac-line) !important; box-shadow: none !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] :is(#exportPage,#registration,#schedule,#chessresults)
+    button:enabled:hover:not(.primary,.danger,.active,[aria-pressed=true]) {
+    outline: 1px solid var(--mac-focus);
+  }
+}
