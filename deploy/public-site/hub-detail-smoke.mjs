@@ -1,3 +1,4 @@
+import team from './team-fixture.cjs';
 import { audit, finishAudit } from './theme-audit.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -343,6 +344,20 @@ try {
     assert.equal(await finalPill.textContent(),'Final');
     assert.equal(await page.locator('.detail-round-smart strong').textContent(),'2 / 2');
     await pageFits('Final standings');
+    data=team;
+    for(const width of [320,390,1440]){
+      await page.setViewportSize({width,height:844});
+      await page.goto(new URL('/tournaments?id='+team.id,origin).href);
+      await page.locator('#tournamentDetail h1').waitFor();
+      await clickTab('overview');
+      await page.locator('#teamRostersList').waitFor();
+      await pageFits('Team rosters '+width);
+      await clickTab('pairings');
+      await pageFits('Team pairings '+width);
+      await clickTab('standings');
+      await page.locator('#teamStandingsWrap').waitFor();
+      await pageFits('Team standings '+width);
+    }
   }
   assert.deepEqual(errors,[]);
   console.log((mobileWebKit?'Mobile WebKit':'Chromium')+' detail views ('+widths.join(', ')+' px): responsive tabs, 228 players, 114 pairings, search, FIDE links/history, standings/tie-breaks, schedule, regulations, alphabetical list and special prizes PASS');

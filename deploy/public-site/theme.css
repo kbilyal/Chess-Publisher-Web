@@ -103,3 +103,22 @@ html .mobile-tiebreaks span { font-size: 11px !important; }
   html[data-theme=dark] .piece-dot.black { background: #05080c !important; }
   html[data-theme=dark] :focus-visible { outline: 3px solid var(--gold) !important; outline-offset: 2px; }
 }
+
+/* Metadata and secondary actions must remain legible on tinted rows. */
+html[data-theme=light] :is(.support-page-copy p, .donation-icon, .donation-label, .donation-secure,
+  .manual-toc-title, .manual-intro-card span, .manual-contact-role, .manual-footer-note,
+  .tournament-search > span, .federation-select-wrap > span, .directory-summary span,
+  .cp-directory-separator, .cp-directory-chevron, .meta-separator, .table-search > span,
+  .section-kicker, .player-modal-head p span, .player-modal-head p b, .fed-badge-modal span,
+  .fide-rating-kicker, .fide-rating-projection i, .fide-rating-top small,
+  .regulations-file-card small, .detail-updated, .player-cell > span, .player-fed-inline span,
+  .cp-team-vs, .cp-team-card-meta, .pairing-round-meta, .round-progress, .federation-index-item small) { color: #435770 !important; }
+html[data-theme=light] .result-chip:not(.is-final),
+html[data-theme=light] .fide-id-link span[aria-hidden] { color: #365578 !important; }
+html .fide-id-link span[aria-hidden], html .fide-rating-change span { opacity: 1 !important; }
+@media screen {
+  html[data-theme=dark] body input::placeholder,
+  html[data-theme=dark] body textarea::placeholder { color: #c1d1e4 !important; opacity: 1; }
+  html[data-theme=dark] body a.cp-download,
+  html[data-theme=dark] body a.cp-download:hover { background: var(--gold) !important; color: #11253a !important; }
+}

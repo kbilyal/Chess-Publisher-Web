@@ -20,8 +20,11 @@ function inspect() {
     const s=style(el), color=rgba(s.backgroundColor);
     let bases=color.length===3?[color]:backgrounds(el.parentElement).map(b=>blend(color,b));
     if(s.backgroundImage.includes('gradient')){
-      const stops=s.backgroundImage.match(/rgba?\([^)]+\)/g)?.map(rgba) || [];
-      if(stops.length)bases=stops.flatMap(c=>bases.map(b=>blend(c,b)));
+      // A transparent radial stop exposes the next gradient, not the page canvas.
+      for(const layer of s.backgroundImage.split(/,\s*(?=[a-z-]+gradient\()/).reverse()){
+        const stops=layer.match(/rgba?\([^)]+\)/g)?.map(rgba) || [];
+        if(stops.length)bases=stops.flatMap(c=>bases.map(b=>blend(c,b)));
+      }
     }
     surfaces.set(el,bases);
     return bases;
@@ -34,6 +37,12 @@ function inspect() {
       [...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
     if(!text)continue;
     const s=hint?getComputedStyle(el,'::placeholder'):style(el);
+    if(el.clientWidth && !el.matches('select,input,textarea') &&
+        ((/^(hidden|clip)$/.test(s.overflowX) && el.scrollWidth>el.clientWidth+1) ||
+         (/^(hidden|clip)$/.test(s.overflowY) && el.scrollHeight>el.clientHeight+1))) {
+      const key='Clipped '+el.localName+'.'+[...el.classList].join('.');
+      issues.set(key,key+' '+text.slice(0,30));
+    }
     const fg=rgba(s.color);
     let opacity=Number(s.opacity);
     for(let parent=el.parentElement;parent;parent=parent.parentElement)opacity*=Number(style(parent).opacity);
@@ -67,7 +76,10 @@ export async function audit(page,label) {
       for(const issue of result.issues)failures.set(mode+' '+issue,label);
     }
   } finally {
-    await page.evaluate(m=>document.documentElement.dataset.theme=m,original);
+    await page.evaluate(m=>{
+      document.documentElement.dataset.theme=m;
+      document.body.getBoundingClientRect(); // Restore colors before transitions resume.
+    },original);
     await reset.evaluate(el=>el.remove());
   }
 }
