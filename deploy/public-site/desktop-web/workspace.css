@@ -4929,3 +4929,305 @@ button[onclick*="showFideComplianceLog"],
   #appWindow #chessresults #cpWsPublicHubCard button { min-height: 42px; white-space: normal; }
   #appWindow #chessresults #cpWsPublicHubCard .cp-ws-hub-table-wrap { overflow-x: auto; }
 }
+
+/* Opt-in desktop navigation. Narrow screens and printing retain the original layout. */
+#cpMacSidebar { display: none; }
+@media screen and (min-width: 1200px) and (min-height: 620px) {
+  #appWindow.cp-mac-preview:has(> #cpMacSidebar) {
+    --rail: clamp(196px, 15vw, 224px);
+    padding-left: var(--rail) !important;
+    --cp-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  #appWindow.cp-mac-preview:has(> #cpMacSidebar) > .tabs { display: none !important; }
+  #appWindow.cp-mac-preview > #cpMacSidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--rail);
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(160deg, #f1f5fa, #e8edf4);
+    border-right: 1px solid #ccd5e1;
+    padding: 18px 10px 12px;
+    overflow-y: auto;
+    font: 13px/1.35 var(--cp-font);
+    color: #17283e;
+  }
+  #cpMacSidebar .cp-mac-brand { font-size: 15px; padding: 0 9px 10px; }
+  #cpMacSidebar .cp-mac-group {
+    color: #516076; font-size: 11px; font-weight: 650;
+    text-transform: uppercase; letter-spacing: .06em; margin: 18px 9px 5px;
+  }
+  #appWindow #cpMacSidebar button {
+    appearance: none; display: flex; align-items: center; gap: 8px;
+    flex: none; width: 100%; padding: 8px; min-height: 35px; height: auto;
+    background: transparent; color: inherit; border: 0; border-radius: 7px;
+    box-shadow: none; font: inherit; text-align: left; white-space: normal;
+    cursor: pointer; margin: 1px 0;
+  }
+  #appWindow #cpMacSidebar button[hidden] { display: none; }
+  #appWindow #cpMacSidebar button:disabled { color: #657185; cursor: not-allowed; }
+  #appWindow #cpMacSidebar button:hover:enabled { background: #dce5ef; }
+  #appWindow #cpMacSidebar button[aria-current] { color: #084789; background: #cfe3fc; font-weight: 600; }
+  #appWindow #cpMacSidebar button:focus-visible { outline: 2px solid #1264bc; outline-offset: -2px; }
+  #appWindow #cpMacSidebar .cp-mac-classic { margin-top: auto; color: #304f73; }
+  #cpMacSidebar .cp-mac-icon { width: 18px; text-align: center; font-size: 17px; line-height: 1; }
+  #appWindow.cp-mac-preview .cp-ws-card { border-radius: 10px; box-shadow: none; }
+}
+
+#cpMacInspector { display: none; }
+@media screen and (min-width: 1200px) and (min-height: 620px) {
+  #appWindow.cp-mac-preview {
+    --mac-panel: #f0f3f8; --mac-base: #fff; --mac-ink: #17283e;
+    --mac-secondary: #495e77; --mac-line: #d3dce7; --mac-hover: #dce5ef;
+    --mac-active: #cfe3fc; --mac-blue: #084789; --mac-link: #065fc1;
+    --mac-focus: #1264bc; --mac-width: clamp(228px, 18vw, 310px);
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] {
+    --mac-panel: #222b38; --mac-base: #18212e; --mac-ink: #f2f6fd;
+    --mac-secondary: #becde0; --mac-line: #475667; --mac-hover: #35475c;
+    --mac-active: #234f80; --mac-blue: #eff7ff; --mac-link: #99caff;
+    --mac-focus: #91c8ff;
+  }
+  #appWindow.cp-mac-preview:has(> #cpMacInspector:not([hidden])) {
+    padding-right: var(--mac-width) !important;
+  }
+  #appWindow.cp-mac-preview > :is(#cpMacSidebar,#cpMacInspector) {
+    background: var(--mac-panel); color: var(--mac-ink); border-color: var(--mac-line);
+    font: 13px/1.4 var(--cp-font);
+  }
+  #appWindow.cp-mac-preview > #cpMacInspector:not([hidden]) {
+    display: block; position: absolute; inset: 0 0 0 auto; width: var(--mac-width);
+    overflow: auto; overflow-wrap: anywhere; padding: 18px 14px;
+    border-left: 1px solid var(--mac-line); font-variant-numeric: tabular-nums;
+  }
+  #cpMacInspector :is(.cp-mac-head, dl), #cpMacSidebar .cp-mac-tools {
+    display: grid; grid-template-columns: 1fr auto; gap: 10px 6px; align-items: center;
+  }
+  #cpMacInspector .cp-mac-details { margin: 20px 0; }
+  #cpMacInspector h3 { font: 600 18px/1.25 var(--cp-font); color: inherit; }
+  #cpMacInspector dd { margin: 0; text-align: right; max-width: 115px; }
+  #cpMacSidebar .cp-mac-tools { margin: auto 5px 0; padding-top: 16px; }
+  #appWindow #cpMacSidebar .cp-mac-classic { margin-top: 4px; }
+  #appWindow #cpMacSidebar :is(.cp-mac-classic,.cp-mac-group,button:disabled),
+  #cpMacInspector dt { color: var(--mac-secondary); }
+  #appWindow #cpMacSidebar button:hover:enabled { background: var(--mac-hover); }
+  #appWindow #cpMacSidebar button[aria-current] { background: var(--mac-active); color: var(--mac-blue); }
+  #appWindow #cpMacSidebar button:focus-visible { outline-color: var(--mac-focus); }
+  #appWindow #cpMacInspector button[hidden] { display: none !important; }
+  #appWindow #cpMacInspector button, #appWindow #cpMacSidebar button.cp-mac-appearance {
+    background: var(--mac-base); color: var(--mac-ink); border: 1px solid var(--mac-line);
+    border-radius: 6px; padding: 4px 7px; height: auto; font: inherit; box-shadow: none;
+  }
+  #appWindow.cp-mac-preview :is(.cp-reg-command-strip,.cp-ws-command-strip,.cp-reg-subbar) {
+    border-radius: 8px; gap: 8px; flex-wrap: wrap; box-shadow: none;
+  }
+  #appWindow.cp-mac-preview :is(.cp-reg-command-strip,.cp-ws-command-strip,.cp-reg-subbar) button {
+    border-radius: 6px; min-height: 28px;
+  }
+  #appWindow.cp-mac-preview :is(#startingRankBox,.final-standings-table,.live-pairing-table) :is(td,th) {
+    font-family: var(--cp-font); font-variant-numeric: tabular-nums;
+  }
+  #appWindow.cp-mac-preview #registration #startingRankBox thead th,
+  #appWindow.cp-mac-preview #standings .final-standings-table thead th {
+    background: var(--mac-panel); color: var(--mac-ink); border-color: var(--mac-line);
+  }
+  #appWindow.cp-mac-preview #registration #registeredBody tr:not(.player-absent) > td {
+    background: var(--mac-base); color: var(--mac-ink); border-color: var(--mac-line);
+  }
+  #appWindow.cp-mac-preview #registration #registeredBody tr:not(.player-absent):hover > td {
+    background: var(--mac-hover);
+  }
+  #appWindow.cp-mac-preview #registration #registeredBody tr.selected:not(.player-absent) > td {
+    background: var(--mac-active); color: var(--mac-blue);
+  }
+  #appWindow.cp-mac-preview #registration #registeredBody tr:not(.player-absent) a { color: var(--mac-link); }
+}
+
+/* Only the preview workspace and its sibling dialogs participate.
+   Keep the print document, board colors, result badges and sync states independent. */
+@media screen and (min-width: 1200px) and (min-height: 620px) {
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"])
+  > :is(#appWindow,.modal-overlay,dialog) {
+    color-scheme: dark;
+    --cp-bg: #111925;
+    --cp-surface: #18212e;
+    --cp-surface-alt: #222b38;
+    --cp-surface-hover: #35475c;
+    --cp-surface-pressed: #234f80;
+    --cp-border: #415166;
+    --cp-border-strong: #61758d;
+    --cp-border-focus: #91c8ff;
+    --cp-text: #f2f6fd;
+    --cp-muted: #becde0;
+    --cp-accent-soft: #234f80;
+    --cp-accent: #1863ab;
+    --cp-accent-hover: #1b5794;
+    --cp-accent-pressed: #174979;
+    --cp-danger-soft: #502732;
+    --cp-reg-ink: var(--cp-text);
+    --cp-reg-border: var(--cp-border);
+    --cp-reg-muted: var(--cp-muted);
+    --cp-reg-surface: var(--cp-surface);
+    --cp-reg-blue: #99caff;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"],
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] :is(.content,#main,#registration,#pairings,#standings,#schedule,#chessresults,#exportPage) {
+    background: var(--cp-bg) !important;
+    color: var(--cp-text) !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #registration {
+    --cp-reg-ink: #f2f6fd;
+    --cp-reg-border: #415166;
+    --cp-reg-muted: #becde0;
+    --cp-reg-surface: #18212e;
+    --cp-reg-blue: #99caff;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] :is(
+    #classicMenuBar, .desktop-header-strip, .file-menu, .statusbar, .status-panel,
+    .cp-ws-card-header, .cp-ws-pane-subbar, .cp-ws-section-divider, .cp-ws-command-strip,
+    .cp-reg-command-strip, .cp-reg-drawer-card-header, .cp-reg-subbar, .cp-reg-rating-control-bar,
+    .cp-reg-fide-search-bar, .cp-ws-kpi-chip, .group-title, .live-pairing-toolbar,
+    .result-palette-title, .result-palette-current, .crpub-status-item, .crpub-round-schedule,
+    .tie-break-priority-row, .table-frame thead th, .live-pairing-table thead th
+  ) {
+    background: var(--cp-surface-alt) !important;
+    color: var(--cp-text) !important;
+    border-color: var(--cp-border) !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] .content :is(
+    #startingRankBox,#fideResultsBox,#cpPlayersRatingDataBox,.cp-reg-manual-box,.cp-reg-drawer-card,
+    .groupbox,.cp-ws-card,.cp-ws-card-body,.table-frame,.live-pairing-panel,.live-pairing-table-wrap,
+    .result-palette,.cp-ws-hub-details,.cp-ws-hub-table-wrap,.cp-ws-details-card,.tie-break-manager,
+    .tie-break-priority-list,.report-export-grid,.crpub-options-panel,.cp-ws-engine-bar
+  ),
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > .modal-overlay
+    :is(.modal-window,.modal-body,.modal-bottom,.modal-titlebar,.groupbox,.table-frame) {
+    background: var(--cp-surface) !important;
+    color: var(--cp-text) !important;
+    border-color: var(--cp-border) !important;
+    box-shadow: none !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] :is(
+    #windowDocumentTitle,.autosave-text,.menu-shortcut,.cp-ws-strip-label,.cp-ws-card-subtitle,
+    .cp-ws-export-label,.cp-reg-export-label,.cp-reg-rating-control-label,.tie-break-help,
+    .tie-break-empty,.live-pairing-subtitle,.result-palette-section,.result-palette-players,
+    .special-prize-result-note,.special-prize-section-label,.cp-ws-hub-kv dt
+  ) { color: var(--cp-muted) !important; }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] :is(
+    #selectedCount,.cp-ws-card-title,.cp-ws-kpi-chip b,.tie-break-name,.tie-break-name span,
+    .tie-break-name b,.live-pairing-title,.result-palette-board,.cp-ws-hub-kv dd,
+    .form-grid-4 > label,.tournament-general-grid > label,.crpub-status-item > label
+  ),
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > .modal-overlay
+    :is(.app-message-text,.modal-body > label,.modal-body > .muted) {
+    color: var(--cp-text) !important;
+  }
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > :is(#appWindow,.modal-overlay,dialog)
+    :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=button],[type=submit]),select,textarea):not([aria-invalid=true],.invalid,.error) {
+    color: var(--cp-text) !important;
+    background-color: var(--cp-bg) !important;
+    border-color: var(--cp-border-strong) !important;
+    caret-color: var(--cp-text);
+  }
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > :is(#appWindow,.modal-overlay,dialog)
+    :is(input,textarea)::placeholder { color: var(--cp-muted); opacity: 1; }
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > :is(#appWindow,.modal-overlay,dialog)
+    :is(.file-menu button,.menu-button,.cp-ws-btn-secondary,.cp-ws-btn-subtle,.report-export-button,
+        .modal-bottom button,.result-admin-grid button,.tie-break-priority-row button,.titlebar-save):not(.primary,.danger,.active,[aria-pressed=true]) {
+    background: var(--cp-surface-alt) !important;
+    color: var(--cp-text) !important;
+    border-color: var(--cp-border-strong) !important;
+    box-shadow: none !important;
+  }
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > :is(#appWindow,.modal-overlay,dialog)
+    :is(.file-menu button,.menu-button,.cp-ws-btn-secondary,.cp-ws-btn-subtle,.modal-bottom button,.report-export-button):enabled:hover:not(.danger,.primary) {
+    background: var(--cp-surface-hover) !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] .file-menu button::before { filter: brightness(0) invert(1); }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] :is(#standings,#schedule,#chessresults,#fideResultsBox,.live-pairing-table)
+    tbody tr:not(.selected,.live-selected,.player-absent,.warning,.error) > td:not(.result-cell,.bye-empty-side,[style*="background"]) {
+    color: var(--cp-text);
+    background-color: var(--cp-surface);
+    border-color: var(--cp-border);
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] :is(#standings,#schedule,#chessresults,#fideResultsBox,.live-pairing-table)
+    tbody tr:is(.selected,.live-selected) > td:not(.result-cell,.bye-empty-side) {
+    background: var(--cp-accent-soft) !important;
+    color: var(--cp-text) !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] :is(#standings,#schedule,#chessresults,#fideResultsBox) td a {
+    color: var(--mac-link);
+  }
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > :is(#appWindow,.modal-overlay,dialog)
+    :is(button,input,select,textarea,a,[tabindex]):focus-visible {
+    outline: 2px solid var(--cp-border-focus) !important;
+    outline-offset: -2px;
+  }
+}
+
+@media screen and (min-width: 1200px) and (min-height: 620px) {
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #chessresults .crpub-status-item > :is(span,b),
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] .cp-ws-hub-kv :is(strong,span):not(.cp-ws-hub-status-pill) {
+    color: var(--cp-text);
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] .content
+    :is(.cp-reg-command-strip,.cp-reg-subbar,.cp-ws-command-strip,.cp-ws-export-segmented)
+    button:not(.primary,.danger,.cp-ws-cta-primary,.active,[aria-pressed=true],[disabled]) {
+    background: var(--cp-surface) !important;
+    color: var(--cp-text) !important;
+    border-color: var(--cp-border-strong) !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] :is(.cp-reg-subbar,.cp-ws-command-strip,.cp-reg-command-strip)
+    button:enabled:hover { outline: 1px solid var(--cp-border-focus); }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #registration #registeredBody tr.player-absent > td {
+    background: #422630 !important; color: #ffced5 !important; border-color: #784652 !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #registeredBody tr.player-absent a { color: #ffc2ce; }
+  #appWindow.cp-mac-preview #registration #registeredBody tr.selected > td:first-child {
+    box-shadow: inset 3px 0 var(--mac-focus);
+  }
+  /* The report page itself always retains the paper palette. */
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > #cpPdfDialog,
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > #cpPdfDialog
+    :is(.cp-pdf-dialog-head,.cp-pdf-dialog-foot,.cp-pdf-settings,.cp-pdf-preview-label) {
+    background: var(--cp-surface) !important;
+    border-color: var(--cp-border) !important;
+    color: var(--cp-text) !important;
+  }
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > #cpPdfDialog
+    :is(.cp-pdf-dialog-head p,.cp-pdf-dialog-foot p,.cp-pdf-settings label,.cp-pdf-settings legend) {
+    color: var(--cp-muted);
+  }
+  body:has(> #appWindow.cp-mac-preview[data-mac-theme="Dark"]) > #cpPdfDialog .cp-pdf-preview-scroll {
+    color-scheme: light; color: #17283e; background: #35475c;
+  }
+}
+
+@media screen and (min-width: 1200px) and (min-height: 620px) {
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #saveIndicator.saved,
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] .gacrux-ok {
+    color: #a4f3bc !important; background: #193d2d !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #saveIndicator.dirty {
+    color: #ffe198 !important; background: #513913 !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] .gacrux-error,
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] .required-field-mark {
+    color: #ffced5 !important; background: #422630 !important;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #cpWebCloudSaveStatus.cp-cloud-status-ok {
+    background: #193d2d; color: #a4f3bc; border-color: #427857;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #cpWebCloudSaveStatus.cp-cloud-status-syncing {
+    background: #234f80; color: #eff7ff; border-color: #658ecc;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #cpWebCloudSaveStatus.cp-cloud-status-warn {
+    background: #513913; color: #ffe198; border-color: #ac854b;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #cpWebCloudSaveStatus.cp-cloud-status-expired {
+    background: #422630; color: #ffced5; border-color: #b36172;
+  }
+  #appWindow.cp-mac-preview[data-mac-theme="Dark"] #cpWebCloudSaveStatus[data-cp-cloud-state="paused"] {
+    background: #35475c; color: #f2f6fd; border-color: #7588a0;
+  }
+}

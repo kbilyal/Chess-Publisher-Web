@@ -1363,6 +1363,214 @@
     update();
   }
 
+  // Opt-in presentation only. The existing tabs own navigation and validation.
+  function installMacSidebar() {
+    if (new URLSearchParams(location.search).get('ui') !== 'mac') return;
+    const app = byId('appWindow');
+    const tabs = app && qs(':scope > .tabs', app);
+    if (!CSS.supports("selector(:has(*))") || !tabs || byId('cpMacSidebar')) return;
+    const groups = [
+      ['Preparation', [
+        ['Tournament Setup', 'tabMain', '☷'],
+        ['Tie-Breaks', 'tabMain', '≡', 'tieBreakAddSelect'],
+        ['Schedule', 'tabSchedule', '◫'],
+        ['Players', 'tabRegistration', '♙']
+      ]],
+      ['Tournament', [
+        ['Pairings & Results', 'tabPairings', '▦'],
+        ['Standings', 'tabStandings', '☰'],
+        ['Special Prizes', 'tabStandings', '☆', 'specialPrizeSelectAll']
+      ]],
+      ['Output', [
+        ['Publishing', 'tabChessResults', '◎'],
+        ['Export & Print', 'tabExport', '⇩']
+      ]]
+    ];
+    const routes = groups.flatMap(([, rows]) => rows);
+    const original = qsa('.tab', tabs);
+    // Retain Classic if the source layout gains an unmapped destination.
+    if (original.some(tab => !routes.some(([, id]) => id === tab.id)) ||
+        routes.some(([, id, , target]) => !tabs.contains(byId(id)) || (target && !byId(target)))) return;
+
+    const nav = make('nav', 'cp-mac-sidebar');
+    nav.id = 'cpMacSidebar';
+    nav.setAttribute('aria-label', 'Tournament workspace');
+    nav.append(make('strong', 'cp-mac-brand', 'ChessPublisher'));
+    const controls = [];
+    let shortcut = null;
+    function refresh() {
+      if (shortcut && !shortcut.tab.classList.contains('active')) shortcut = null;
+      for (const item of controls) {
+        const { button, tab, target } = item;
+        button.disabled = tab.classList.contains('disabled') ||
+          tab.getAttribute('aria-disabled') === 'true' || tab.disabled === true;
+        button.hidden = tab.hidden || tab.style.display === 'none';
+        button.title = tab.title || '';
+        const current = shortcut ? item === shortcut : !target && tab.classList.contains('active');
+        if (current) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      }
+    }
+    for (const [heading, rows] of groups) {
+      nav.append(make('div', 'cp-mac-group', heading));
+      for (const [label, id, symbol, target] of rows) {
+        const tab = byId(id);
+        const button = make('button', 'cp-mac-link');
+        button.type = 'button';
+        const glyph = make('span', 'cp-mac-icon', symbol);
+        glyph.setAttribute('aria-hidden', 'true');
+        button.append(glyph, label);
+        const item = { button, tab, target };
+        controls.push(item);
+        button.addEventListener('click', () => {
+          tab.click();
+          if (!tab.classList.contains('active')) return;
+          shortcut = target ? item : null;
+          refresh();
+          if (!target) {
+            const page = qs('.page.active', app);
+            if (page) page.scrollTop = 0;
+            return;
+          }
+          const field = byId(target);
+          const card = field?.closest('.groupbox');
+          card?.querySelector(':scope > .cp-ws-card-header button[aria-expanded="false"]')?.click();
+          requestAnimationFrame(() => {
+            if (shortcut !== item || !tab.classList.contains('active')) return;
+            field?.scrollIntoView({ block: 'center', inline: 'nearest' });
+            field?.focus({ preventScroll: true });
+          });
+        });
+        nav.append(button);
+      }
+    }
+    const classic = make('button', 'cp-mac-classic', 'Classic view');
+    classic.type = 'button';
+    nav.append(classic);
+    const observer = new MutationObserver(refresh);
+    classic.addEventListener('click', () => {
+      observer.disconnect();
+      app.classList.remove('cp-mac-preview');
+      nav.remove();
+      qs('.tab.active', tabs)?.focus();
+    });
+    refresh();
+    observer.observe(tabs, { subtree: true, attributes: true,
+      attributeFilter: ['class', 'aria-disabled', 'disabled', 'hidden', 'style', 'title'] });
+    app.append(nav);
+    app.classList.add('cp-mac-preview');
+  }
+
+  function installMacTools() {
+    const nav = byId('cpMacSidebar');
+    const app = byId('appWindow');
+    const body = byId('registeredBody');
+    const count = byId('selectedCount');
+    if (!nav || !body || !count || byId('cpMacInspector')) return;
+    const classic = qs('.cp-mac-classic', nav);
+    const system = matchMedia('(prefers-color-scheme: dark)');
+    const desktop = matchMedia('(min-width: 1200px) and (min-height: 620px)');
+    // Form input/change events mark tournaments dirty in the desktop shell.
+    const theme = make('button', 'cp-mac-appearance');
+    theme.type = 'button';
+    const choices = ['System', 'Light', 'Dark'];
+    let appearance = 0;
+    const setTheme = () => {
+      const mode = choices[appearance];
+      theme.textContent = mode;
+      theme.setAttribute('aria-label', 'Appearance: ' + mode);
+      theme.title = 'Switch to ' + choices[(appearance + 1) % choices.length];
+      app.dataset.macTheme = mode === 'System' ? (system.matches ? 'Dark' : 'Light') : mode;
+    };
+    theme.addEventListener('click', () => {
+      appearance = (appearance + 1) % choices.length;
+      setTheme();
+    });
+    system.addEventListener('change', setTheme);
+    setTheme();
+    const tools = make('div', 'cp-mac-tools');
+    tools.append(make('span', null, 'Appearance'), theme);
+    nav.insertBefore(tools, classic);
+
+    const pane = make('aside', 'cp-mac-inspector');
+    pane.id = 'cpMacInspector';
+    pane.setAttribute('aria-label', 'Player Inspector');
+    const toggle = make('button', 'cp-mac-toggle', 'Player Inspector');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-controls', pane.id);
+    nav.insertBefore(toggle, tools);
+    const close = make('button', null, 'Close');
+    close.type = 'button';
+    const head = make('div', 'cp-mac-head');
+    head.append(make('strong', null, 'Player Inspector'), close);
+    const details = make('div', 'cp-mac-details');
+    const history = make('button', null, 'Round history');
+    history.type = 'button';
+    pane.append(head, details, history);
+    app.append(pane);
+
+    // Check both the actual selection and the rendered row. A search can hide
+    // selected records, and a sorted row index is not a tournament player ID.
+    function selected() {
+      if (typeof selectedPlayerIndexes === 'undefined' || selectedPlayerIndexes.size !== 1) return null;
+      const player = getCurrentTournament()?.players?.[selectedPlayerIndexes.values().next().value];
+      const number = Number(player?.pairingNumber || player?.pairingNo);
+      const rows = body.querySelectorAll('tr.selected');
+      if (rows.length !== 1 || !Number.isSafeInteger(number) || number < 1 ||
+          Number(rows[0].cells[0]?.textContent) !== number) return null;
+      return { player, number };
+    }
+    let open = false;
+    function updatePane() {
+      const active = byId('registration').classList.contains('active');
+      toggle.hidden = !active;
+      const visible = active && open && desktop.matches;
+      toggle.setAttribute('aria-expanded', String(visible));
+      pane.hidden = !visible;
+      details.replaceChildren();
+      history.hidden = true;
+      if (!visible) return;
+      const current = selected();
+      if (!current) {
+        details.textContent = 'Select one visible player.';
+        return;
+      }
+      const { player, number } = current;
+      details.append(make('h3', null, player.name));
+      const fields = make('dl');
+      for (const [label, value] of [
+        ['Starting no.', number], ['Federation', player.fed], ['Rating', player.rating],
+        ['FIDE ID', player.fideId], ['Attendance', getPlayerAttendance(player)]
+      ]) fields.append(make('dt', null, label), make('dd', null, String(value === '' || value == null ? '—' : value)));
+      details.append(fields);
+      history.hidden = byId('tabStandings').classList.contains('disabled') ||
+        typeof openStandingsPlayerHistory !== 'function';
+    }
+    history.addEventListener('click', () => {
+      const current = selected();
+      if (current && !history.hidden && !byId('tabStandings').classList.contains('disabled')) {
+        openStandingsPlayerHistory(current.number);
+      }
+    });
+    toggle.addEventListener('click', () => { open = !open; updatePane(); });
+    close.addEventListener('click', () => { open = false; updatePane(); toggle.focus(); });
+    const changes = new MutationObserver(updatePane);
+    changes.observe(body, { childList: true });
+    changes.observe(count, { childList: true, characterData: true, subtree: true });
+    for (const id of ['registration', 'tabStandings']) {
+      changes.observe(byId(id), { attributes: true, attributeFilter: ['class'] });
+    }
+    desktop.addEventListener('change', updatePane);
+    updatePane();
+    classic.addEventListener('click', () => {
+      changes.disconnect();
+      desktop.removeEventListener('change', updatePane);
+      system.removeEventListener('change', setTheme);
+      delete app.dataset.macTheme;
+      pane.remove();
+    });
+  }
+
   function enhanceWorkspaceTabs() {
     enhancePairings();
     enhanceStandings();
@@ -1377,6 +1585,8 @@
     enhancePhoneTables();
     enhanceTournamentSearch();
     enhancePhoneViewport();
+    installMacSidebar();
+    installMacTools();
   }
 
   // Run after the desktop bundle's own DOMContentLoaded installers.
