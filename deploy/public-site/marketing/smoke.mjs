@@ -153,9 +153,9 @@ try {
   );
   await page.goto(new URL('/?arbiter=marketing-smoke', origin).href);
   await page.waitForURL('https://web.chess-publisher.org/?arbiter=marketing-smoke');
+  finishAudit();
   assert.deepEqual(errors, []);
   console.log('Marketing Chromium smoke passed at 320, 390, 768, and 1440 px');
-  finishAudit();
 } finally {
   await browser.close();
 }
